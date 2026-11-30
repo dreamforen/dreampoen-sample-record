@@ -3386,13 +3386,11 @@ function dfV82MonthDates(c,year,m){
   const vals=[],overridden=(c.Facilities||[]).filter(f=>Array.isArray(f.ManualMeasurementDates));
   // v96.2: 일정에서 측정완료한 업체는 시설이력과 분리하되, 업체현황 월별 측정일에는 완료일을 표시한다.
   // 시설/항목을 순회하지 않으므로 다수 시설 업체도 동일하게 처리된다.
-  const cid=String(c?.Id||''), cname=normTextCompany(c?.Name||'');
   (companyState.db?.Schedules||[]).forEach(s=>{
     if(!dfV1129TrustedCompletedSchedule(s))return;
     const d=companyIsoDate(s.Date);
     if(!d||+d.slice(0,4)!==+year||+d.slice(5,7)!==+m)return;
-    const ids=Array.isArray(s.CompanyIds)?s.CompanyIds.map(String):[];
-    if(ids.includes(cid)||normTextCompany(s.Company||'')===cname) vals.push(d);
+    if(window.DFScheduleCompanyIdentity?.linked(s,c)) vals.push(d);
   });
   (c.MeasurementHistory||[]).forEach(h=>{
     const d=companyIsoDate(h.Date);
@@ -3424,11 +3422,9 @@ function dfV86FacilityCycle(f){
   return cs.sort((a,b)=>dfV86CycleRank(b)-dfV86CycleRank(a))[0];
 }
 function dfV96CompletedScheduleDatesForCompany(c,year){
-  const cid=String(c?.Id||''),cname=normTextCompany(c?.Name||'');
   return [...new Set((companyState.db?.Schedules||[]).filter(s=>{
     if(!dfV1129TrustedCompletedSchedule(s)||+String(s.Date||'').slice(0,4)!==+year)return false;
-    const ids=Array.isArray(s.CompanyIds)?s.CompanyIds.map(String):[];
-    return ids.includes(cid)||normTextCompany(s.Company||'')===cname;
+    return !!window.DFScheduleCompanyIdentity?.linked(s,c);
   }).map(s=>companyIsoDate(s.Date)).filter(Boolean))].sort();
 }
 function dfV82StatusFromHistory(c,year){
@@ -4864,16 +4860,9 @@ function scheduleRebuildTracking(c){
   }
 }
 function scheduleLinkedCompanies(s){
-  const db=companyState.db?.Companies||[];
-  let found=[];
-  const ids=Array.isArray(s.CompanyIds)?s.CompanyIds:[];
-  ids.forEach(id=>{const c=db.find(x=>String(x.Id)===String(id));if(c&&!found.includes(c))found.push(c)});
-  if(!ids.length&&s.Company){
-    const byName=db.find(x=>normTextCompany(x.Name)===normTextCompany(s.Company));
-    if(byName&&!found.includes(byName))found.push(byName);
-  }
-  return found;
+  return window.DFScheduleCompanyIdentity?.resolve(s).companies||[];
 }
+
 function normTextCompany(v){return String(v||'').toLowerCase().replace(/주식회사|\(주\)|㈜|[\s\-_/().,]/g,'')}
 async function scheduleConfirmSelected(flag){
   const s=scheduleSelected();if(!s){alert('일정을 먼저 선택해주세요.');return}
@@ -4897,7 +4886,7 @@ function dfV88RefreshCompanyReference(c){
   }
 }
 function dfV88ApplyScheduleMeasurement(c,s,add){
-  if(!c||!s)return;
+  if(!c||!s||!window.DFScheduleCompanyIdentity?.linked(s,c))return;
   companyEnsureFields(c);
   const sid=String(s.Id||'');
 
@@ -4921,8 +4910,9 @@ function dfV88ApplyScheduleMeasurement(c,s,add){
     }));
 
   plans.forEach(p=>{
-    const f=(c.Facilities||[]).find(x=>String(x.Id)===String(p.FacilityId))
-      ||(c.Facilities||[]).find(x=>companyNormFacility(x.FacilityName)===companyNormFacility(p.FacilityName));
+    const fid=String(p.FacilityId||'').trim();
+    const matches=(c.Facilities||[]).filter(x=>fid?[x.Id,x.OnlineId].filter(Boolean).map(String).includes(fid):companyNormFacility(x.FacilityName)===companyNormFacility(p.FacilityName));
+    const f=matches.length===1?matches[0]:null;
     if(!f)return;
     f.MeasurementHistory=f.MeasurementHistory||[];
 
@@ -5014,12 +5004,17 @@ function dfV89LiveRefreshSchedule(s){
 // v95: 일정은 Supabase schedules 테이블에도 영구 저장한다.
 async function dfV95CompanyUuidForSchedule(s){
   if(!dfSupabase||!dfCloudUser)return null;
-  const legacy=(Array.isArray(s?.CompanyIds)?s.CompanyIds[0]:null)||'';
-  if(legacy){const q=await dfSupabase.from('companies').select('id').eq('legacy_id',String(legacy)).limit(1);if(q.error)throw q.error;if(q.data?.[0]?.id)return q.data[0].id;}
-  const name=String(s?.Company||'').trim();
-  if(name){const q=await dfSupabase.from('companies').select('id,name').limit(1000);if(q.error)throw q.error;const hit=(q.data||[]).find(x=>dfV68NormName(x.name)===dfV68NormName(name));if(hit)return hit.id;}
-  return null;
+  const identity=window.DFScheduleCompanyIdentity;
+  if(!identity)throw Error('일정 업체 연결 기능을 새로고침해주세요.');
+  const hasCompany=identity.ids(s).length||String(s?.Company||'').trim()||(s?.Companies||[]).length;
+  if(!hasCompany)return null;
+  const rows=await dfV68FetchAll('companies','id,legacy_id,name,address');
+  const models=rows.map(row=>({Id:row.legacy_id||row.id,OnlineId:row.id,Name:row.name,Address:row.address}));
+  const match=identity.resolve(s,models);
+  if(!match.companies.length||match.unresolvedIds.length||match.unresolvedNames.length||match.state==='ambiguous')throw Error('일정의 업체 연결을 확인해주세요. 같은 이름의 업체는 주소를 확인하고 검색 결과에서 다시 선택해주세요.');
+  return match.companies[0].OnlineId;
 }
+
 function dfV95ScheduleRow(s,companyId){
   return {schedule_date:s.Date,company_id:companyId,status:s.Completed?'completed':(s.Confirmed?'confirmed':'planned'),schedule_type:s.Type||'',employee:s.Employee||'',team:s.Team||'',detail:s.Detail||'',memo:s.Note||'',facilities:{},completed:!!s.Completed,extra_data:{legacy_id:String(s.Id||''),company:s.Company||'',companies:s.Companies||[],company_ids:s.CompanyIds||[],measurement_items:'',confirmed:!!s.Confirmed,confirmed_at:s.ConfirmedAt||'',completed_at:s.CompletedAt||'',deleted:!!s.Deleted,updated_at:s.UpdatedAt||'',updated_by:s.UpdatedBy||''}};
 }
@@ -6487,19 +6482,13 @@ function dfV68CompanyIsCurrent(c){
 }
 
 function dfV68ScheduleIsCurrent(s){
+  const identity=window.DFScheduleCompanyIdentity;
   const names=(s?.Companies&&s.Companies.length)?s.Companies:[s?.Company].filter(Boolean);
-  if(!names.length)return true; // 연차/교육/내부일정 등 업체가 없는 일정은 유지
-  // 일정의 표시 여부는 저장된 업체 ID를 먼저 확인한다. 업체 연결/계약 판정은 기존 기준을 유지한다.
-  const ids=new Set([...(Array.isArray(s?.CompanyIds)?s.CompanyIds:[]),s?.CompanyOnlineId].filter(Boolean).map(String));
-  const linked=ids.size?(companyState?.db?.Companies||[]).filter(c=>[c.Id,c.OnlineId].filter(Boolean).some(id=>ids.has(String(id)))):[];
-  if(linked.length)return linked.some(dfV68CompanyIsCurrent);
-  return names.some(name=>{
-    const n=dfV68NormName(name);
-    const c=(companyState?.db?.Companies||[]).find(x=>dfV68NormName(x.Name)===n);
-    if(c)return dfV68CompanyIsCurrent(c);
-    if(!dfV68ActiveContractData)return true;
-    return (dfV68ActiveContractData.company_names||[]).some(x=>{const k=dfV68NormName(x);return k===n||(k.length>=5&&(n.includes(k)||k.includes(n)))})
-  });
+  if(!names.length&&!identity?.ids(s).length)return true;
+  const match=identity?.resolve(s);
+  if(match?.companies.length)return match.companies.some(dfV68CompanyIsCurrent);
+  // Keep unresolved schedules visible for correction, without assigning them to a site.
+  return true;
 }
 
 async function dfV68RefreshCurrentContractCompaniesOnline(){
@@ -7779,10 +7768,10 @@ function dfV1130PurgeDeletedScheduleGhosts(){
   const deleted=arr.filter(s=>s.Deleted);
   if(!deleted.length)return;
   for(const d of deleted){
-    const dn=normTextCompany(d.Company||''),dd=String(d.Date||'');
+    const dd=String(d.Date||'');
     arr.forEach(s=>{
       if(s===d||s.Deleted)return;
-      if(dd&&String(s.Date||'')===dd&&dn&&normTextCompany(s.Company||'')===dn){
+      if(dd&&String(s.Date||'')===dd&&((d.OnlineId&&s.OnlineId&&String(d.OnlineId)===String(s.OnlineId))||String(d.Id||'')&&String(d.Id)===String(s.Id))){
         // 동일 날짜/업체의 온라인 복제 ghost만 제거. 측정인 실제자료는 보호한다.
         if(String(s.Id||'').startsWith('schedule-online-')||String(s.UpdatedBy||'').includes('웹'))s.Deleted=true;
       }
@@ -8627,7 +8616,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       (c.Facilities||[]).forEach(f=>{(f.MeasurementHistory||[]).forEach(h=>{if(String(h.Source||'')!=='일정완료')add(h.Date,{facility:h.FacilityName||f.FacilityName||f.PreventionFacility,items:h.Items||f.Items,people:h.Technician,number:h.MeasurementNo})});(f.ManualMeasurementDates||[]).forEach(d=>add(d,{facility:f.FacilityName||f.PreventionFacility,items:f.Items}))});Object.values(c.Tracking||{}).forEach(d=>add(d));
       byDate.forEach((m,date)=>out.push({Id:`company-measured:${String(c.Id||norm(c.Name))}:${date}`,Date:date,Employee:[...m.people].join(', '),Type:'업체현황 실측',Company:c.Name||'',Companies:[c.Name||''].filter(Boolean),CompanyIds:[String(c.Id||'')].filter(Boolean),Detail:[...m.facilities].join(' / ')||'업체현황 실제 측정일',Note:[...m.items].join(', ')||'업체현황 날짜 자동연결',Confirmed:true,Completed:true,ReadOnly:true,IsCompanyMeasurement:true,MeasurementNos:[...m.numbers]}))});return out
   }
-  function sameCompany(a,b){const aIds=(a.CompanyIds||[]).map(String),bIds=(b.CompanyIds||[]).map(String);if(aIds.some(x=>bIds.includes(x)))return true;const an=[a.Company,...(a.Companies||[])].map(norm).filter(Boolean),bn=[b.Company,...(b.Companies||[])].map(norm).filter(Boolean);return an.some(x=>bn.includes(x))}
+  function sameCompany(a,b){return !!window.DFScheduleCompanyIdentity?.same(a,b);}
   const baseItems=scheduleItems;scheduleItems=function(){const saved=baseItems().filter(s=>!s.IsCompanyMeasurement);const measured=actualRows().filter(m=>!saved.some(s=>s.Completed&&s.Date===m.Date&&sameCompany(s,m)));return saved.concat(measured)};
   const baseStatus=scheduleStatus;scheduleStatus=function(s){return s?.IsCompanyMeasurement?{key:'measured',label:'◆ 실측'}:baseStatus(s)};
   scheduleSelected=function(){const s=scheduleItems().find(x=>String(x.Id)===String(scheduleState.selectedId))||null;return s?.ReadOnly?null:s};
@@ -8643,12 +8632,8 @@ document.addEventListener('DOMContentLoaded',()=>{
 // 업체현황에서 직접 수정한 날짜는 유지하며, 시설 비고 경고를 최우선 적용한다.
 // ==========================================================
 (function dfV12071ConfirmedDateBridge(){
-  const nameKey=v=>String(v||'').toLowerCase().replace(/주식회사|\(주\)|㈜/g,'').replace(/[^0-9a-z가-힣]/g,'');
   function linked(s,c){
-    const ids=(s.CompanyIds||[]).map(String),cid=String(c?.Id||'');
-    if(cid&&ids.includes(cid))return true;
-    const names=[s.Company,...(s.Companies||[])].map(nameKey).filter(Boolean);
-    return names.includes(nameKey(c?.Name));
+    return !!window.DFScheduleCompanyIdentity?.linked(s,c);
   }
   function confirmedDates(c,year,schedules=companyState?.db?.Schedules||[]){
     return [...new Set(schedules.filter(s=>{
@@ -8660,6 +8645,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   const baseDates=dfV120633DatesForCompany;
   dfV120633DatesForCompany=function(c,year,progressSource){
     const base=baseDates(c,year,progressSource);
+    // The final indexed bridge applies completed schedules once for every view.
+    if(window.dfHomeIndexCompletedSchedules)return base;
     // 업체현황에서 한 번이라도 직접 저장한 날짜목록은 사용자의 수정값을 최우선으로 한다.
     if(Array.isArray(c?.ManualMeasurementDates))return base;
     return [...new Set([...base,...confirmedDates(c,year,progressSource?.schedules)])].sort();
@@ -8685,12 +8672,6 @@ document.addEventListener('DOMContentLoaded',()=>{
     const ok=await baseStatusSave.apply(this,arguments);
     if(ok&&/측정/.test(String(selected?.Type||''))){
       const matches=(typeof dfV75SourceCompanies==='function'?dfV75SourceCompanies():companyState.db?.Companies||[]).filter(c=>linked(selected,c));
-      for(const c of matches){
-        if(!Array.isArray(c.ManualMeasurementDates))continue;
-        const date=companyIsoDate(selected.Date);
-        c.ManualMeasurementDates=selected.Completed?[...new Set([...c.ManualMeasurementDates,date])].filter(Boolean).sort():c.ManualMeasurementDates.filter(d=>companyIsoDate(d)!==date);
-        try{await dfV68SyncCompany(c)}catch(e){window.DF_DIAG?.warn('SCHEDULE-COMPANY-BRIDGE','직접 수정일 업체 동기화 실패',`${c.Name} / ${e.message||e}`)}
-      }
       window.DF_DIAG?.info('SCHEDULE-COMPANY-BRIDGE',selected.Completed?'완료일정 업체현황 반영 완료':'일정완료 취소 업체현황 반영 완료',`${selected.Date} / ${(selected.Companies||[selected.Company]).join(' / ')} / 연결업체 ${matches.length}개`);
       if(matches.length!==1)window.DF_DIAG?.warn('SCHEDULE-COMPANY-MATCH',matches.length?'동일 일정이 여러 업체에 연결됨':'일정 업체를 찾지 못함',`${selected.Date} / ${selected.Company||''} / companyIds ${(selected.CompanyIds||[]).join(',')}`);
       companyRender?.();dfHomeRenderProgress?.();

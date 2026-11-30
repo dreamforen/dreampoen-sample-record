@@ -137,17 +137,16 @@
   // 2) 저장된 측정출장 완료일을 업체현황의 측정일에 항상 합산한다.
   // ManualMeasurementDates가 빈 배열이어도 일정완료를 제외하지 않는다.
   // ----------------------------------------------------------
-  const companyNameKey=value=>text(value).toLowerCase()
-    .replace(/주식회사|유한회사|\(주\)|㈜/g,'')
-    .replace(/[^0-9a-z가-힣]/g,'');
   let scheduleIndexRows=null;
   let scheduleIndex=null;
+  let scheduleIndexSignature='';
+  let scheduleIndexBatchDepth=0;
 
   function trustedCompletedSchedule(schedule){
     return !!schedule&&!schedule.Deleted&&/측정/.test(text(schedule.Type))&&!!schedule.Completed&&
       !text(schedule.UpdatedBy).includes('저장대기');
   }
-  function invalidateScheduleIndex(){scheduleIndexRows=null;scheduleIndex=null;}
+  function invalidateScheduleIndex(){scheduleIndexRows=null;scheduleIndex=null;scheduleIndexSignature='';}
   function indexCompletedSchedules(rows){
     const map=new Map();
     const add=(key,date)=>{
@@ -155,40 +154,47 @@
       if(!map.has(key))map.set(key,new Set());
       map.get(key).add(date);
     };
+    const matcher=window.DFScheduleCompanyIdentity?.prepare();
     rows.forEach(schedule=>{
       if(!trustedCompletedSchedule(schedule))return;
       const date=typeof companyIsoDate==='function'?companyIsoDate(schedule.Date):text(schedule.Date).slice(0,10);
       if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return;
-      (schedule.CompanyIds||[]).map(text).filter(Boolean).forEach(id=>add(`id:${id}`,date));
-      if(schedule.CompanyOnlineId)add(`id:${text(schedule.CompanyOnlineId)}`,date);
-      [schedule.Company,...(schedule.Companies||[])].map(companyNameKey).filter(Boolean).forEach(name=>add(`name:${name}`,date));
+      // Legacy name-only rows are resolved once against the full site catalog.
+      // Unknown or colliding IDs never generate an unverified date key.
+      const match=matcher?.resolve(schedule);
+      (match?.companies||[]).forEach(company=>[company.Id,company.OnlineId].map(text).filter(Boolean).forEach(id=>add(`id:${id}`,date)));
     });
     return map;
   }
   function buildScheduleIndex(){
     const rows=companyState?.db?.Schedules||[];
-    if(rows!==scheduleIndexRows||!scheduleIndex){
+    if(scheduleIndexBatchDepth&&rows===scheduleIndexRows&&scheduleIndex)return scheduleIndex;
+    const signature=scheduleSignature(rows)+'\n'+(window.DFScheduleCompanyIdentity?.signature()||'');
+    if(rows!==scheduleIndexRows||!scheduleIndex||signature!==scheduleIndexSignature){
       scheduleIndex=indexCompletedSchedules(rows);
-      scheduleIndexRows=rows;
+      scheduleIndexRows=rows;scheduleIndexSignature=signature;
     }
     return scheduleIndex;
   }
   window.dfHomeIndexCompletedSchedules=indexCompletedSchedules;
+  // One index per synchronous company render; each site still reads its own keys.
+  if(typeof companyRender==='function'){
+    const baseCompanyRender=companyRender;
+    companyRender=function dfV450RenderCompanySites(){
+      const view=byId('dfViewCompany');
+      if(view&&(view.hidden||view.getAttribute('aria-hidden')==='true'||getComputedStyle(view).display==='none'))return baseCompanyRender.apply(this,arguments);
+      buildScheduleIndex();scheduleIndexBatchDepth++;
+      try{return baseCompanyRender.apply(this,arguments);}finally{scheduleIndexBatchDepth--;}
+    };
+  }
   function scheduleDatesForCompany(company,year,map=buildScheduleIndex()){
     const dates=new Set();
     const keys=[company?.Id,company?.OnlineId].map(text).filter(Boolean).map(id=>`id:${id}`);
-    const name=companyNameKey(company?.Name);if(name)keys.push(`name:${name}`);
     keys.forEach(key=>(map.get(key)||[]).forEach(date=>{if(Number(date.slice(0,4))===Number(year))dates.add(date);}));
     return [...dates].sort();
   }
   function scheduleLinkedCompanies(schedule){
-    const companies=typeof dfV75SourceCompanies==='function'?dfV75SourceCompanies():(companyState?.db?.Companies||[]);
-    const ids=new Set([...(schedule?.CompanyIds||[]),schedule?.CompanyOnlineId].map(text).filter(Boolean));
-    const names=new Set([schedule?.Company,...(schedule?.Companies||[])].map(companyNameKey).filter(Boolean));
-    return (companies||[]).filter(company=>{
-      if([company?.Id,company?.OnlineId].map(text).filter(Boolean).some(id=>ids.has(id)))return true;
-      return names.has(companyNameKey(company?.Name));
-    });
+    return window.DFScheduleCompanyIdentity?.resolve(schedule).companies||[];
   }
 
   if(typeof dfV1131MapScheduleRow==='function'){
@@ -198,10 +204,9 @@
       const primaryOnline=text(row?.company_id);
       const primaryLegacy=primaryOnline&&uuidToLegacy?.get?.(primaryOnline);
       mapped.CompanyOnlineId=primaryOnline;
-      mapped.CompanyIds=[...new Set([
-        ...(Array.isArray(mapped.CompanyIds)?mapped.CompanyIds:[]),
-        ...(Array.isArray(extra.company_ids)?extra.company_ids:[]),
-        primaryLegacy
+      const explicit=(Array.isArray(extra.company_ids)?extra.company_ids:[]).map(text).filter(Boolean);
+      mapped.CompanyIds=explicit.length?[...new Set(explicit)]:[...new Set([
+        ...(Array.isArray(mapped.CompanyIds)?mapped.CompanyIds:[]),primaryLegacy
       ].map(text).filter(Boolean))];
       return mapped;
     };
@@ -259,9 +264,11 @@
     return map;
   }
   function scheduleSignature(rows){
+    const companyRef=value=>value&&typeof value==='object'
+      ?[text(value.Name||value.name||value.Company),text(value.Address||value.address||value.CompanyAddress)]:text(value);
     return (rows||[]).map(schedule=>JSON.stringify([
       text(schedule.OnlineId||schedule.Id),text(schedule.Date),text(schedule.Type),
-      text(schedule.Company),(schedule.Companies||[]).map(text),(schedule.CompanyIds||[]).map(text),
+      companyRef(schedule.Company),(schedule.Companies||[]).map(companyRef),(schedule.CompanyIds||[]).map(text),text(schedule.CompanyOnlineId),text(schedule.CompanyAddress),(schedule.CompanyAddresses||[]).map(text),
       !!schedule.Confirmed,!!schedule.Completed,!!schedule.Deleted,text(schedule.UpdatedAt),text(schedule.UpdatedBy)
     ])).sort().join('\n');
   }
