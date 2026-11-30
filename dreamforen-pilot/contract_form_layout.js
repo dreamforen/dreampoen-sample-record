@@ -8,6 +8,7 @@ const noticeMap=[0,3,4,5,6,7,8,9,10,11,12,13,21,22,23,24,25,26,27,28,29,30,31,32
 function px(v){return Number(v).toFixed(2)+'pt';}
 function prepare(doc,type){
  if(!doc?.querySelector)return {changed:false};
+ if(!doc.documentElement.hasAttribute('data-contract-source-prepared')){for(const p of doc.querySelectorAll('[data-hwp-p]')){const last=p.lastChild;if(last?.nodeType===3)last.data=last.data.replace(/[\r\n]+$/,'');}doc.documentElement.setAttribute('data-contract-source-prepared','448');}
  if(type==='notice'){
   const first=doc.querySelector('[data-hwp-p="1"]');
   if(first?.textContent.includes('측정대행계약 체결사실 통보서')){
@@ -50,7 +51,6 @@ function page(doc,number,type){const p=doc.createElement('section');p.className=
 function nativeText(doc,type){
  // HWP paragraph delimiters are record markers, not visible extra browser lines.
  for(const p of doc.querySelectorAll('[data-hwp-p]')){
-  const last=p.lastChild;if(last?.nodeType===3)last.data=last.data.replace(/[\r\n]+$/,'');
   const metrics=type==='notice'?NOTICE.charshapes:PLAN.charshapes;
   const spans=[...p.querySelectorAll('span')],shapes=spans.map(n=>Number(String(n.className).match(/charshape-(\d+)/)?.[1]??0));
   for(let i=0;i<spans.length;i++){const f=metrics[shapes[i]];if(f)spans[i].style.letterSpacing=f.spacing+'em';}
@@ -90,12 +90,14 @@ function signatureSlice(p,start,end){
  const out=p.ownerDocument.createElement('span');out.className='dfcfl-sign-piece';out.append(...copy.childNodes);return out;
 }
 function signatureRanges(index,text){
- const labels=[...text.matchAll(index===45?/측정대행업자/g:index===46?/사업장\s*주소/g:/대표자\s*성명/g)];
- const split=index===45?labels[0]?.index:labels[1]?.index;if(!Number.isInteger(split)||split<=0)return null;
+ const flat=text.replace(/\n/g,''),positions=[];for(let i=0;i<text.length;i++)if(text[i]!=='\n')positions.push(i);
+ const labels=[...flat.matchAll(index===45?/측정대행업자/g:index===46?/사업장\s*주소/g:/대표자\s*성명/g)];
+ const key=index===45?labels[0]?.index:labels[1]?.index;let split=positions[key];if(!Number.isInteger(split)||split<=0)return null;
+ const padding=text.slice(0,split).match(/[ \t\u001e\u001f\u00a0\u2002\u2003\n]*$/)?.[0]||'';if(padding.includes('\n'))split=split-padding.length+padding.indexOf('\n');
  if(index!==46)return [{from:0,to:split,col:1,row:1},{from:split,to:text.length,col:2,row:1}];
  // The native HWP stores each address's first line, then its continuation,
  // interleaved left/right in one paragraph. Keep that original text order.
- const gaps=[...text.slice(split).matchAll(/[ \t\u001e\u001f\u00a0\u2002\u2003]{8,}/g)];
+ const gaps=[...text.slice(split).matchAll(/[ \t\u001e\u001f\u00a0\u2002\u2003\n]{8,}/g)];
  const first=gaps[0];if(!first)return [{from:0,to:split,col:1,row:1},{from:split,to:text.length,col:2,row:1}];
  const a=split+first.index,b=gaps[1]?split+gaps[1].index:null;
  const out=[{from:0,to:split,col:1,row:1},{from:split,to:a,col:2,row:1}];
@@ -105,11 +107,13 @@ function signatureRanges(index,text){
 }
 function signatureColumns(doc,type){
  if(type!=='contract')return {paragraphs:0};
+ const bodyNote=doc.querySelector('[data-hwp-p="42"]');if(bodyNote)bodyNote.style.setProperty('white-space','pre-line','important');
  if(!doc.getElementById('dfcfl-signature-style')){const st=doc.createElement('style');st.id='dfcfl-signature-style';st.textContent=`
- .Page p.dfcfl-signature{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;column-gap:12pt;align-items:start;white-space:normal!important}
+ .Page p[data-hwp-p="42"]{white-space:pre-line!important}
+ .Page p.dfcfl-signature{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;column-gap:12pt;align-items:start;text-align:left;white-space:normal!important}
  .Page p.dfcfl-signature>.dfcfl-sign-piece{display:block;min-width:0;max-width:100%;box-sizing:border-box;white-space:pre-line!important;overflow-wrap:anywhere;word-break:normal}
  .Page p.dfcfl-signature>.dfcfl-sign-continuation{padding-inline-start:5em}
- .Page p.dfcfl-signature .dfcfl-sign-annotation{display:inline-block;max-width:100%;box-sizing:border-box;white-space:normal!important;overflow-wrap:anywhere}
+ .Page p.dfcfl-signature .dfcfl-sign-annotation{display:inline-block;max-width:100%;box-sizing:border-box;white-space:pre-line!important;overflow-wrap:anywhere}
  `;doc.head.append(st);}
  let count=0;
  for(const index of [45,46,47]){
@@ -128,6 +132,6 @@ function apply(doc,type,context={}){
  nativeText(doc,type);const old=state.get(doc);if(old?.type===type)return old.result;
  stylesheet(doc);doc.body.classList.add('dfcfl-layout');const result=type==='notice'?notice(doc):plan(doc);state.set(doc,{type,result});return result;
 }
-root.DF_CONTRACT_FORM_LAYOUT=Object.freeze({version:'447',signatureColumns,legacyNoticeIds:Object.freeze(Object.fromEntries(noticeMap.map((n,i)=>[i,n]))),prepare,apply,geometry:type=>type==='notice'?NOTICE:type==='plan'?PLAN:null});
+root.DF_CONTRACT_FORM_LAYOUT=Object.freeze({version:'448',signatureColumns,legacyNoticeIds:Object.freeze(Object.fromEntries(noticeMap.map((n,i)=>[i,n]))),prepare,apply,geometry:type=>type==='notice'?NOTICE:type==='plan'?PLAN:null});
 if(typeof module!=='undefined'&&module.exports)module.exports=root.DF_CONTRACT_FORM_LAYOUT;
 })(typeof window!=='undefined'?window:globalThis);

@@ -54,8 +54,8 @@
 #dfcdPage .dfcw-layout.dfcw-single-layout{grid-template-columns:minmax(0,1fr)}
 #dfcdPage #dfcwContractPicker{text-align:left;overflow:hidden;text-overflow:ellipsis;max-width:100%;min-height:34px}
 .dfcw-dialog[hidden]{display:none!important}
-.dfcw-dialog{position:fixed;inset:0;z-index:120100;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;background:#152b3a70;color:#17364c;font:13px/1.5 Arial,'Malgun Gothic',sans-serif}
-.dfcw-dialog-panel{display:flex;flex-direction:column;width:min(100%,1040px);height:min(760px,88vh);max-height:88vh;overflow:hidden;border:1px solid #b9cbd8;border-radius:10px;background:#fff;box-shadow:0 15px 55px #16304340}
+.dfcw-dialog{position:fixed;inset:0;z-index:120100;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;background:#152b3a70;color:#17364c;font:13px/1.5 Arial,'Malgun Gothic',sans-serif}
+.dfcw-dialog-panel{display:flex;flex-direction:column;box-sizing:border-box;width:min(1600px,calc(100vw - 32px));max-width:100%;height:min(760px,88vh);max-height:88vh;overflow:hidden;border:1px solid #b9cbd8;border-radius:10px;background:#fff;box-shadow:0 15px 55px #16304340}
 .dfcw-dialog-panel>header{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;border-bottom:1px solid #d8e2e9;background:#f3f7fa}
 .dfcw-dialog h2{margin:0;font-size:18px;line-height:1.5}
 .dfcw-dialog button{appearance:none;border:1px solid #bacdd9;border-radius:5px;background:#fff;color:#244d69;padding:6px 10px;font:13px/1.4 Arial,'Malgun Gothic',sans-serif;white-space:nowrap;cursor:pointer}
@@ -101,3 +101,7 @@
 #dfcdPage .dfcw-spacing-panel{display:flex;width:100%;gap:5px;flex-wrap:wrap;padding-top:6px;border-top:1px solid #d7e1e8}
 #dfcdPage .dfcw-spacing-panel label{display:flex;align-items:center;gap:4px;font-size:11px}
 #dfcdPage .dfcw-spacing-panel input{width:72px}
+
+#dfcwPickerRows .dfcw-contract-table th,#dfcwPickerRows .dfcw-contract-table td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1024px){#dfcwPickerRows{overflow-x:auto}#dfcwPickerRows .dfcw-contract-table{min-width:1050px}}
+@media(max-width:720px){.dfcw-dialog-panel{width:100%}}

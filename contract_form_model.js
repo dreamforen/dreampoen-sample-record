@@ -12,6 +12,52 @@ const PRIMARY={
 const LABELS={contract_management_required:'계약관리 대상여부',receipt_no:'접수번호',receipt_date:'접수일',management_agency:'계약관리기관',client_name:'계약업체명',client_address:'계약업체 주소',client_representative:'대표자',client_biz_no:'사업자등록번호',client_phone:'전화번호',service_name:'용역명',contract_date:'계약일',duration_months:'완수기간',start_date:'착수일',end_date:'완수일',site_address:'측정 사업장 주소',contract_amount:'계약금액',contract_guarantee:'계약보증금',advance_payment:'선금',penalty_rate:'지체상금률',signing_date:'작성일',plan_year_month:'작성연월',team_text:'측정인원',plan_payment_terms:'측정수수료 지급',notice_items_cycle:'측정항목 및 주기',notice_analysis_fee:'분석수수료',notice_remark:'비고',notice_authority:'수신기관',provider_phone:'측정대행업자 전화번호',provider_name:'측정대행업자 상호',provider_registration:'측정대행업 등록번호',provider_representative:'측정대행업자 대표자',provider_address:'측정대행업자 주소',provider_birth_date:'측정대행업자 생년월일',notice_sequence:'측정대행 번호',notice_notifier:'통보인 성명'};
 const SPECIAL=new Set([2,3,4,5,6,7,8,9,11,12,14,15,16,17,18,21,22,23]);
 function plain(raw){let out='';for(let i=0;i<text(raw).length;i++){const n=raw.charCodeAt(i);if(SPECIAL.has(n)){i+=7;continue;}if(n===31||n===30)out+=' ';else if(n>=32||n===10)out+=raw[i];}return out;}
+
+function rawDisplayMap(value){
+ const raw=text(value);let cleanRaw='',flat='',visible=0;const boundaries=[0];
+ for(let i=0;i<raw.length;i++){
+  const code=raw.charCodeAt(i);if(SPECIAL.has(code)){cleanRaw+=raw.slice(i,i+8);i+=7;boundaries[visible]=cleanRaw.length;continue;}
+  if(code===10)continue;
+  cleanRaw+=raw[i];if(code>=32||code===30||code===31){flat+=code===30||code===31?'\u2002':raw[i];visible++;}boundaries[visible]=cleanRaw.length;
+ }
+ return {raw:cleanRaw,flat,boundaries};
+}
+function displayText(value){const raw=text(value);let out='';for(let i=0;i<raw.length;i++){const code=raw.charCodeAt(i);if(SPECIAL.has(code)){i+=7;continue;}if(code===30||code===31)out+='\u2002';else if(code>=32||code===10)out+=raw[i];}return out;}
+function occurrences(haystack,needle){if(!needle)return [];const out=[];let at=0;while(at<=haystack.length){const found=haystack.indexOf(needle,at);if(found<0)break;out.push(found);at=found+1;}return out;}
+function captureBreaks(baseRaw,editedVisible){
+ const flat=rawDisplayMap(baseRaw).flat,edited=text(editedVisible).replace(/\r/g,'').replace(/[\u001e\u001f]/g,'\u2002'),editedFlat=edited.replace(/\n/g,'');
+ const exact=editedFlat===flat,ordinary=s=>s.replace(/[ \t]/g,'');if(!exact&&ordinary(editedFlat)!==ordinary(flat))return null;
+ const baseBoundaries=[0];let glyph=0;for(let i=0;i<flat.length;i++)if(!/[ \t]/.test(flat[i]))baseBoundaries[++glyph]=i+1;
+ const out=[];let at=0,seenGlyphs=0,spaces=0;
+ for(let i=0;i<edited.length;i++){
+  const ch=edited[i];if(ch==='\n'){
+   let position=at;if(!exact){const boundary=baseBoundaries[seenGlyphs]??flat.length;let available=0;while(/[ \t]/.test(flat[boundary+available]||'')&&boundary+available<flat.length)available++;position=boundary+Math.min(spaces,available);}
+   const before=flat.slice(Math.max(0,position-32),position),after=flat.slice(position,position+32);out.push({at:position,before,after,beforeOrdinal:before?occurrences(flat,before).indexOf(position-before.length):0,afterOrdinal:after?occurrences(flat,after).indexOf(position):0});if(out.length>=128)break;
+  }else{at++;if(/[ \t]/.test(ch))spaces++;else{seenGlyphs++;spaces=0;}}
+ }
+ return out;
+}
+function contextMatches(flat,context){
+ let found=occurrences(flat,context);if(found.length||!context)return found.map(at=>({at,end:at+context.length}));
+ // Padding slots may change when auto-filled names get longer or shorter.
+ const slash=String.fromCharCode(92),escape=s=>[...s].map(ch=>'.*+?^${}()|[]'.includes(ch)||ch===slash?slash+ch:ch).join('');
+ const padding='[ '+String.fromCharCode(9,160,8194,8195)+']*';
+ const pattern=context.split(/([ \t\u00a0\u2002\u2003]+)/).map(part=>/^[ \t\u00a0\u2002\u2003]+$/.test(part)?padding:escape(part)).join('');
+ if(!pattern||!context.trim())return [];
+ const re=new RegExp(pattern,'g'),out=[];let m;while((m=re.exec(flat))){out.push({at:m.index,end:m.index+m[0].length});if(!m[0].length)re.lastIndex++;}return out;
+}
+function applyBreaks(value,descriptors){
+ if(!Array.isArray(descriptors))return text(value);const map=rawDisplayMap(value),positions=[];
+ for(const item of descriptors.slice(0,128)){
+  const d=typeof item==='number'?{at:item}:item;if(!d||typeof d!=='object'||!Number.isInteger(d.at)||d.at<0)continue;
+  let position=Math.min(d.at,map.flat.length);const before=typeof d.before==='string'?d.before.slice(-32):'',after=typeof d.after==='string'?d.after.slice(0,32):'';
+  const right=after?contextMatches(map.flat,after):[],left=before?contextMatches(map.flat,before):[];
+  const choose=(all,ordinal)=>all[Math.min(Math.max(0,Number.isInteger(ordinal)?ordinal:0),all.length-1)];
+  if(right.length)position=choose(right,d.afterOrdinal).at;else if(left.length)position=choose(left,d.beforeOrdinal).end;
+  positions.push(map.boundaries[Math.max(0,Math.min(position,map.flat.length))]??map.raw.length);
+ }
+ let out=map.raw;for(const at of positions.sort((a,b)=>b-a))out=out.slice(0,at)+'\n'+out.slice(at);return out;
+}
 function source(type){if(!SOURCES[type])throw Error('지원하지 않는 계약서식입니다.');return SOURCES[type];}
 function templateParagraphs(type){return {...source(type)};}
 function visibleWidth(v){return [...v].reduce((n,c)=>n+(c.charCodeAt(0)>255?2:1),0);}
@@ -34,6 +80,7 @@ function buildChanges(type,common={},overrides={}){
   if(own(c,'receipt_date'))set(8,original[8]+(clean(c.receipt_date)?' '+dotted(c.receipt_date):''));
   if(own(c,'management_agency'))set(11,clean(c.management_agency));
   change(13,'주식회사 광명자동차공업',name);change(14,'경기도 용인시 처인구',address[0]);change(15,'유림로 165-27',address[1]);change(16,'최상문',rep);change(17,'135-81-56037',clean(c.client_biz_no));change(19,'031-322-4975',clean(c.client_phone));
+  change(42,'서류는            제외한다','서류는 제외한다');
   if(own(c,'service_name'))change(27,'대기자가측정',clean(c.service_name));
   change(28,'2026 년   01 월   23 일',dateWords(c.contract_date));change(29,'23',months(c));change(30,'2026 년   01 월   23 일',dateWords(c.start_date));change(31,'2027 년  12 월  31 일',dateWords(c.end_date));
   change(32,'경기도 용인시 처인구 유림로 165-27',site);change(33,'이십오만',clean(c.amount_korean)||korean(c.contract_amount));change(33,'250,000',comma(c.contract_amount));
@@ -60,6 +107,7 @@ function buildChanges(type,common={},overrides={}){
   const [y,m,d]=parts(c.signing_date||c.contract_date);change(50,'2026년 11월  26일',y+'년 '+m+'월  '+d+'일');
   if(own(c,'notice_authority')){const [a,...b]=text(c.notice_authority).split(/\n|\s*\/\s*/);set(54,clean(a));set(55,b.join(' '));}
  }
+ if(type==='contract'&&c.contract_breaks&&typeof c.contract_breaks==='object'&&!Array.isArray(c.contract_breaks))for(const [key,value]of Object.entries(c.contract_breaks)){if(/^\d+$/.test(key)&&own(original,key)&&Array.isArray(value))next[key]=applyBreaks(next[key],value);}
  for(const [key,value] of Object.entries(overrides||{})){
   if(!/^\d+$/.test(key)||!own(original,key)||typeof value!=='string')continue;
   next[key]=value.replace(/\r$/,'');
@@ -94,6 +142,6 @@ function extractCommon(type,index,value,currentCommon={}){
  else if(key==='contract_management_required'){v=/부\s*\[\s*[√✓vV]\s*\]/.test(s)?'no':/여\s*\[\s*[√✓vV]\s*\]/.test(s)?'yes':'';}
  return {[key]:v};
 }
-root.DF_CONTRACT_FORM_MODEL=Object.freeze({version:'446',titles:TITLES,templateParagraphs,blankChanges,buildChanges,descriptors,extractCommon,fromContract,plain});
+root.DF_CONTRACT_FORM_MODEL=Object.freeze({version:'448',displayText,captureBreaks,applyBreaks,titles:TITLES,templateParagraphs,blankChanges,buildChanges,descriptors,extractCommon,fromContract,plain});
 if(typeof module!=='undefined'&&module.exports)module.exports=root.DF_CONTRACT_FORM_MODEL;
 })(typeof window!=='undefined'?window:globalThis);

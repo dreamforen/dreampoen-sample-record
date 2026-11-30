@@ -18,7 +18,7 @@
   function encode(s){const out=new Uint8Array(s.length*2),v=view(out);for(let i=0;i<s.length;i++)v.setUint16(i*2,s.charCodeAt(i),true);return out;}
   function record(tag,level,payload){const large=payload.length>=4095,out=new Uint8Array(payload.length+(large?8:4)),v=view(out);v.setUint32(0,(tag|(level<<10)|((large?4095:payload.length)<<20))>>>0,true);if(large)v.setUint32(4,payload.length,true);out.set(payload,large?8:4);return out;}
   function records(bytes){const out=[];let offset=0;while(offset<bytes.length){if(offset+4>bytes.length)fail('한글 본문 레코드가 잘렸습니다.');const start=offset,h=view(bytes).getUint32(offset,true),tag=h&1023,level=(h>>>10)&1023;let size=h>>>20;offset+=4;if(size===4095){if(offset+4>bytes.length)fail('한글 확장 레코드가 잘렸습니다.');size=view(bytes).getUint32(offset,true);offset+=4;}if(size>MAX_SECTION||offset+size>bytes.length)fail('한글 본문 레코드 길이를 확인해주세요.');out.push({tag,level,payload:bytes.slice(offset,offset+size),raw:bytes.slice(start,offset+size)});offset+=size;}return out;}
-  function visible(raw){let out='';for(let i=0;i<raw.length;){const n=raw.charCodeAt(i);if(n>=32){out+=raw[i++];continue;}if(n===13){i++;continue;}if(n===10){out+='\n';i++;continue;}if(n===9){out+='\t';i+=8;continue;}if(n===24){out+='-';i++;continue;}if(n===25||n===26||n===31){out+=' ';i++;continue;}if(n===0){i++;continue;}i+=8;}return out;}
+  function visible(raw){let out='';for(let i=0;i<raw.length;){const n=raw.charCodeAt(i);if(n>=32){out+=raw[i++];continue;}if(n===13){i++;continue;}if(n===10){out+='\n';i++;continue;}if(n===9){out+='\t';i+=8;continue;}if(n===24){out+='-';i++;continue;}if(n===25||n===26||n===30||n===31){out+=' ';i++;continue;}if(n===0){i++;continue;}i+=8;}return out;}
   function parseSection(bytes,name,offsetIndex){
     const rs=records(bytes),paragraphs=[],byLevel=new Map();
     rs.forEach((r,index)=>{
@@ -27,7 +27,7 @@
       if(r.tag===67)p.textRecords.push(index);if(r.tag===68)p.charRecords.push(index);if(r.tag===69)p.lineRecords.push(index);if(r.tag===70)p.rangeRecords.push(index);
     });
     paragraphs.forEach(p=>{
-      p.rawText=p.textRecords.map(i=>utf16(rs[i].payload)).join('');p.text=visible(p.rawText);p.editable=p.textRecords.length<=1&&(!p.rawText||/^[^\u0000-\u0009\u000b-\u000c\u000e-\u001f]*\r$/.test(p.rawText))&&!/[\r\n]/.test(p.rawText.slice(0,-1));
+      p.rawText=p.textRecords.map(i=>utf16(rs[i].payload)).join('');p.text=visible(p.rawText);p.editable=p.textRecords.length<=1&&(!p.rawText||/^[^\u0000-\u0009\u000b-\u000c\u000e-\u001f]*\r$/.test(p.rawText))&&!/\r/.test(p.rawText.slice(0,-1));
       p.charShapes=p.charRecords.flatMap(i=>{const b=rs[i].payload;if(b.length%8)fail('문단 글자모양 정보가 올바르지 않습니다.');return Array.from({length:b.length/8},(_,j)=>({position:view(b).getUint32(j*8,true),id:view(b).getUint32(j*8+4,true)}));});
       p.lineSegments=p.lineRecords.flatMap(i=>{const b=rs[i].payload;if(b.length%36)fail('문단 줄정보가 올바르지 않습니다.');const names=['textPos','verticalPos','lineHeight','textHeight','baseline','spacing','columnStart','segmentWidth','flags'];return Array.from({length:b.length/36},(_,j)=>Object.fromEntries(names.map((n,k)=>[n,view(b).getInt32(j*36+k*4,true)])));});
       if(!p.charShapes.length)p.editable=false;
@@ -106,7 +106,7 @@
     if(!Array.isArray(replacements)||replacements.length>100)fail('원본 문단 수정값을 확인해주세요.');
     let text=original;
     for(const replacement of replacements){const needle=replacement.find??replacement.from,replaced=replacement.replace??replacement.to;
-      if(typeof needle!=='string'||!needle||/[\u0000-\u001f]/.test(needle)||typeof replaced!=='string'||/[\u0000-\u001f]/.test(replaced))fail('문단의 일반 문자만 찾아 바꿀 수 있습니다.');
+      if(typeof needle!=='string'||!needle||/[\u0000-\u001f]/.test(needle)||typeof replaced!=='string'||/[\u0000-\u0009\u000b-\u001f]/.test(replaced))fail('문단의 일반 문자만 찾아 바꿀 수 있습니다.');
       let count=0;const parts=rawParts(text),edits=[];
       for(const segment of parts.segments){let pos=segment.text.indexOf(needle);while(pos>=0){edits.push({start:segment.start+pos,end:segment.start+pos+needle.length,text:replaced});count++;if(replacement.all===false)break;pos=segment.text.indexOf(needle,pos+needle.length);}if(count&&replacement.all===false)break;}
       if(!count)fail('원본에서 바꿀 문자를 찾지 못했습니다: '+needle);
@@ -117,11 +117,13 @@
   function setParagraph(section,p,change){
     const old=p.rawText?p.rawText.slice(0,-1):'',newText=desiredText(p,change);
     if(newText.length>MAX_TEXT||/[\u007f]/.test(newText)||/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(newText))fail('입력값은 올바른 한 문단의 문자만 사용할 수 있습니다.');
-    if(JSON.stringify(rawParts(old).controls)!==JSON.stringify(rawParts(newText).controls))fail('원본 문단의 표·그림·고정 간격 제어문자는 변경할 수 없습니다.');
+    // U+000A is a mutable soft line break; all other native anchors remain immutable.
+    const anchors=text=>rawParts(text).controls.filter(control=>control!=='\n');
+    if(JSON.stringify(anchors(old))!==JSON.stringify(anchors(newText)))fail('원본 문단의 표·그림·고정 간격 제어문자는 변경할 수 없습니다.');
     if(old===newText)return null;
     if(p.textRecords.length>1||p.charRecords.length!==1)fail('여러 문자 레코드가 있는 문단은 직접 교체할 수 없습니다.');
     const edits=diff(old,newText),runs=styleRuns(p.charShapes,edits),rs=section.records;
-    const header=copy(rs[p.headerRecord].payload),hv=view(header);hv.setUint32(0,(hv.getUint32(0,true)&0x80000000)|(newText.length+1),true);hv.setUint16(12,runs.length,true);hv.setUint16(16,0,true);rs[p.headerRecord].replacement=header;
+    const header=copy(rs[p.headerRecord].payload),hv=view(header);hv.setUint32(0,(hv.getUint32(0,true)&0x80000000)|(newText.length+1),true);hv.setUint32(4,(newText.includes('\n')?hv.getUint32(4,true)|(1<<10):hv.getUint32(4,true)&~(1<<10))>>>0,true);hv.setUint16(12,runs.length,true);hv.setUint16(16,0,true);rs[p.headerRecord].replacement=header;
     const chars=new Uint8Array(runs.length*8),cv=view(chars);runs.forEach((run,i)=>{cv.setUint32(i*8,run.position,true);cv.setUint32(i*8+4,run.id,true);});rs[p.charRecords[0]].replacement=chars;
     if(p.textRecords.length)rs[p.textRecords[0]].replacement=encode(newText+'\r');else rs[p.headerRecord].insertAfter=record(67,p.level+1,encode(newText+'\r'));
     for(const i of p.lineRecords)rs[i].remove=true;
