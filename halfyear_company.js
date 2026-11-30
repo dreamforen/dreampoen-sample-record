@@ -6,6 +6,7 @@
   const COMPANY_FIELDS=['company_name','site_class','local_authority','representative','manager','phone','address'];
   const FACILITY_FIELDS=['operating_hours','facility_class'];
   const state={options:{},companies:[],facilities:[],loaded:false,promise:null,error:'',plans:new Map(),sequence:0};
+  let catalogGeneration=0,adoptionSerial=0,catalogContext=null,adoptedContext=null,pendingContext=null;
   let activeEditor=null,editorObserver=null,observedBody=null,editorMountQueued=false,permissionBound=false;
   const facilityEditors=new WeakMap();
   let companyIndex=new Map(),facilityIndex=new Map();
@@ -18,7 +19,7 @@
   function canUpdate(){const p=typeof dfCloudProfile!=='undefined'?dfCloudProfile:{},legacy=p?.active!==false&&['admin','관리자'].includes(str(p?.role).toLowerCase());return global.DFMenuPermissions?global.DFMenuPermissions.can('company','update',legacy):legacy;}
   function localCompanies(){const src=state.options.companies;return (typeof src==='function'?src():src)||(typeof companyState!=='undefined'?companyState?.db?.Companies:[])||[];}
   function configure(options={}){
-    if(options.database&&state.options.database&&options.database!==state.options.database){state.loaded=false;state.companies=[];state.facilities=[];state.plans.clear();rebuildIndexes();}
+    if(options.database&&state.options.database&&options.database!==state.options.database){catalogGeneration++;catalogContext=null;adoptedContext=null;state.loaded=false;state.companies=[];state.facilities=[];state.plans.clear();rebuildIndexes();}
     state.options={...state.options,...options};return api;
   }
   async function readAll(table,columns){
@@ -30,26 +31,64 @@
     }
     return rows;
   }
+  function ensureCatalogContext(){
+    const changedPending=pendingContext&&!sameContext(pendingContext);
+    if(!(catalogContext&&!sameContext(catalogContext))&&!changedPending)return true;
+    catalogGeneration++;catalogContext=null;adoptedContext=null;state.loaded=false;state.companies=[];state.facilities=[];state.plans.clear();rebuildIndexes();
+    // A request from the previous session may finish later; it must neither
+    // block this account's read nor clear its independent in-flight request.
+    if(changedPending){state.promise=null;pendingContext=null;}
+    return false;
+  }
   async function load(force=false){
+    ensureCatalogContext();
+    // A verified master pull may finish while an older profile-only read is
+    // still in flight. Its adopted snapshot is already ready for view callers.
+    if(state.loaded&&!force&&adoptedContext&&sameContext(adoptedContext)){hydrate();return snapshot();}
     if(state.promise){
       if(!force)return state.promise;
       // 일반 업체수정 직후의 새로고침은 수정 이전에 시작한 조회결과로 대체하지 않습니다.
       try{await state.promise;}catch(error){}
       return load(true);
     }
-    if(state.loaded&&!force){hydrate();return snapshot();}
-    state.promise=(async()=>{
+    if(state.loaded&&!force&&catalogContext&&sameContext(catalogContext)){hydrate();return snapshot();}
+    const context=profileContext(),generation=catalogGeneration;
+    adoptedContext=null;pendingContext=context;
+    const promise=(async()=>{
       try{
         const result=await Promise.all([
           readAll('companies','id,legacy_id,name,address,representative,environment_manager,phone,industry,grade,active,halfyear_profile,updated_at'),
           readAll('facilities','*')
         ]);
-        state.companies=result[0];state.facilities=result[1];rebuildIndexes();state.loaded=true;state.error='';hydrate();return snapshot();
-      }catch(error){state.loaded=false;state.error=String(error.message||error);throw Error('반기보고서 업체정보를 불러오지 못했습니다. 37번 SQL 적용 및 권한을 확인해 주세요. '+state.error);}
-      finally{state.promise=null;}
-    })();return state.promise;
+        if(!sameContext(context))throw Error('조회 중 로그인이 변경되었습니다.');
+        if(generation!==catalogGeneration){if(state.loaded&&catalogContext&&sameContext(catalogContext))return snapshot();throw Error('업체정보 조회 기준이 변경되었습니다. 다시 불러와주세요.');}
+        state.companies=result[0];state.facilities=result[1];catalogContext=context;rebuildIndexes();state.loaded=true;state.error='';hydrate();return snapshot();
+      }catch(error){
+        if(generation!==catalogGeneration&&sameContext(context)&&state.loaded&&catalogContext&&sameContext(catalogContext))return snapshot();
+        if(generation===catalogGeneration&&sameContext(context)){state.loaded=false;state.error=String(error.message||error);}
+        throw Error('반기보고서 업체정보를 불러오지 못했습니다. 37번 SQL 적용 및 권한을 확인해 주세요. '+String(error.message||error));
+      }
+      finally{if(state.promise===promise){state.promise=null;pendingContext=null;}}
+    })();state.promise=promise;return promise;
   }
   function snapshot(){return clone({companies:state.companies,facilities:state.facilities});}
+  function adoptCatalog(companies,facilities,{client,userId}={}){
+    const context=profileContext();
+    if(!client||client!==context.client||client!==context.db||!str(userId)||str(userId)!==context.identity)return false;
+    if(!Array.isArray(companies)||!companies.length||!Array.isArray(facilities))return false;
+    const ids=new Set(),facilityIds=new Set();
+    const profile=row=>Object.prototype.hasOwnProperty.call(row,'halfyear_profile')&&(row.halfyear_profile===null||!!row.halfyear_profile&&typeof row.halfyear_profile==='object'&&!Array.isArray(row.halfyear_profile));
+    for(const row of companies){if(!row||typeof row!=='object'||!str(row.id)||ids.has(str(row.id))||!profile(row))return false;ids.add(str(row.id));}
+    for(const row of facilities){if(!row||typeof row!=='object'||!str(row.id)||facilityIds.has(str(row.id))||!ids.has(str(row.company_id))||!profile(row))return false;facilityIds.add(str(row.id));}
+    let incoming;
+    try{incoming=clone({companies,facilities});}catch(_){return false;}
+    // Adopt only a complete, verified same-account pull. Raw query results stay
+    // detached so local model hydration cannot change the master's source rows.
+    if(!sameContext(context))return false;
+    ensureCatalogContext();
+    catalogGeneration++;adoptionSerial++;catalogContext=context;adoptedContext=context;
+    state.companies=incoming.companies;state.facilities=incoming.facilities;state.loaded=true;state.error='';rebuildIndexes();hydrate();return true;
+  }
   function rebuildIndexes(){
     companyIndex=new Map();facilityIndex=new Map();
     const add=(index,key,row)=>{if(!key)return;const rows=index.get(key);if(rows)rows.push(row);else index.set(key,[row]);};
@@ -70,6 +109,7 @@
     return (key||oid)&&found.length===1?found[0]:null;
   }
   function get(companyId,facilityId){
+    if(!ensureCatalogContext()||!state.loaded)return {};
     const company=exactCompany(companyId);if(!company)return {};
     if(facilityId!==undefined&&facilityId!==null&&str(facilityId)!=='')return clone(exactFacility(company,facilityId)?.halfyear_profile||{});
     const profile=clone(company.halfyear_profile||{}),grade=str(company.grade).replace(/\s*종$/,'');
@@ -78,6 +118,7 @@
     return profile;
   }
   function hydrate(){
+    if(!ensureCatalogContext()||!state.loaded)return;
     for(const company of localCompanies()){
       const online=exactCompany(company.Id||company.id,company.OnlineId||company.online_id);if(!online)continue;
       company.HalfyearProfile=get(online.id);
@@ -373,23 +414,28 @@
     for(const name of ['companyRenderDetail','companyOpenDetailPopup','dfV68PullCompanies','dfV68SyncCompany']){
       const original=global[name];if(typeof original!=='function'||original.__halfyearProfileHook)continue;
       const wrapped=function(...args){
+        const readContext=profileContext(),beforeAdoption=adoptionSerial;
         const drafts=name==='dfV68SyncCompany'?captureFacilityDrafts(args[0]):[];
         const context=drafts.length?profileContext():null;
         const result=original.apply(this,args);
-        const after=()=>{
+        const after=value=>{
+          if(!sameContext(readContext))return;
           hydrate();
           const company=name==='companyOpenDetailPopup'?args[0]:(typeof companySelected==='function'?companySelected():null);
           const container=global.document?.getElementById(name==='companyOpenDetailPopup'?'companyModalBody':'companyDetail');
-          if(name==='dfV68PullCompanies'||name==='dfV68SyncCompany'){void load(true).then(()=>{if(company&&container)return mountPanel(container,company);}).catch(()=>{});return;}
+          if(name==='dfV68PullCompanies'||name==='dfV68SyncCompany'){
+            if(name==='dfV68PullCompanies'&&value!==false&&adoptionSerial>beforeAdoption&&adoptedContext&&sameContext(adoptedContext)){if(company&&container)void mountPanel(container,company);return;}
+            void load(true).then(()=>{if(company&&container&&sameContext(readContext))return mountPanel(container,company);}).catch(()=>{});return;
+          }
           if(company&&container)void mountPanel(container,company);
         };
-        if(result&&typeof result.then==='function')return result.then(async value=>{if(drafts.length)await saveFacilityDrafts(args[0],drafts,context);after();if(name==='dfV68SyncCompany')setTimeout(refreshVisibleCards,0);return value;});
-        after();return result;
+        if(result&&typeof result.then==='function')return result.then(async value=>{if(drafts.length)await saveFacilityDrafts(args[0],drafts,context);after(value);if(name==='dfV68SyncCompany')setTimeout(refreshVisibleCards,0);return value;});
+        after(result);return result;
       };
       wrapped.__halfyearProfileHook=true;global[name]=wrapped;
     }
   }
-  const api={version:VERSION,configure,load,get,preview,previewEdits,apply,hydrate,installCompanyHooks,collectFacilityFields,bindFacilityEditor};
+  const api={version:VERSION,configure,load,get,preview,previewEdits,apply,hydrate,adoptCatalog,installCompanyHooks,collectFacilityFields,bindFacilityEditor};
   global.DF_HALFYEAR_COMPANY=api;
   if(global.document){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',installCompanyHooks,{once:true});else installCompanyHooks();}
 })(typeof window!=='undefined'?window:globalThis);
