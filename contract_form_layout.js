@@ -3,7 +3,7 @@
 const NOTICE={"page":{"width":595.28,"height":841.88},"tables":[{"x":28.35,"y":61.8,"width":538.58,"height":175.75,"z":2,"cells":[{"x":0.0,"y":0.0,"width":538.58,"height":34.02,"valign":"middle","paragraphs":[3]},{"x":0.0,"y":34.02,"width":56.69,"height":141.73,"valign":"middle","paragraphs":[4,5,6,7,8]},{"x":56.69,"y":34.02,"width":255.12,"height":42.52,"valign":"top","paragraphs":[9]},{"x":311.81,"y":34.02,"width":226.77,"height":42.52,"valign":"top","paragraphs":[10]},{"x":56.69,"y":76.54,"width":255.12,"height":42.52,"valign":"top","paragraphs":[11]},{"x":311.81,"y":76.54,"width":226.77,"height":42.52,"valign":"top","paragraphs":[12]},{"x":56.69,"y":119.06,"width":481.89,"height":56.69,"valign":"top","paragraphs":[13]}]},{"x":28.35,"y":237.54,"width":538.6,"height":45.35,"z":10,"cells":[{"x":0.0,"y":0.0,"width":538.58,"height":2.83,"valign":"bottom","paragraphs":[21]},{"x":0.0,"y":2.83,"width":56.69,"height":42.52,"valign":"bottom","paragraphs":[22]},{"x":56.69,"y":2.83,"width":28.35,"height":42.52,"valign":"middle","paragraphs":[23]},{"x":85.04,"y":2.83,"width":70.87,"height":42.52,"valign":"middle","paragraphs":[24,25]},{"x":155.91,"y":2.83,"width":85.04,"height":42.52,"valign":"middle","paragraphs":[26,27]},{"x":240.95,"y":2.83,"width":70.87,"height":42.52,"valign":"middle","paragraphs":[28,29]},{"x":311.82,"y":2.83,"width":56.69,"height":42.52,"valign":"middle","paragraphs":[30,31,32]},{"x":368.51,"y":2.83,"width":141.73,"height":21.26,"valign":"middle","paragraphs":[33]},{"x":510.24,"y":2.83,"width":28.35,"height":42.52,"valign":"middle","paragraphs":[34]},{"x":368.51,"y":24.09,"width":70.87,"height":21.26,"valign":"middle","paragraphs":[35]},{"x":439.38,"y":24.09,"width":70.87,"height":21.26,"valign":"middle","paragraphs":[36]}]},{"x":85.04,"y":282.9,"width":481.91,"height":34.02,"z":12,"cells":[{"x":0.0,"y":0.0,"width":28.35,"height":34.02,"valign":"middle","paragraphs":[37]},{"x":28.35,"y":0.0,"width":70.87,"height":34.02,"valign":"middle","paragraphs":[38]},{"x":99.22,"y":0.0,"width":85.04,"height":34.02,"valign":"middle","paragraphs":[39]},{"x":184.26,"y":0.0,"width":127.56,"height":34.02,"valign":"middle","paragraphs":[40]},{"x":311.82,"y":0.0,"width":70.87,"height":34.02,"valign":"middle","paragraphs":[41]},{"x":382.69,"y":0.0,"width":70.87,"height":34.02,"valign":"middle","paragraphs":[42]},{"x":453.56,"y":0.0,"width":28.35,"height":34.02,"valign":"middle","paragraphs":[43]}]},{"x":28.35,"y":316.91,"width":538.58,"height":192.76,"z":13,"cells":[{"x":0.0,"y":0.0,"width":538.58,"height":155.91,"valign":"top","paragraphs":[44]},{"x":0.0,"y":155.91,"width":538.58,"height":8.5,"valign":"top","paragraphs":[45]},{"x":0.0,"y":164.41,"width":56.69,"height":28.35,"valign":"middle","paragraphs":[46]},{"x":56.69,"y":164.41,"width":481.89,"height":28.35,"valign":"middle","paragraphs":[47]}]}],"shapes":[{"x":28.35,"y":43.65,"width":311.81,"height":14.17,"z":0,"paragraphs":[1]},{"x":354.33,"y":43.65,"width":99.21,"height":14.17,"z":1,"paragraphs":[2]},{"x":439.37,"y":220.54,"width":99.21,"height":14.17,"z":3,"paragraphs":[14]},{"x":99.21,"y":118.49,"width":226.77,"height":14.17,"z":4,"paragraphs":[15]},{"x":354.33,"y":118.49,"width":198.43,"height":14.17,"z":5,"paragraphs":[16]},{"x":99.21,"y":161.01,"width":226.77,"height":14.17,"z":6,"paragraphs":[17]},{"x":99.21,"y":203.53,"width":453.54,"height":14.17,"z":7,"paragraphs":[18]},{"x":382.68,"y":220.54,"width":56.69,"height":14.17,"z":8,"paragraphs":[19]},{"x":538.58,"y":220.54,"width":14.17,"height":14.17,"z":9,"paragraphs":[20]},{"x":56.69,"y":331.09,"width":467.72,"height":28.35,"z":14,"paragraphs":[48,49]},{"x":382.68,"y":373.61,"width":170.08,"height":14.17,"z":15,"paragraphs":[50]},{"x":311.81,"y":401.95,"width":56.69,"height":14.17,"z":16,"paragraphs":[51]},{"x":382.68,"y":401.95,"width":99.21,"height":14.17,"z":17,"paragraphs":[52]},{"x":481.89,"y":401.95,"width":70.87,"height":14.17,"z":18,"paragraphs":[53]},{"x":85.04,"y":416.13,"width":70.87,"height":14.17,"z":19,"paragraphs":[54]},{"x":85.04,"y":430.3,"width":70.87,"height":14.17,"z":20,"paragraphs":[55]},{"x":170.08,"y":430.3,"width":56.69,"height":14.17,"z":21,"paragraphs":[56]},{"x":465.53,"y":372.6,"width":100.8,"height":100.84,"z":22,"paragraphs":[]}],"charshapes":{"0":{"width":1.0,"spacing":0.0},"1":{"width":1.0,"spacing":0.0},"2":{"width":1.0,"spacing":0.0},"3":{"width":0.95,"spacing":-0.05},"4":{"width":0.95,"spacing":-0.05},"5":{"width":0.85,"spacing":-0.08},"6":{"width":0.85,"spacing":-0.08},"7":{"width":0.85,"spacing":-0.08},"8":{"width":0.85,"spacing":-0.08},"9":{"width":0.85,"spacing":-0.08}}};
 const PLAN={"page":{"width":595.28,"height":841.88,"left":56.69,"bodyTop":79.36,"contentWidth":481.88},"paragraphs":{"0":{"page":1,"x":56.69,"y":79.36,"width":481.88},"1":{"page":1,"x":56.69,"y":100.16,"width":481.88},"2":{"page":1,"x":56.69,"y":126.16,"width":481.88},"3":{"page":1,"x":56.69,"y":152.16,"width":481.88},"8":{"page":1,"x":56.69,"y":294.09,"width":481.88},"9":{"page":1,"x":56.69,"y":314.09,"width":481.88},"10":{"page":1,"x":56.69,"y":334.09,"width":481.88},"11":{"page":1,"x":56.69,"y":354.09,"width":481.88},"12":{"page":1,"x":56.69,"y":374.09,"width":481.88},"13":{"page":1,"x":56.69,"y":394.09,"width":481.88},"14":{"page":1,"x":56.69,"y":414.09,"width":481.88},"15":{"page":1,"x":56.69,"y":434.09,"width":481.88},"16":{"page":1,"x":56.69,"y":454.09,"width":481.88},"17":{"page":1,"x":56.69,"y":498.09,"width":481.88},"18":{"page":1,"x":56.69,"y":518.09,"width":481.88},"19":{"page":1,"x":56.69,"y":538.09,"width":481.88},"20":{"page":1,"x":56.69,"y":558.09,"width":481.88},"21":{"page":1,"x":56.69,"y":578.09,"width":481.88},"22":{"page":1,"x":56.69,"y":598.09,"width":481.88},"23":{"page":1,"x":56.69,"y":618.09,"width":481.88},"24":{"page":1,"x":56.69,"y":638.09,"width":481.88},"25":{"page":1,"x":56.69,"y":658.09,"width":481.88},"26":{"page":1,"x":56.69,"y":678.09,"width":481.88},"27":{"page":1,"x":56.69,"y":698.09,"width":481.88},"28":{"page":1,"x":56.69,"y":718.09,"width":481.88},"29":{"page":1,"x":56.69,"y":738.09,"width":481.88},"30":{"page":2,"x":56.69,"y":79.36,"width":481.88},"31":{"page":2,"x":56.69,"y":101.76,"width":481.88},"32":{"page":2,"x":56.69,"y":125.96,"width":481.88},"33":{"page":2,"x":56.69,"y":145.16,"width":481.88},"34":{"page":2,"x":56.69,"y":164.36,"width":481.88},"35":{"page":2,"x":56.69,"y":183.56,"width":481.88},"36":{"page":2,"x":56.69,"y":260.36,"width":481.88},"37":{"page":2,"x":56.69,"y":279.56,"width":481.88},"38":{"page":2,"x":56.69,"y":298.76,"width":481.88},"39":{"page":2,"x":56.69,"y":317.96,"width":481.88},"40":{"page":2,"x":56.69,"y":337.16,"width":481.88},"41":{"page":2,"x":56.69,"y":356.36,"width":481.88},"42":{"page":2,"x":56.69,"y":375.56,"width":481.88},"43":{"page":2,"x":56.69,"y":394.76,"width":481.88},"44":{"page":2,"x":56.69,"y":413.96,"width":481.88},"45":{"page":2,"x":56.69,"y":433.16,"width":481.88},"56":{"page":2,"x":56.69,"y":498.78,"width":481.88},"57":{"page":2,"x":56.69,"y":517.98,"width":481.88},"58":{"page":2,"x":56.69,"y":537.18,"width":481.88},"59":{"page":2,"x":56.69,"y":556.38,"width":481.88},"60":{"page":2,"x":56.69,"y":575.58,"width":481.88},"106":{"page":3,"x":56.69,"y":84.36,"width":481.88},"107":{"page":3,"x":56.69,"y":103.56,"width":481.88},"108":{"page":3,"x":56.69,"y":141.96,"width":481.88},"109":{"page":3,"x":56.69,"y":161.16,"width":481.88},"110":{"page":3,"x":56.69,"y":180.36,"width":481.88},"111":{"page":3,"x":56.69,"y":199.56,"width":481.88},"112":{"page":3,"x":56.69,"y":221.96,"width":481.88},"113":{"page":3,"x":56.69,"y":260.36,"width":481.88},"114":{"page":3,"x":56.69,"y":279.56,"width":481.88},"115":{"page":3,"x":56.69,"y":298.76,"width":481.88},"116":{"page":3,"x":56.69,"y":375.56,"width":481.88},"117":{"page":3,"x":56.69,"y":394.76,"width":481.88},"118":{"page":3,"x":56.69,"y":413.96,"width":481.88},"119":{"page":3,"x":56.69,"y":452.36,"width":481.88},"120":{"page":3,"x":56.69,"y":471.56,"width":481.88},"121":{"page":3,"x":56.69,"y":529.16,"width":481.88},"122":{"page":3,"x":56.69,"y":548.36,"width":481.88},"123":{"page":3,"x":56.69,"y":586.76,"width":481.88},"124":{"page":3,"x":56.69,"y":605.96,"width":481.88},"125":{"page":3,"x":56.69,"y":663.56,"width":481.88},"126":{"page":3,"x":56.69,"y":682.76,"width":481.88},"127":{"page":3,"x":56.69,"y":701.96,"width":481.88},"128":{"page":3,"x":56.69,"y":740.36,"width":481.88},"129":{"page":4,"x":56.69,"y":79.36,"width":481.88},"130":{"page":4,"x":56.69,"y":117.76,"width":481.88},"131":{"page":4,"x":56.69,"y":136.96,"width":481.88},"132":{"page":4,"x":56.69,"y":156.16,"width":481.88},"133":{"page":4,"x":56.69,"y":175.36,"width":481.88},"134":{"page":4,"x":56.69,"y":194.56,"width":481.88},"135":{"page":4,"x":56.69,"y":213.76,"width":481.88},"136":{"page":4,"x":56.69,"y":232.96,"width":481.88},"137":{"page":4,"x":56.69,"y":252.16,"width":481.88},"138":{"page":4,"x":56.69,"y":271.36,"width":481.88},"139":{"page":4,"x":56.69,"y":290.56,"width":481.88},"140":{"page":4,"x":56.69,"y":309.76,"width":481.88},"141":{"page":4,"x":56.69,"y":328.96,"width":481.88},"142":{"page":4,"x":56.69,"y":386.56,"width":481.88},"143":{"page":4,"x":56.69,"y":405.76,"width":481.88},"144":{"page":4,"x":56.69,"y":424.96,"width":481.88},"145":{"page":4,"x":56.69,"y":482.56,"width":481.88},"146":{"page":4,"x":56.69,"y":501.76,"width":481.88},"147":{"page":4,"x":56.69,"y":559.36,"width":481.88},"148":{"page":4,"x":56.69,"y":578.56,"width":481.88},"149":{"page":4,"x":56.69,"y":616.96,"width":481.88},"150":{"page":4,"x":56.69,"y":636.16,"width":481.88},"151":{"page":4,"x":56.69,"y":655.36,"width":481.88},"152":{"page":4,"x":56.69,"y":712.96,"width":481.88},"153":{"page":4,"x":56.69,"y":732.16,"width":481.88},"154":{"page":5,"x":56.69,"y":79.36,"width":481.88},"155":{"page":5,"x":56.69,"y":117.76,"width":481.88},"156":{"page":5,"x":56.69,"y":136.96,"width":481.88},"157":{"page":5,"x":56.69,"y":156.16,"width":481.88},"158":{"page":5,"x":56.69,"y":175.36,"width":481.88},"159":{"page":5,"x":56.69,"y":194.56,"width":481.88},"160":{"page":5,"x":56.69,"y":213.76,"width":481.88},"161":{"page":5,"x":56.69,"y":232.96,"width":481.88},"162":{"page":5,"x":56.69,"y":290.56,"width":481.88},"163":{"page":5,"x":56.69,"y":309.76,"width":481.88},"164":{"page":5,"x":56.69,"y":328.96,"width":481.88},"165":{"page":5,"x":56.69,"y":386.56,"width":481.88},"166":{"page":5,"x":56.69,"y":405.76,"width":481.88}},"tables":[{"owner":3,"page":1,"x":59.52,"y":180.99,"width":481.9,"height":97.27},{"owner":45,"page":2,"x":59.52,"y":438.01,"width":487.63,"height":57.94},{"owner":60,"page":2,"x":59.52,"y":578.41,"width":476.2,"height":175.21}],"charshapes":{"0":{"width":1.0,"spacing":0.0},"1":{"width":0.98,"spacing":-0.02},"2":{"width":0.95,"spacing":-0.05},"3":{"width":1.0,"spacing":0.0},"4":{"width":1.0,"spacing":0.0},"5":{"width":1.0,"spacing":0.0},"6":{"width":1.0,"spacing":-0.01},"7":{"width":1.0,"spacing":0.0},"8":{"width":1.0,"spacing":0.0},"9":{"width":1.0,"spacing":0.0},"10":{"width":1.0,"spacing":0.0},"11":{"width":1.0,"spacing":0.0},"12":{"width":1.0,"spacing":-0.01},"13":{"width":1.0,"spacing":0.0},"14":{"width":1.0,"spacing":0.0},"15":{"width":1.0,"spacing":0.0},"16":{"width":1.0,"spacing":0.0},"17":{"width":1.0,"spacing":0.0},"18":{"width":1.0,"spacing":0.0},"19":{"width":1.0,"spacing":0.0},"20":{"width":1.0,"spacing":0.0},"21":{"width":1.0,"spacing":0.0},"22":{"width":1.0,"spacing":0.0},"23":{"width":1.0,"spacing":-0.08},"24":{"width":1.0,"spacing":0.0},"25":{"width":1.0,"spacing":0.0},"26":{"width":1.0,"spacing":0.0},"27":{"width":1.0,"spacing":0.0},"28":{"width":1.0,"spacing":-0.03},"29":{"width":1.0,"spacing":0.0},"30":{"width":1.0,"spacing":0.0},"31":{"width":1.0,"spacing":0.0},"32":{"width":1.0,"spacing":-0.04},"33":{"width":1.0,"spacing":-0.06},"34":{"width":1.0,"spacing":-0.09},"35":{"width":1.0,"spacing":0.03},"36":{"width":1.0,"spacing":-0.01},"37":{"width":1.0,"spacing":-0.05},"38":{"width":1.0,"spacing":0.05},"39":{"width":1.0,"spacing":0.03},"40":{"width":1.0,"spacing":-0.04},"41":{"width":1.0,"spacing":-0.02},"42":{"width":1.0,"spacing":-0.05},"43":{"width":1.0,"spacing":-0.08},"44":{"width":1.0,"spacing":0.02},"45":{"width":1.0,"spacing":0.04},"46":{"width":1.0,"spacing":0.0},"47":{"width":1.0,"spacing":0.0},"48":{"width":1.0,"spacing":0.0},"49":{"width":1.0,"spacing":0.0},"50":{"width":1.0,"spacing":0.0}}};
 
-const state=new WeakMap();
+const state=new WeakMap(),planStates=new WeakMap(),signatureSources=new WeakMap();
 const noticeMap=[0,3,4,5,6,7,8,9,10,11,12,13,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,1,2,14,15,16,17,18,19,20,48,49,50,51,52,53,54,55,56,57];
 function px(v){return Number(v).toFixed(2)+'pt';}
 function prepare(doc,type){
@@ -18,6 +18,7 @@ function prepare(doc,type){
   [...doc.querySelectorAll('table')].forEach((n,i)=>{if(!n.hasAttribute('data-hwp-table'))n.setAttribute('data-hwp-table',i);});
   [...doc.querySelectorAll('.GShapeObjectControl')].forEach((n,i)=>{if(!n.hasAttribute('data-hwp-shape'))n.setAttribute('data-hwp-shape',i);});
  }
+ if(type==='contract')markSignatureAnchors(doc);
  if(['plan','notice'].includes(type))nativeText(doc,type);
  return {changed:true};
 }
@@ -78,7 +79,158 @@ function plan(doc){
   const wrap=doc.createElement('div');wrap.className='dfcfl-block';wrap.setAttribute('data-layout-paragraph',index);position(wrap,r);wrap.append(p);sheets[r.page-1].append(wrap);
  }
  tables.forEach((t,i)=>{const r=PLAN.tables[i];if(!r)return;t.setAttribute('data-hwp-table',i);position(t,r);sheets[r.page-1].append(t);});
- host.replaceChildren(...sheets);return {pageCount:5,keptTogetherParagraphs:[154]};
+ host.replaceChildren(...sheets);
+ for(let i=0;i<sheets.length;i++)sheets[i].dataset.nativeFormPage=String(i+1);
+ const facility=tables[1],tail=[...sheets[1].children].filter(n=>n!==facility&&Number(n.dataset.nativeY)>=498.78);
+ planStates.set(doc,{host,sheets,facility,tail,tailPositions:new Map(tail.map(n=>[n,n.style.top])),chunks:[],lastLayout:null,paragraphFlow:null,result:null});
+ return {pageCount:5,keptTogetherParagraphs:[154]};
+}
+
+// Preserve source pages and live editable row nodes while facilities continue
+// across A4 sheets. Native paragraph identities occur only on their first row.
+function planRows(table){return table?.tBodies?.[0]?[...table.tBodies[0].rows]:[];}
+function resetPlanFacilities(doc){
+ const data=planStates.get(doc);if(!data)return false;
+ resetPlanParagraphFlow(data);
+ const body=data.facility?.tBodies?.[0];if(!body)return false;
+ for(const chunk of data.chunks)for(const row of planRows(chunk.table).slice(1))body.append(row);
+ for(const node of data.tail){data.sheets[1].append(node);node.style.top=data.tailPositions.get(node)||'';}
+ for(const chunk of data.chunks)chunk.sheet.remove();
+ data.chunks=[];data.lastLayout=null;data.facility.style.height=px(PLAN.tables[1].height);
+ for(let i=0;i<data.sheets.length;i++){data.sheets[i].dataset.formPage=String(i+1);data.sheets[i].setAttribute('aria-label',(i+1)+'쪽');}
+ if(data.result)data.result.pageCount=5;return true;
+}
+function ptLength(value){const m=String(value||'').match(/^([\d.]+)(pt|px|mm|cm|in)?$/);if(!m)return 0;return Number(m[1])*({pt:1,px:.75,mm:72/25.4,cm:72/2.54,in:72}[m[2]]||1);}
+function rowPoints(row,fallback){
+ const measured=row?.getBoundingClientRect?.().height*.75;
+ if(measured>0)return measured;
+ return Math.max(...[...(row?.cells||[])].map(cell=>ptLength(cell.style.height)),0)||fallback;
+}
+function reflowPlanFacilities(doc,result){
+ const data=planStates.get(doc);if(!data?.facility)return result;
+ const first=planRows(data.facility),header=first[0];if(!header)return result;
+ const rows=first.slice(1).concat(...data.chunks.map(chunk=>planRows(chunk.table).slice(1)));
+ const edited=rows.some(row=>[...row.querySelectorAll('p')].some(p=>p.textContent.includes('\n')));
+ if(rows.length<=1&&!data.chunks.length&&!edited){data.result=result;result.pageCount=data.host.querySelectorAll(':scope>.dfcfl-page').length;return result;}
+ const headerHeight=rowPoints(header,21.49),heights=rows.map(row=>rowPoints(row,36.45));
+ const old=data.lastLayout;
+ if(old&&old.headerHeight===headerHeight&&old.rows.length===rows.length&&old.rows.every((row,i)=>row===rows[i]&&Math.abs(old.heights[i]-heights[i])<.1))return result;
+ resetPlanFacilities(doc);data.result=result;
+ const body=data.facility.tBodies[0],x=PLAN.tables[1].x,width=PLAN.tables[1].width,top=PLAN.tables[1].y,start=79.36,bottom=768.18;
+ const originalNext=data.sheets[2];
+ const extra=()=>{const sheet=page(doc,0,'plan');sheet.dataset.facilityContinuationPage='1';data.host.insertBefore(sheet,originalNext);return sheet;};
+ const cleanHeader=()=>{const copy=header.cloneNode(true);for(const node of copy.querySelectorAll('[data-hwp-p],[data-hwp-editable],[data-hwp-format],[contenteditable],[role]')){for(const key of ['data-hwp-p','data-hwp-editable','data-hwp-format','contenteditable','role','aria-label','aria-readonly'])node.removeAttribute(key);}return copy;};
+ let sheet=data.sheets[1],table=data.facility,tableBody=body,y=top,height=headerHeight;
+ const finish=()=>{table.style.height=px(height);};
+ rows.forEach((row,i)=>{
+  // A row is kept intact. Repeated headers never duplicate source indices.
+  if(height>headerHeight&&y+height+heights[i]>bottom){
+   finish();sheet=extra();table=data.facility.cloneNode(false);table.removeAttribute('data-hwp-table');table.dataset.facilityContinuationTable='1';tableBody=doc.createElement('tbody');tableBody.append(cleanHeader());table.replaceChildren(tableBody);position(table,{x,y:start,width});sheet.append(table);data.chunks.push({sheet,table});y=start;height=headerHeight;
+  }
+  tableBody.append(row);height+=heights[i];
+ });finish();
+ const tailStart=498.78,tailEnd=PLAN.tables[2].y+PLAN.tables[2].height,tailHeight=tailEnd-tailStart;
+ let nextY=Math.max(tailStart,y+height+2.83);
+ if(nextY+tailHeight>bottom){sheet=extra();data.chunks.push({sheet,table:null});nextY=start;}
+ for(const node of data.tail){sheet.append(node);node.style.top=px(nextY+Number(node.dataset.nativeY)-tailStart);}
+ const pages=[...data.host.querySelectorAll(':scope>.dfcfl-page')];pages.forEach((node,i)=>{node.dataset.formPage=String(i+1);node.setAttribute('aria-label',(i+1)+'쪽');});
+ result.pageCount=pages.length;data.lastLayout={rows,heights,headerHeight};return result;
+}
+const PLAN_FLOW_TOP=79.36,PLAN_FLOW_BOTTOM=768.18;
+const planSlots=(()=>{
+ const result=new Map();
+ for(let pageNumber=1;pageNumber<=5;pageNumber++){
+  const nodes=Object.entries(PLAN.paragraphs).filter(([,r])=>r.page===pageNumber).map(([index,r])=>({index,y:r.y})).concat(PLAN.tables.filter(r=>r.page===pageNumber).map(r=>({index:null,y:r.y}))).sort((a,b)=>a.y-b.y);
+  nodes.forEach((node,i)=>{if(node.index!==null)result.set(node.index,Math.max(.01,(nodes[i+1]?.y??node.y+19.2)-node.y));});
+ }
+ return result;
+})();
+function resetPlanParagraphFlow(data){
+ const old=data.paragraphFlow;if(!old)return;
+ for(const [node,placement]of old.placements){placement.parent.append(node);node.style.top=placement.top;}
+ for(const sheet of old.pages)sheet.remove();data.paragraphFlow=null;
+ const pages=[...data.host.querySelectorAll(':scope>.dfcfl-page')];pages.forEach((sheet,i)=>{sheet.dataset.formPage=String(i+1);sheet.setAttribute('aria-label',(i+1)+'쪽');});
+ if(data.result)data.result.pageCount=pages.length;
+}
+function paragraphHeight(node,slot){
+ const paragraph=node.querySelector('p[data-hwp-p]');if(!paragraph)return slot;
+ const measured=node.getBoundingClientRect?.().height*.75||paragraph.getBoundingClientRect?.().height*.75;
+ if(measured>0)return measured;
+ // Geometry-only fixtures have no font engine. A native body line is19.2pt;
+ // explicit LFs each introduce a real line while preserving the originalslot.
+ const font=ptLength(paragraph.style.fontSize)||12,rawLine=paragraph.style.lineHeight;
+ const line=rawLine&&Number.isFinite(Number(rawLine))?font*Number(rawLine):Math.min(slot,19.2);
+ return Math.max(slot,font*(Number(rawLine)||1.6))+((paragraph.textContent.match(/\n/g)||[]).length*line);
+}
+function planFlowInfo(node){
+ const index=node.dataset.layoutParagraph;
+ const paragraphs=[...node.querySelectorAll('p[data-hwp-p]')];
+ const edited=paragraphs.some(p=>p.textContent.includes('\n')||['font-size','font-family','line-height','letter-spacing','text-indent','margin-left','margin-right','margin-top','margin-bottom'].some(key=>p.style.getPropertyPriority(key)==='important'));
+ if(index!==undefined){const slot=planSlots.get(index)||19.2,height=edited?paragraphHeight(node,slot):slot;return {node,height,growth:edited?Math.max(0,height-slot):0};}
+ const native=PLAN.tables[Number(node.dataset.hwpTable)],base=ptLength(node.style.height)||native?.height||0;
+ const measured=node.getBoundingClientRect?.().height*.75;
+ const facility=node.hasAttribute('data-facility-continuation-table')||node.dataset.hwpTable==='1';
+ const height=edited&&!facility&&measured>0?Math.max(base,measured):base;
+ return {node,height,growth:edited&&!facility?Math.max(0,height-base):0};
+}
+function reflowPlanParagraphs(doc,result){
+ const data=planStates.get(doc);if(!data)return result;
+ const old=data.paragraphFlow,blocks=old?[...old.placements.keys()]:[...data.host.querySelectorAll(':scope>.dfcfl-page')].flatMap(sheet=>[...sheet.children].filter(node=>node.classList.contains('dfcfl-positioned'))),infos=blocks.map(planFlowInfo);
+ const previous=old?new Map(old.infos.map(info=>[info.node,info])):null;
+ const same=old&&old.infos.length===infos.length&&infos.every(info=>{const before=previous.get(info.node);return before&&Math.abs(before.height-info.height)<.1&&Math.abs(before.growth-info.growth)<.1;});
+ if(same){result.pageCount=data.host.querySelectorAll(':scope>.dfcfl-page').length;return result;}
+ resetPlanParagraphFlow(data);
+ if(!infos.some(info=>info.growth>.1)){result.pageCount=data.host.querySelectorAll(':scope>.dfcfl-page').length;return result;}
+ const pages=[...data.host.querySelectorAll(':scope>.dfcfl-page')],placements=new Map(),extraPages=[];
+ for(const sheet of pages){
+  const children=[...sheet.children].filter(node=>node.classList.contains('dfcfl-positioned')).sort((a,b)=>ptLength(a.style.top)-ptLength(b.style.top));
+  let target=sheet,delta=0,offset=0;
+  for(const node of children){
+   placements.set(node,{parent:sheet,top:node.style.top});
+   const info=infos.find(item=>item.node===node)||planFlowInfo(node),original=ptLength(node.style.top);let y=original+delta+offset;
+   if(y+info.height>PLAN_FLOW_BOTTOM&&y>PLAN_FLOW_TOP+.1){
+    const next=page(doc,0,'plan');next.dataset.paragraphContinuationPage='1';data.host.insertBefore(next,target.nextSibling);extraPages.push(next);target=next;offset+=PLAN_FLOW_TOP-y;y=PLAN_FLOW_TOP;
+   }
+   if(target!==sheet)target.append(node);node.style.top=px(y);delta+=info.growth;
+  }
+ }
+ const all=[...data.host.querySelectorAll(':scope>.dfcfl-page')];all.forEach((sheet,i)=>{sheet.dataset.formPage=String(i+1);sheet.setAttribute('aria-label',(i+1)+'쪽');});
+ result.pageCount=all.length;data.paragraphFlow={placements,pages:extraPages,infos};return result;
+}
+function reflowPlan(doc,result){return reflowPlanParagraphs(doc,reflowPlanFacilities(doc,result));}
+
+function markSignatureAnchors(doc){
+ const p=doc.querySelector('[data-hwp-p="46"]');if(!p||p.querySelector('[data-signature-segment]'))return;
+ const spans=[...p.children].filter(n=>n.tagName==='SPAN');
+ const label=spans.findIndex(n=>/사업장\s*주소/.test(n.textContent));
+ const provider=spans.findIndex((n,i)=>i>label&&/사업장\s*주소/.test(n.textContent));
+ if(label<0||provider<0||spans.length<provider+3)return;
+ signatureSources.set(p,{first:spans[provider].textContent.trim(),continuation:spans.slice(provider+2).map(n=>n.textContent).join('').trim()});
+ spans[label].dataset.signatureSegment='client-first';spans[provider].dataset.signatureSegment='provider-first';
+ spans[provider+1].dataset.signatureSegment='client-continuation';
+ for(const node of spans.slice(provider+2))node.dataset.signatureSegment='provider-continuation';
+}
+function segmentStarts(p){
+ const out={};let at=0;
+ for(const node of textNodes(p)){const role=node.parentElement?.closest('[data-signature-segment]')?.dataset.signatureSegment;if(role&&node.data.length&&out[role]===undefined)out[role]=at;at+=node.data.length;}
+ return out;
+}
+function signatureAnchor(text,anchor,from){
+ if(!anchor)return null;
+ const escape=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ const pattern=anchor.split(/([ \t\r\n\u00a0\u2002\u2003]+)/).map(part=>/^[ \t\r\n\u00a0\u2002\u2003]+$/.test(part)?'[ \t\r\n\u00a0\u2002\u2003]*':escape(part)).join('');
+ const match=new RegExp(pattern).exec(text.slice(from));return match?{start:from+match.index,end:from+match.index+match[0].length}:null;
+}
+
+function alignSignatureContinuations(p){
+ const parts=[...p.querySelectorAll(':scope>.dfcfl-sign-piece')],first=parts.filter(n=>n.style.gridRow==='1'),continuations=parts.filter(n=>n.style.gridRow==='2');
+ if(!continuations.length){p.style.removeProperty('grid-template-rows');return;}
+ const measured=new Map(first.map(n=>[n.dataset.signatureSide,n.getBoundingClientRect().height]));
+ const max=Math.max(...measured.values(),0);if(!max)return;
+ let total=max;
+ for(const node of continuations){const own=measured.get(node.dataset.signatureSide)||max;node.style.position='relative';node.style.top=(own-max)+'px';total=Math.max(total,own+node.getBoundingClientRect().height);}
+ // Each side follows its own first line rather than the other side's wrapping.
+ p.style.gridTemplateRows=max+'px '+Math.max(0,total-max)+'px';
 }
 
 const signatures=new WeakMap();
@@ -89,7 +241,7 @@ function signatureSlice(p,start,end){
  let at=0;for(const n of textNodes(copy)){const a=at,b=at+n.data.length;at=b;n.data=b<=start||a>=end?'':n.data.slice(Math.max(0,start-a),Math.min(n.data.length,end-a));}
  const out=p.ownerDocument.createElement('span');out.className='dfcfl-sign-piece';out.append(...copy.childNodes);return out;
 }
-function signatureRanges(index,text){
+function signatureRanges(index,text,p){
  const flat=text.replace(/\n/g,''),positions=[];for(let i=0;i<text.length;i++)if(text[i]!=='\n')positions.push(i);
  const labels=[...flat.matchAll(index===45?/측정대행업자/g:index===46?/사업장\s*주소/g:/대표자\s*성명/g)];
  const key=index===45?labels[0]?.index:labels[1]?.index;let split=positions[key];if(!Number.isInteger(split)||split<=0)return null;
@@ -97,6 +249,9 @@ function signatureRanges(index,text){
  if(index!==46)return [{from:0,to:split,col:1,row:1},{from:split,to:text.length,col:2,row:1}];
  // The native HWP stores each address's first line, then its continuation,
  // interleaved left/right in one paragraph. Keep that original text order.
+ const source=p?segmentStarts(p):{},anchors=p?signatureSources.get(p):null,firstAnchor=anchors?signatureAnchor(text,anchors.first,split):null,continuationAnchor=anchors?signatureAnchor(text,anchors.continuation,firstAnchor?.end||split):null;
+ const sourceA=source['client-continuation']??firstAnchor?.end,sourceB=source['provider-continuation']??continuationAnchor?.start;
+ if(Number.isInteger(sourceA)&&sourceA>split&&Number.isInteger(sourceB)&&sourceB>sourceA)return [{from:0,to:split,col:1,row:1},{from:split,to:sourceA,col:2,row:1},{from:sourceA,to:sourceB,col:1,row:2},{from:sourceB,to:text.length,col:2,row:2}];
  const gaps=[...text.slice(split).matchAll(/[ \t\u001e\u001f\u00a0\u2002\u2003\n]{8,}/g)];
  const first=gaps[0];if(!first)return [{from:0,to:split,col:1,row:1},{from:split,to:text.length,col:2,row:1}];
  const a=split+first.index,b=gaps[1]?split+gaps[1].index:null;
@@ -118,20 +273,20 @@ function signatureColumns(doc,type){
  let count=0;
  for(const index of [45,46,47]){
   const p=doc.querySelector('[data-hwp-p="'+index+'"]');if(!p)continue;const text=p.textContent,known=signatures.get(p);
-  if(known===text&&p.querySelector(':scope>.dfcfl-sign-piece')){count++;continue;}
-  const ranges=signatureRanges(index,text);if(!ranges)continue;
+  if(known===text&&p.querySelector(':scope>.dfcfl-sign-piece')){alignSignatureContinuations(p);count++;continue;}
+  const ranges=signatureRanges(index,text,p);if(!ranges)continue;
   const parts=ranges.map(r=>{const node=signatureSlice(p,r.from,r.to);node.style.gridColumn=String(r.col);node.style.gridRow=String(r.row);node.dataset.signatureSide=r.col===1?'client':'provider';if(r.row===2)node.classList.add('dfcfl-sign-continuation');
    if(index===47)for(const span of node.querySelectorAll('span'))if(/\(\s*서명\s*또는\s*인\s*\)/.test(span.textContent)&&!span.querySelector('span'))span.classList.add('dfcfl-sign-annotation');
    return node;});
-  p.replaceChildren(...parts);p.classList.add('dfcw-sign-columns','dfcfl-signature');signatures.set(p,text);count++;
+  p.replaceChildren(...parts);p.classList.add('dfcw-sign-columns','dfcfl-signature');signatures.set(p,text);alignSignatureContinuations(p);count++;
  }
  return {paragraphs:count};
 }
 function apply(doc,type,context={}){
  prepare(doc,type);if(type==='contract'){signatureColumns(doc,type);return {pageCount:1};}if(!['plan','notice'].includes(type))return {pageCount:1};
- nativeText(doc,type);const old=state.get(doc);if(old?.type===type)return old.result;
- stylesheet(doc);doc.body.classList.add('dfcfl-layout');const result=type==='notice'?notice(doc):plan(doc);state.set(doc,{type,result});return result;
+ nativeText(doc,type);const old=state.get(doc);if(old?.type===type)return type==='plan'?reflowPlan(doc,old.result):old.result;
+ stylesheet(doc);doc.body.classList.add('dfcfl-layout');const result=type==='notice'?notice(doc):plan(doc);state.set(doc,{type,result});return type==='plan'?reflowPlan(doc,result):result;
 }
-root.DF_CONTRACT_FORM_LAYOUT=Object.freeze({version:'448',signatureColumns,legacyNoticeIds:Object.freeze(Object.fromEntries(noticeMap.map((n,i)=>[i,n]))),prepare,apply,geometry:type=>type==='notice'?NOTICE:type==='plan'?PLAN:null});
+root.DF_CONTRACT_FORM_LAYOUT=Object.freeze({version:'452',resetPlanFacilities,signatureColumns,legacyNoticeIds:Object.freeze(Object.fromEntries(noticeMap.map((n,i)=>[i,n]))),prepare,apply,geometry:type=>type==='notice'?NOTICE:type==='plan'?PLAN:null});
 if(typeof module!=='undefined'&&module.exports)module.exports=root.DF_CONTRACT_FORM_LAYOUT;
 })(typeof window!=='undefined'?window:globalThis);
