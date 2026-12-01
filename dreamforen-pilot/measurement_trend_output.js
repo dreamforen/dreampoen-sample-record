@@ -6,13 +6,15 @@
   const paperCss = `
     @page{size:A4 portrait;margin:0}
     *{box-sizing:border-box}html,body{margin:0}body{background:#e7ecf0;color:#173448;font:13px/1.45 'Malgun Gothic','Apple SD Gothic Neo','Noto Sans CJK KR',sans-serif}
-    .paper{width:210mm;height:296.8mm;margin:12px auto;padding:13mm 13mm 10mm;background:white;display:flex;flex-direction:column;box-shadow:0 2px 9px #26445a28;overflow:hidden}
+    .paper{width:210mm;height:296.8mm;margin:12px auto;padding:11mm 10mm 10mm;background:white;display:flex;flex-direction:column;box-shadow:0 2px 9px #26445a28;overflow:hidden}
     .flow{flex:1;min-height:0}.footer{display:flex;justify-content:space-between;padding-top:6px;margin-top:6px;border-top:1px solid #abc1ce;font-size:10px;color:#4a6678}
     h1,h2,p{margin:0}h1{font-size:25px;letter-spacing:-.04em;color:#173f57;line-height:1.3}h2{margin:16px 0 6px;font-size:15px;color:#204d68}
     .identity{margin:5px 0 12px;overflow-wrap:anywhere}.identity b{font-size:16px}.identity small{display:block;margin-top:2px;color:#486777;font-size:11px}
-    .summary{border-top:2px solid #286487;border-bottom:1px solid #92adb9;padding:7px 0;font-size:12px;overflow-wrap:anywhere}.summary div+div{margin-top:3px}.summary strong{margin-right:7px}
+    .summary{display:flex;align-items:baseline;margin:0;padding:8px 0;border-top:2px solid #286487;border-bottom:1px solid #92adb9;font-size:12px}
+    .summary>div{display:flex;align-items:baseline;min-width:0;flex:1}.summary>div+div{margin-left:12px}.summary>div:nth-child(2){flex:1.7}.summary>div:nth-child(3){flex:1.15}
+    .summary dt{white-space:nowrap;font-weight:bold;color:#355b71}.summary dd{min-width:0;margin:0 0 0 6px;overflow-wrap:anywhere}
     .running{padding:0 0 6px;border-bottom:1px solid #94afbd;font-size:12px;color:#3d5e72;overflow-wrap:anywhere}
-    .chart{display:block;width:100%;height:auto}.chart-empty,.note{font-size:11px;color:#506a7b;margin:5px 0}.legend{line-height:1.4}.key{display:inline-block;font-size:10px;margin:0 10px 3px 0;overflow-wrap:anywhere;max-width:100%}.key i{display:inline-block;border-left:7px solid;min-height:7px;margin-right:4px}
+    .chart{display:block;width:100%;height:auto}.chart-empty,.note{font-size:11px;color:#506a7b;margin:5px 0}
     table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;line-height:1.38}th,td{text-align:left;padding:5px 4px;vertical-align:top;overflow-wrap:anywhere;word-break:break-word;white-space:pre-line}
     th{border-top:1.5px solid #527991;border-bottom:1px solid #86a4b5;font-size:10px;color:#355b71}td{border-bottom:1px solid #d5e0e6}td:nth-child(4){font-weight:bold;color:#153f58}
     @media print{html,body{width:210mm;background:white}.paper{margin:0;box-shadow:none;break-after:page;page-break-after:always}.paper:last-child{break-after:auto;page-break-after:auto}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
@@ -66,11 +68,11 @@
   }
   function tableFor(doc, flow) {
     const heading = node(doc,'h2','','측정 결과'), table = node(doc,'table');
-    const widths = [14,16,19,13,10,17,11], group = node(doc,'colgroup');
+    const widths = [12,14,20,12,8,16,18], group = node(doc,'colgroup');
     widths.forEach(width=>{const col=node(doc,'col');col.style.width=width+'%';group.append(col);});
     table.append(group);
     const head = table.createTHead().insertRow();
-    for (const label of ['측정일','접수번호 /\n성적서 번호','시설','측정값','허용기준','표시기준 /\n표준산소','성적서 상태']) head.append(node(doc,'th','',label));
+    for (const label of ['측정일','접수번호','시설','측정값','허용기준','표시기준 /\n표준산소','비고']) head.append(node(doc,'th','',label));
     table.createTBody(); flow.append(heading,table);
     return {heading,table};
   }
@@ -78,8 +80,10 @@
     const oxygen = String(row.standardOxygen ?? '').trim();
     const oxygenText = oxygen && ('표준산소 '+(/^[-+]?\d+(\.\d+)?$/.test(oxygen)?oxygen+'%':oxygen));
     const basis = row.basisLabel || '';
-    const reference = [row.receipt || '—', row.reportNo || '—'].join('\n');
-    return [row.date, reference, row.facilityName, [row.displayValue === ''?'—':row.displayValue, row.unit].filter(v=>v!==undefined&&v!==null&&v!=='').join(' '), row.limitText, [basis,oxygenText&&!basis.includes(oxygenText)?oxygenText:''].filter(Boolean).join('\n'), row.statusLabel].map(v=>String(v ?? '').trim() || '—');
+    const measured = [row.displayValue,row.unit].filter(v=>v!==undefined&&v!==null&&v!=='').join(' ');
+    return [row.date,row.receipt,row.facilityName,measured,row.limitText,
+      [basis,oxygenText&&!basis.includes(oxygenText)?oxygenText:''].filter(Boolean).join('\n'),row.note]
+      .map(value=>String(value ?? '').trim() || '—');
   }
   function insert(table, cells) {
     const tr = table.tBodies[0].insertRow();
@@ -97,21 +101,16 @@
     flow.append(node(doc,'h1','',title));
     const identity=node(doc,'div','identity');identity.append(node(doc,'b','',options.company));
     if(options.address)identity.append(node(doc,'small','',options.address));flow.append(identity);
-    const summary = node(doc,'div','summary');
-    for(const [label,value] of [['조회기간',options.period],['성적서 상태',options.scope],['시설',options.facility],['측정항목',[options.item,options.unit || '단위 미기재',options.rows.length+'건'].join(' · ')]]){
-      const line=node(doc,'div');line.append(node(doc,'strong','',label),doc.createTextNode(value));summary.append(line);
+    const summary = node(doc,'dl','summary');
+    const filters = [['조회기간',options.period],['시설명',options.facility],
+      ['측정항목',[options.item,options.unit || '단위 미기재',options.rows.length+'건'].join(' · ')]];
+    for(const [label,value] of filters){
+      const field=node(doc,'div');field.append(node(doc,'dt','',label),node(doc,'dd','',value));summary.append(field);
     }
     flow.append(summary,node(doc,'h2','','측정값 추이'));
     const chart=prepareChart(doc,options.chart);flow.append(chart);
     if(chart.tagName==='IMG')await chart.decode();assertCurrent(job);
-    let legend=node(doc,'div','legend');flow.append(legend);
-    for(const original of options.legend.children){
-      const key=node(doc,'span','key'),marker=node(doc,'i');marker.style.borderColor=original.querySelector('i')?.style.backgroundColor || '#38637e';
-      key.append(marker,doc.createTextNode(original.textContent));legend.append(key);
-      if(!fits()){key.remove();flow=next();legend=node(doc,'div','legend');flow.append(legend);legend.append(key);}
-    }
-    flow.append(node(doc,'p','note','미만·불검출 등은 성적서 기재값으로 표에 표시합니다.'));
-    if(!fits()){const note=flow.lastChild;flow=next();flow.append(note);}
+    if(options.rows.some(row=>row.value===null))flow.append(node(doc,'p','note','미만·불검출 등은 성적서 기재값으로 표에 표시합니다.'));
     let grid=tableFor(doc,flow), compact=false;
     function continueTable(){flow=next();grid=tableFor(doc,flow);compact=true;}
     const ordered=options.rows.slice().reverse();

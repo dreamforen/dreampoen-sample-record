@@ -23,7 +23,8 @@
   ];
   var STACK_GEOMETRY = [
     {field:'request.height',key:'height',label:'굴뚝 높이',heading:/^(?:굴뚝)?높이(?:측정공(?:기준)?)?m?$/},
-    {field:'request.diameter',key:'diameter',label:'내경·단면 치수',heading:/^(?:굴뚝)?(?:안지름|내경|직경)(?:측정공(?:기준)?)?m?$/}
+    {field:'request.diameter',key:'diameter',label:'내경·단면 치수',heading:/^(?:굴뚝)?(?:안지름|내경|직경)(?:측정공(?:기준)?)?m?$/},
+    {field:'request.stack_type',key:'stack_type',label:'굴뚝 종별',heading:/^(?:굴뚝|배출구|시설)?종(?:별|수)$/}
   ];
   var OPTIONS = [
     {key:'receipt_no',label:'발급번호 / 접수번호'},
@@ -98,7 +99,14 @@
     if(gasBand)cells.filter(function(c){return (c.row===gasBand.row+1||c.row===gasBand.row+3)&&c.col>=gasBand.col+gasBand.colSpan;}).forEach(candidate);
     function under(s){var label=unique(byLabel(cells,s[2]),s[0]);if(!label)return;var c=unique(below(cells,label),s[0]);add(s[0],c,{unit:unitOf(c&&c.value||'')||s[3]||''});}
     SIMPLE.forEach(under);
-    OPTIONAL.forEach(function(s){var labels=byLabel(cells,s[2]);if(labels.length===1){var targets=(s[3]==='right'?right:below)(cells,labels[0]);if(targets.length===1)add(s[0],targets[0],{unit:s[4]||''});else warnings.push(s[1]+' 칸은 자동 연결하지 못했습니다.');}});
+    OPTIONAL.forEach(function(s){var labels=byLabel(cells,s[2]);
+      if(s[0]==='request.items'){
+        labels=cells.filter(function(c){return /^(?:(?:측정|분석)?의뢰(?:측정|분석)?항목)$/.test(norm(c.value));});
+        if(labels.length>1||labels.length===1&&right(cells,labels[0]).length!==1){
+          issues.push(issue('requested-items','의뢰항목 값 칸을 확인할 수 없습니다. 양식의 의뢰항목 제목과 오른쪽 값 칸을 확인해주세요.'));return;
+        }
+      }
+      if(labels.length===1){var targets=(s[3]==='right'?right:below)(cells,labels[0]);if(targets.length===1)add(s[0],targets[0],{unit:s[4]||''});else warnings.push(s[1]+' 칸은 자동 연결하지 못했습니다.');}});
     [['sampling.date','채취일'],['sampling.time','채취시간'],['analysis_period','분석기간'],['analyst','분석기술인'],['technical_manager','책임기술인']].forEach(function(s){var l=unique(byLabel(cells,s[1]),s[0]);if(l)add(s[0],unique(right(cells,l),s[0]));});
     var sampler=unique(byLabel(cells,'시료채취자'),'sampling.samplers');
     if(sampler){var samplers=cells.filter(function(c){return c.col===sampler.col+sampler.colSpan&&c.row>=sampler.row&&c.row<sampler.row+sampler.rowSpan;}).sort(function(a,b){return a.row-b.row;});if(!samplers.length||samplers.length>3)issues.push(issue('sampling.samplers','시료채취자 칸은 1~3개인 양식만 지원합니다.'));samplers.forEach(function(c,i){add('sampling.samplers.'+i,c);});}
@@ -131,18 +139,20 @@
       if(prevent){[['명칭','방지시설 명칭'],['대상물질','방지시설 대상물질'],['방지효율','방지효율']].forEach(function(pair){var heads=cells.filter(function(c){return c.row===prevent.row&&norm(c.value)===pair[0];});heads.forEach(function(h){cells.filter(function(c){return c.region==='prevention'&&c.row>=h.row+h.rowSpan&&c.col===h.col;}).forEach(function(c,i){referenceCell(c,pair[1]+' '+(i+1));});});});}
       if(oper){['배출시설명칭','연료사용량','제품생산량','소각량','원료투입량','종류','단위','방지시설명칭'].forEach(function(label){cells.filter(function(c){return c.region==='operation'&&norm(c.value)===label;}).forEach(function(h){below(cells,h).filter(function(c){return c.region==='operation';}).forEach(function(c){referenceCell(c,label);});});});}
     }
-    var geometryFallback=[];
-    if(!reference){
+    var geometryFallback=[],hasStackClassHeader=false;
+    {
       // Legacy registrations may omit a geometry cell because its label was written differently.
       // Only the exact header row next to the stack name is eligible for an automatic connection.
       var stackHeaders=byLabel(cells,'굴뚝명칭'),stackHeader=stackHeaders.length===1?stackHeaders[0]:null;
       if(stackHeader&&weatherBand)STACK_GEOMETRY.forEach(function(spec){
+        if(reference&&spec.key!=='stack_type')return;
         if(mapping.some(function(m){return m.field===spec.field;}))return;
         var headers=cells.filter(function(c){return c.row===stackHeader.row&&c.col>=stackHeader.col+stackHeader.colSpan&&spec.heading.test(norm(c.value.normalize('NFKC')));});
+        if(spec.key==='stack_type'&&headers.length)hasStackClassHeader=true;
         if(headers.length!==1)return;
         var label=headers[0],targets=below(cells,label).filter(function(c){return c.colSpan===label.colSpan&&c.row+c.rowSpan<=weatherBand.row&&c.region==='fixed';});
         if(targets.length!==1||mapping.some(function(m){return m.cellId===targets[0].cellId;}))return;
-        var cell=targets[0],entry={field:spec.field,cellId:cell.cellId,unit:'m'};cell.protected=false;cell.region='variable';cell.unit='m';
+        var cell=targets[0],unit=spec.key==='stack_type'?'':'m',entry={field:spec.field,cellId:cell.cellId,unit:unit};cell.protected=false;cell.region='variable';cell.unit=unit;
         // Expose the field in new registrations while leaving confirmed old configurations valid.
         mapping.push(entry);geometryFallback.push(entry);
       });
@@ -153,7 +163,7 @@
     if(!descendants(p,'pic').length)warnings.push('새로 생성하는 성적서에는 회사 직인이 자동으로 삽입됩니다.');
     warnings.push('수정 전 미리보기 이미지는 제거합니다. 한글에서 다시 저장하면 새 미리보기가 생성됩니다.');
     var facilityDisplay=facility?paraTexts(facility,xml).join(' ').trim():'';
-    return {id:sectionName+'#p'+paragraphIndex,sectionName:sectionName,paragraphIndex:paragraphIndex,title:(company?company.value:'성적서')+' · '+(facilityDisplay||'시설 확인 필요'),companyName:company?company.value:'',facilityName:facilityDisplay,fields:all.map(function(c){return {key:c.cellId,label:(c.tableIndex?'머리말 ':'')+(c.row+1)+'행 '+(c.col+1)+'열',value:paraTexts(c,xml).join('\n'),cellId:c.cellId,unit:c.unit,protected:c.protected,region:c.region,paragraphs:paraTexts(c,xml)};}),mapping:mapping,warnings:warnings,blockingIssues:issues,fixedSummary:fixedSummary,referenceFields:referenceFields,_node:p,_cells:all,_required:required,_setup:setup,_xml:xml,_resultSlots:resultSlots,_geometryFallback:geometryFallback};
+    return {id:sectionName+'#p'+paragraphIndex,sectionName:sectionName,paragraphIndex:paragraphIndex,title:(company?company.value:'성적서')+' · '+(facilityDisplay||'시설 확인 필요'),companyName:company?company.value:'',facilityName:facilityDisplay,fields:all.map(function(c){return {key:c.cellId,label:(c.tableIndex?'머리말 ':'')+(c.row+1)+'행 '+(c.col+1)+'열',value:paraTexts(c,xml).join('\n'),cellId:c.cellId,unit:c.unit,protected:c.protected,region:c.region,paragraphs:paraTexts(c,xml)};}),mapping:mapping,warnings:warnings,blockingIssues:issues,fixedSummary:fixedSummary,referenceFields:referenceFields,_node:p,_cells:all,_required:required,_setup:setup,_xml:xml,_resultSlots:resultSlots,_geometryFallback:geometryFallback,_hasStackClassHeader:hasStackClassHeader};
   }
   async function fingerprint(bytes){if(!global.crypto||!global.crypto.subtle)fail('원본 확인 기능을 사용할 수 없습니다. HTTPS 화면에서 다시 열어 주세요.');var result=await global.crypto.subtle.digest('SHA-256',bytes);return Array.from(new Uint8Array(result)).map(function(b){return b.toString(16).padStart(2,'0');}).join('');}
   async function load(bytes,options){
@@ -181,7 +191,11 @@
     if(config.version!==VERSION||config.fingerprint!==info.fingerprint)issues.push(issue('fingerprint','등록한 원본과 현재 파일이 다릅니다. 원본을 다시 등록해 주세요.'));
     if(!config.confirmed)issues.push(issue('unconfirmed','변경 칸 연결을 확인한 뒤 등록해 주세요.'));
     if(!page){issues.push(issue('page','등록한 성적서 페이지를 찾지 못했습니다.'));return {valid:false,issues:issues};}
-    var mapping=Array.isArray(config.mapping)?config.mapping:[],ids={},semantics={},cellMap={};page._cells.forEach(function(c){cellMap[c.cellId]=c;});
+    var mapping=Array.isArray(config.mapping)?config.mapping:[];
+    // Older registrations can leave a clearly labelled requested-items cell fixed.
+    var requested=page.mapping.find(function(m){return m.field==='request.items';});
+    if(requested&&!mapping.some(function(m){return m.field==='request.items';}))mapping=mapping.concat(requested);
+    var ids={},semantics={},cellMap={};page._cells.forEach(function(c){cellMap[c.cellId]=c;});
     page.blockingIssues.forEach(function(i){if(!/^mapping:/.test(i.code))issues.push(i);});
     mapping.forEach(function(m){var c=cellMap[m.cellId],key=targetKey(m);if(!OPTIONS.some(function(o){return o.key===m.field;}))issues.push(issue('field','지원하지 않는 연결 항목입니다: '+m.field));if(!c||c.protected)issues.push(issue('protected','고정 영역 또는 존재하지 않는 칸은 연결할 수 없습니다: '+m.cellId));if(ids[key])issues.push(issue('duplicate-target','하나의 칸에 여러 값이 연결되어 있습니다: '+m.cellId));ids[key]=true;
       var expected=page.mapping.find(function(x){return targetKey(x)===key;});
@@ -195,7 +209,7 @@
     });
     page._required.forEach(function(r){if(!mapping.some(function(m){return targetKey(m)===targetKey(r);})){issues.push(issue('unmapped','과거 값이 남지 않도록 이 칸을 연결해 주세요: '+r.cellId));}});
     ['receipt_no','sampling.date','sampling.time','issue_date','analysis_period','opinion'].concat(SIMPLE.map(function(s){return s[0];})).forEach(function(f){if(!mapping.some(function(m){return m.field===f;}))issues.push(issue('missing-field','필수 변경 항목을 연결해 주세요: '+(OPTIONS.find(function(o){return o.key===f;})||{}).label));});
-    return {valid:!issues.length,issues:issues,page:page};
+    return {valid:!issues.length,issues:issues,page:page,mapping:mapping};
   }
   async function validateConfig(bytes,config){var v=validate(await load(bytes,config),config||{});return {valid:v.valid,issues:v.issues};}
   function path(obj,key){return key.split('.').reduce(function(v,k){return v===undefined||v===null?undefined:v[k];},obj);}
@@ -224,7 +238,7 @@
     if(m.field==='issue_date'){var d=date(value);return d?d[0]+' 년 '+d[1]+' 월 '+d[2]+' 일':'     년     월     일';}
     if(m.field==='sampling.date'){var dd=date(value);return dd?(/\./.test(old)?dd.join('.')+'.':dd.join('-')):'';}
     if(/^sampling\.samplers\.|^(analyst|technical_manager)$/.test(m.field)){var match=old.match(/^(\s*).*?([ \t]*\((?:서명|인)\)[ \t]*)$/);return (match?match[1]:'')+value+(match?match[2]:'  (서명)');}
-    if(m.field==='reference.cell')return value;
+    if(m.field==='reference.cell'||m.field==='request.items')return value;
     if(/^(sampling\.flow_before|sampling\.flow_after)$/.test(m.field)){
       // The unit belongs to the form, even when no corrected flow can be calculated.
       var flowUnit=/(?:[SN]?\s*(?:㎥|m[3³]))\s*\/\s*(?:분|min)/i;
@@ -269,12 +283,15 @@
       Object.keys(values).forEach(function(id){if(!allowed.some(function(f){return f.cellId===id;}))fail('참고용 입력 칸이 현재 양식과 다릅니다. 양식을 다시 확인해주세요.');});
       allowed.forEach(function(f){if(!Object.prototype.hasOwnProperty.call(values,f.cellId))fail('방지시설·시설가동상황 입력을 확인해주세요: '+f.label);patches=patches.concat(patchCell(cellMap[f.cellId],{field:'reference.cell'},clean(values[f.cellId]),xml));});
     }
+    config=Object.assign({},config,{mapping:v.mapping});
     var writeConfig=config;
-    if(config.mode!=='reference'&&form.stack_geometry_origins){
+    if(form.stack_class_origin||config.mode!=='reference'&&form.stack_geometry_origins){
       var geometryMapping=(config.mapping||[]).slice();
       STACK_GEOMETRY.forEach(function(spec){
-        if(!form.stack_geometry_origins[spec.key]||geometryMapping.some(function(m){return m.field===spec.field;}))return;
+        var isClass=spec.key==='stack_type',origin=isClass?form.stack_class_origin:config.mode!=='reference'&&form.stack_geometry_origins?.[spec.key];
+        if(!origin||geometryMapping.some(function(m){return m.field===spec.field;}))return;
         var entry=page._geometryFallback.find(function(m){return m.field===spec.field;});
+        if(isClass&&!entry&&!page._hasStackClassHeader)return;
         if(!entry||geometryMapping.some(function(m){return m.cellId===entry.cellId;}))fail('원본 양식에서 '+spec.label+' 칸을 확인하지 못했습니다. 이전 값이 남지 않도록 해당 시설의 기준 양식을 확인해주세요.');
         geometryMapping.push(entry);
       });

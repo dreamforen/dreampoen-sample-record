@@ -174,17 +174,7 @@
     if(/카드뮴/i.test(n))return "카드뮴화합물";
     return clean(name);
   }
-  function sourceItems(row){
-    var data=sourceData(row)||{},fields=data.fields||{},items=[];
-    function add(value){value=clean(value);if(value&&!items.some(function(x){return canon(x)===canon(value);}))items.push(value);}
-    if(data.recordType==="dust"||data.recordType==="combo")add("먼지");
-    if(data.recordType==="metal"||data.recordType==="combo"){
-      var metals=Array.isArray(data.metalItems)&&data.metalItems.length?data.metalItems:(fields.metalAnalyte?[fields.metalAnalyte]:[]);
-      metals.forEach(add);
-    }
-    (data.gasRows||[]).forEach(function(g){add(g.item||g.name||g.pollutant);});
-    return items;
-  }
+  function sourceItems(row){return window.DFReportAnalysisItems.fromSource(row);}
   function atmMmHg(fields){
     var pa=num(fields&&fields.locationPressure);if(pa===null)pa=num(fields&&fields.pressure);
     if(pa!==null&&pa>800)pa*=0.750061683;
@@ -288,6 +278,7 @@
     form.request.stack_name=sourceFacilityName(row)||clean(facility.FacilityName||facility.PreventionFacility);
     form.request.height=clean(facility.StackHeight||"");
     form.request.diameter=diameter;
+    window.DF_REPORT_CONNECTIONS?.applyFacilityClass(form,facility);
     form.request.items=items.join(", ");
     form.sampling.weather=clean(fields.weather);
     form.sampling.temperature=clean(fields.airTemp);
@@ -481,6 +472,7 @@
       status:clean(report&&report.status)||"draft",
       issue_date:isoDate(report&&report.issue_date||form.issue_date),
       form_data:form,
+      sourceRow:source||null,
       created_at:report&&report.created_at||"",
       updated_at:report&&report.updated_at||"",
       dirty:false
@@ -551,7 +543,7 @@
               '<tr class="rpt-request-purpose"><th style="width:30mm" class="rpt-row-label">측 정 용 도</th><td colspan="4">',field(form,"request.purpose",printMode,{label:"측정 용도"}),'</td></tr>',
               '<tr class="rpt-request-stack-head"><th rowspan="2" class="rpt-row-label">굴뚝</th><th>굴뚝 명칭</th><th>높이(측정공)</th><th>안지름(측정공)</th><th>굴뚝 종별</th></tr>',
               '<tr class="rpt-request-stack-value"><td>',field(form,"request.stack_name",printMode,{label:"굴뚝 명칭"}),'</td><td>',field(form,"request.height",printMode,{label:"굴뚝 높이"}),'</td><td>',field(form,"request.diameter",printMode,{label:"굴뚝 안지름"}),'</td><td>',field(form,"request.stack_type",printMode,{label:"굴뚝 종별"}),'</td></tr>',
-              '<tr class="rpt-request-items"><th class="rpt-row-label">의 뢰 항 목</th><td colspan="4">',field(form,"request.items",printMode,{label:"의뢰 항목"}),'</td></tr>',
+              '<tr class="rpt-request-items"><th class="rpt-row-label">의 뢰 항 목</th><td colspan="4">',field(form,"request.items",printMode,{label:"의뢰 항목",readonly:true}),'</td></tr>',
             '</tbody></table></td></tr></tbody></table>',
             '<table class="rpt-block"><colgroup><col style="width:7.2mm"><col></colgroup><tbody><tr><th class="rpt-section-label">④<br>시<br>료<br>채<br>취</th><td class="rpt-no-pad"><table class="rpt-inner"><tbody>',
               '<tr class="rpt-weather-row"><th style="width:30mm" class="rpt-row-label">현 장 기 상</th><th>날씨</th><th>기온(℃)</th><th>습도(%)</th><th>기압(mmHg)</th><th>풍향</th><th>풍속(m/s)</th></tr>',
@@ -614,6 +606,7 @@
   function markDirty(){if(!state.current)return;state.current.dirty=true;var meta=byId("rptEditorMeta");if(meta)meta.innerHTML='<span class="rpt-dirty-mark">● 저장하지 않은 변경</span>';}
   function renderEditorSheet(){
     var host=byId("rptSheetHost"),current=state.current;if(!host||!current)return;
+    window.DFReportAnalysisItems.apply(current.form_data,current.sourceRow);
     host.innerHTML=sheetHtml(current.form_data,false);
     host.querySelectorAll("[data-rpt-field]").forEach(function(element){
       var handler=function(){
@@ -623,7 +616,12 @@
           if(custom==null){renderEditorSheet();return;}
           value=clean(custom);var option=document.createElement("option");option.value=value;option.textContent=value;element.insertBefore(option,element.lastElementChild);element.value=value;
         }
+        if(element.dataset.rptField==="request.items")return;
         setPath(current.form_data,element.dataset.rptField,value);
+        if(!current.sourceRow&&/^results\.\d+\.(item|result)$/.test(element.dataset.rptField)){
+          host.querySelector('[data-rpt-field="request.items"]').value=window.DFReportAnalysisItems.apply(current.form_data,null);
+        }
+        if(element.dataset.rptField==="request.stack_type")current.form_data.stack_class_origin={mode:'manual'};
         if(element.dataset.rptField==="receipt_no"){current.source_receipt_no=current.source_receipt_no||clean(value);}
         if(element.dataset.rptField==="requester.company")current.company_name=clean(value);
         if(element.dataset.rptField==="request.stack_name")current.facility_name=clean(value);
@@ -668,6 +666,7 @@
   }
   function payloadForCurrent(){
     var current=state.current,form=normalizeForm(current.form_data,current.report_year,findCompany(current.company_name));
+    window.DFReportAnalysisItems.apply(form,current.sourceRow);
     if(clean(current.source_receipt_no))form.receipt_no=clean(current.source_receipt_no);
     current.form_data=form;current.company_name=clean(form.requester.company||current.company_name);current.facility_name=clean(form.request.stack_name||current.facility_name);current.measurement_date=isoDate(form.sampling.date||current.measurement_date);current.issue_date=isoDate(form.issue_date);current.report_year=yearOf(current.measurement_date||current.issue_date,current.report_year||state.year);
     return {
@@ -715,6 +714,7 @@
   }
   function openReportPrint(autoPrint){
     var current=state.current;if(!current)return;
+    window.DFReportAnalysisItems.apply(current.form_data,current.sourceRow);
     var baseHref="",cssHref="report_writer.css?v=120372100";try{baseHref=new URL(".",document.baseURI).href;cssHref=new URL(cssHref,document.baseURI).href;}catch(ignore){}
     var title=(current.form_data.receipt_no||"성적서")+" "+(current.form_data.requester.company||"");
     var fitScript='<script>function fitReport(){document.querySelectorAll(".rpt-a4-sheet").forEach(function(sheet){var inner=sheet.querySelector(".rpt-a4-inner"),content=sheet.querySelector(".rpt-page-content");if(!inner||!content)return;content.style.transform="none";content.style.width="100%";var need=content.scrollHeight,have=inner.clientHeight;if(need>have){var s=have/need;content.style.transformOrigin="top left";content.style.transform="scale("+s+")";content.style.width=(100/s)+"%";}});}window.addEventListener("load",function(){setTimeout(function(){fitReport();'+(autoPrint?"window.print();":"")+'},450);});window.addEventListener("beforeprint",fitReport);<\/script>';

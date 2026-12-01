@@ -25,10 +25,11 @@
       const local=indexedMatch(localIndex,row.id,row.legacy_id)||{},facilityIndex=aliasIndex(local.Facilities||[]);
       const facilities=(owned.get(text(row.id))||[]).map(f=>{
         const prior=indexedMatch(facilityIndex,f.id,f.legacy_id)||{};
+        const legacyProfile=prior.HalfyearProfile??(text(prior.FacilityClass)?{facility_class:prior.FacilityClass}:{});
         return Object.assign({},prior,{Id:f.legacy_id||f.id,OnlineId:f.id,Active:f.active!==false,
           FacilityName:text(f.name||f.facility_name),PreventionFacility:text(f.prevention_facility||f.name||f.facility_name),EmissionFacility:text(f.emission_facility),
           StackHeight:f.stack_height??'',StackShape:text(f.stack_shape),Diameter:f.diameter??'',StackW:f.stack_w??f.stack_width??'',StackH:f.stack_h??'',
-          HalfyearProfile:f.halfyear_profile||{},FormerFacilityNames:Array.isArray(f.extra_data?.FormerFacilityNames)?f.extra_data.FormerFacilityNames:[]});
+          HalfyearProfile:f.halfyear_profile===undefined?legacyProfile:(f.halfyear_profile||{}),FormerFacilityNames:Array.isArray(f.extra_data?.FormerFacilityNames)?f.extra_data.FormerFacilityNames:[]});
       });
       const out=Object.assign({},local,{Id:row.legacy_id||row.id,OnlineId:row.id,Name:text(row.name),Grade:text(row.grade),Active:true,HalfyearProfile:row.halfyear_profile||{},Facilities:facilities});
       const optional={address:'Address',representative:'Representative',environment_manager:'EnvironmentManager',phone:'Phone',industry:'Industry',updated_at:'UpdatedAt'};
@@ -60,6 +61,22 @@
     }
     return Object.freeze({company:resolveCompany,facility:resolveFacility});
   }
+  function facilityClass(facility){
+    if(!facility)return '';
+    const profile=facility.HalfyearProfile ?? facility.halfyear_profile;
+    const raw=text(profile===undefined ? facility.FacilityClass : profile?.facility_class);
+    const match=raw.match(/^([1-5])(?:\s*종)?$/);
+    return match ? match[1]+'종' : ['면제','설치면제'].includes(raw) ? raw : '';
+  }
+  function applyFacilityClass(form,facility){
+    if(!facility || form.stack_class_origin?.mode==='manual')return false;
+    const value=facilityClass(facility), previous=text(form.request.stack_type);
+    // Retain an existing report-specific value when this facility has no saved class.
+    if(!value && form.stack_class_origin?.mode!=='facility')return false;
+    form.request.stack_type=value;
+    form.stack_class_origin={mode:'facility',facility_id:text(facility.OnlineId||facility.Id)};
+    return previous!==value;
+  }
   function completion(companies,source,report){
     const c=company(companies,source),f=facility(c,source),sf=fields(source);
     if(!c)throw Error('원본 채취기록의 업체 ID를 업체현황에서 확인해주세요.');
@@ -70,5 +87,5 @@
     if((!cid||!fid)&&(!text(source.company_id||sf.companyDbId)||!text(source.facility_id||sf.facilityDbId)))throw Error('성적서 연결값이 비어 있고 원본 채취기록의 업체·시설 ID가 없어 자동 복원할 수 없습니다. 업체현황에서 연결을 확인해주세요.');
     return {company_id:cid||text(c.Id),facility_id:fid||text(f.Id)};
   }
-  global.DF_REPORT_CONNECTIONS=Object.freeze({models,aliases,company,facility,resolver,completion});
+  global.DF_REPORT_CONNECTIONS=Object.freeze({models,aliases,company,facility,facilityClass,applyFacilityClass,resolver,completion});
 })(window);
