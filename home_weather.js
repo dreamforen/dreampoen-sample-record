@@ -9,7 +9,8 @@
     ['서울·인천',[['seoul','서울'],['incheon','인천']]],
     ['충남',[['cheonan','천안시'],['asan','아산시']]],
   ];
-  const names=new Map(regions.flatMap(([,rows])=>rows)), preference='df_home_forecast_region';
+  const names=new Map(regions.flatMap(([,rows])=>rows));
+  const defaultRegion='anyang';
   const savedKey='df_home_forecast_cache_v410', dayMs=86400000, fresh=10*60000, retry=60*1000, maxAge=dayMs;
   const cache=new Map();
   const issues=new Set(['KMA_ACCESS','KMA_LIMIT','KMA_NO_DATA','KMA_FORMAT','KMA_UNAVAILABLE','WEATHER_UNAVAILABLE','WEATHER_TIMEOUT','KEY_MISSING','LOGIN_REQUIRED','FUNCTION_MISSING']);
@@ -179,12 +180,14 @@
   function init(){
     const panel=$('dfHomeWeather'),home=$('dfViewHome'),select=$('dfHomeWeatherRegion'),refresh=$('dfHomeWeatherRefresh'),status=$('dfHomeWeatherStatus');
     if(!panel||!home||!select||!refresh||!status)return;
+    const optionsByRegion=document.createDocumentFragment();
     for(const [group,rows] of regions){
       const options=document.createElement('optgroup');options.label=group;
       for(const [key,label] of rows){const option=make('option','',label);option.value=key;options.append(option);}
-      select.append(options);
+      optionsByRegion.append(options);
     }
-    try{const chosen=localStorage.getItem(preference);select.value=names.has(chosen)?chosen:'anyang';}catch{select.value='anyang';}
+    select.replaceChildren(optionsByRegion);
+    select.value=defaultRegion;
     let client=null,account='',cacheDay='',flight=null,shown=null,displayedRegion='',shownNote='',shownMessage='';
     let pollTimer=0,pollCount=0;
     const failures=new Map();
@@ -225,7 +228,8 @@
         cache.clear();failures.clear();restore(today,ms);
         shown=null;displayedRegion='';pollCount=0;
       }
-      const region=names.has(select.value)?select.value:'anyang';
+      if(!names.has(select.value))select.value=defaultRegion;
+      const region=select.value;
       if(force||displayedRegion!==region)pollCount=0;
       if(flight?.region===region)return;
       cancel();
@@ -285,7 +289,7 @@
         }
       }
     }
-    select.addEventListener('change',()=>{pollCount=0;try{localStorage.setItem(preference,select.value);}catch{}void load();});
+    select.addEventListener('change',()=>{pollCount=0;void load();});
     refresh.addEventListener('click',()=>void load(true));
     $('dfHomeRefresh')?.addEventListener('click',()=>void load(true));
     const watcher=new MutationObserver(()=>void load());
@@ -297,5 +301,6 @@
     window.setInterval(()=>void load(),60*1000);
     void load();
   }
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+  if($('dfHomeWeatherRegion'))init();
+  else document.addEventListener('DOMContentLoaded',init,{once:true});
 })();

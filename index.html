@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="halfyear_report.css?v=halfyear391" />
   <link rel="stylesheet" href="company_facility_board.css?v=company399" />
   <link rel="stylesheet" href="facility_photos.css?v=449" />
-  <link rel="stylesheet" href="measurement_trend.css?v=456" />
+  <link rel="stylesheet" href="measurement_trend.css?v=458" />
   <link rel="stylesheet" href="official_test_methods.css?v=437" />
 <link rel="stylesheet" href="measurement_methods.css?v=120372700"/>
 <link rel="stylesheet" href="approval_form_templates.css?v=beta334"/>
@@ -123,11 +123,11 @@
               <div><h2 id="dfHomeWeatherTitle">기상청 예보</h2></div>
               <div class="df-home-weather-controls">
                 <label for="dfHomeWeatherRegion">지역</label>
-                <select id="dfHomeWeatherRegion" aria-label="예보 지역"></select>
+                <select id="dfHomeWeatherRegion" aria-label="예보 지역"><option value="anyang" selected>안양시</option></select>
                 <button type="button" id="dfHomeWeatherRefresh" aria-label="날씨 새로고침">새로고침</button>
               </div>
             </header>
-            <p id="dfHomeWeatherStatus" role="status" aria-live="polite">예보를 불러오는 중입니다.</p>
+            <p id="dfHomeWeatherStatus" role="status" aria-live="polite">안양시 예보를 불러오는 중입니다.</p>
             <ol id="dfHomeWeatherDays" aria-label="오늘부터 7일간의 날씨"></ol>
             <footer class="df-home-weather-foot"><a href="https://www.weather.go.kr/w/forecast/overall/short-term.do" target="_blank" rel="noopener noreferrer">기상청 날씨누리 ↗</a></footer>
           </article>
@@ -1161,9 +1161,10 @@
 <script src="halfyear_company.js?v=451"></script>
 <script src="facility_photos_store.js?v=449"></script>
 <script src="facility_photos.js?v=449"></script>
-<script src="measurement_trend_model.js?v=456"></script>
-<script src="measurement_trend_store.js?v=456"></script>
-<script src="measurement_trend.js?v=456"></script>
+<script src="measurement_trend_model.js?v=458"></script>
+<script src="measurement_trend_store.js?v=458"></script>
+<script src="measurement_trend_output.js?v=458"></script>
+<script src="measurement_trend.js?v=458"></script>
 <script src="halfyear_model.js?v=440"></script>
 <script src="halfyear_hwpx.js?v=halfyear391"></script>
 <script src="halfyear_report.js?v=440"></script>
@@ -1253,7 +1254,7 @@
 <script src="workflow_fixes.js?v=workflow353"></script>
 <script src="schedule_notice.js?v=contract396"></script>
 <script src="home_dashboard.js?v=410"></script>
-<script src="home_weather.js?v=428"></script>
+<script src="home_weather.js?v=458"></script>
 <dialog id="analysisFilterLedgerDialog" aria-labelledby="analysisFilterLedgerTitle">
   <header class="analysis-filter-ledger-head">
     <h2 id="analysisFilterLedgerTitle">먼지여지대장</h2>

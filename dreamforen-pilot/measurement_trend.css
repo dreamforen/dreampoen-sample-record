@@ -95,3 +95,13 @@
  #dfMeasurementTrend .mt-footer{flex-direction:column;}
  #dfMeasurementTrend .mt-footer>div{align-self:flex-end;}
 }
+
+#dfMeasurementTrend .mt-selectors{grid-template-columns:minmax(130px,1.1fr) minmax(170px,1.7fr) minmax(130px,1fr) minmax(80px,.6fr);margin-bottom:8px}
+#dfMeasurementTrend .mt-report-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin:0 0 12px}
+#dfMeasurementTrendOutput{width:min(960px,98vw);height:94dvh;max-width:none;max-height:96dvh;padding:0;margin:auto;border:1px solid #b7cad7;border-radius:9px;color:#284b61;background:white;overflow:hidden}
+#dfMeasurementTrendOutput[open]{display:flex;flex-direction:column}#dfMeasurementTrendOutput::backdrop{background:#17354985}
+#dfMeasurementTrendOutput header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px 16px;border-bottom:1px solid #d3e0e8}
+#dfMeasurementTrendOutput h2{margin:0;font-size:18px}#dfMeasurementTrendOutput header div{display:flex;gap:5px;flex-wrap:wrap}
+#dfMeasurementTrendOutput button{padding:6px 12px;min-height:32px;border:1px solid #b9cddd;border-radius:5px;color:#315773;background:white;font:inherit;cursor:pointer}#dfMeasurementTrendOutput button:disabled{opacity:.45;cursor:default}
+#dfMeasurementTrendOutput p{font-size:12px;line-height:1.4;margin:6px 16px;color:#4b687a}#mtOutputFrame{flex:1;min-height:0;width:100%;border:0;background:#e7ecf0}
+@media(max-width:650px){#dfMeasurementTrend .mt-selectors{grid-template-columns:repeat(2,minmax(0,1fr))}#dfMeasurementTrend .mt-selectors>label:first-child{grid-column:auto}#dfMeasurementTrendOutput header{padding:9px}#dfMeasurementTrendOutput header div{margin-left:auto}#dfMeasurementTrendOutput h2{font-size:16px}}

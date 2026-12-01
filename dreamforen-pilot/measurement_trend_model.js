@@ -1,4 +1,4 @@
-/* Read-only completed-report measurements. No source values are recalculated. */
+/* Read-only saved report measurements. No source values are recalculated. */
 (function (global) {
   'use strict';
   const text = value => value == null ? '' : String(value).trim();
@@ -10,7 +10,7 @@
   function reportForm(report) {
     const data = object(report?.form_data) ? report.form_data : {};
     const snapshot = data.completion_snapshot;
-    return snapshot?.version === 1 && object(snapshot.form) ? snapshot.form : data;
+    return report?.status === 'issued' && snapshot?.version === 1 && object(snapshot.form) ? snapshot.form : data;
   }
   function date(value) {
     const match = text(value).match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})(?:$|\s|T)/);
@@ -73,16 +73,24 @@
     }
     return {basis:'reported', basisLabel:'성적서 기재값', standardOxygen};
   }
+  function facilityKey(value) {
+    return text(value).normalize('NFKC').toLowerCase().replace(/\s+/g,'').replace(/[‐‑–—]/g,'-');
+  }
   function facilityIndex(facilities) {
-    const result = new Map();
-    for (const facility of Array.isArray(facilities) ? facilities : []) {
-      if (!object(facility)) continue;
-      for (const key of companyAliases(facility)) {
-        const matches = result.get(key) || [];
-        matches.push(facility); result.set(key, matches);
+    const ids = new Map(), names = new Map();
+    function add(index, keys, facility) {
+      for (const key of new Set(keys.filter(Boolean))) {
+        const matches = index.get(key) || [];
+        matches.push(facility); index.set(key, matches);
       }
     }
-    return result;
+    for (const facility of Array.isArray(facilities) ? facilities : []) {
+      if (!object(facility)) continue;
+      add(ids, companyAliases(facility), facility);
+      add(names, [facility.FacilityName, facility.name, facility.PreventionFacility, facility.EmissionFacility,
+        ...(Array.isArray(facility.FormerFacilityNames) ? facility.FormerFacilityNames : [])].map(facilityKey), facility);
+    }
+    return {ids,names};
   }
   function buildRows(reports, options) {
     options = options || {};
@@ -99,32 +107,34 @@
     }
     const rows = [];
     for (const report of byId.values()) {
-      if (!aliases.size || !aliases.has(text(report.company_id))) { excluded.company++; continue; }
+      if (!aliases.size || !aliases.has(text(report.company_id) || text(report.trend_resolved_company_id))) { excluded.company++; continue; }
       if (report.archived_at) { excluded.archived++; continue; }
-      if (report.status !== 'issued') { excluded.incomplete++; continue; }
+      if (report.status !== 'issued' && !(options.includeSaved && ['draft','review'].includes(report.status))) { excluded.incomplete++; continue; }
       const form = reportForm(report);
       if (report.form_data?.report_mode === 'reference' || form.report_mode === 'reference') { excluded.reference++; continue; }
       if (typeof options.isRetired === 'function' && options.isRetired(report)) { excluded.retired++; continue; }
       const reportDate = date(report.measurement_date), samplingDate = date(form.sampling?.date);
       const measured = reportDate || samplingDate;
       if (!measured) { excluded.date++; continue; }
-      const originalFacilityId = text(report.facility_id), matches = facilities.get(originalFacilityId) || [];
-      // Empty IDs and duplicate aliases remain distinct by report. Similar
-      // facility names never establish a historical measurement association.
+      const originalFacilityId = text(report.facility_id), recordedName = text(report.facility_name || form.request?.stack_name);
+      const matches = originalFacilityId ? facilities.ids.get(originalFacilityId) || [] : facilities.names.get(facilityKey(recordedName)) || [];
+      // Use a name only when the report has no facility ID and exactly one
+      // registered facility in the verified company owns that current/former name.
       const facility = matches.length === 1 ? matches[0] : null;
       const facilityId = facility ? text(facility.OnlineId || facility.online_id || facility.id || facility.Id || facility.legacy_id)
         : originalFacilityId && matches.length === 0 ? originalFacilityId : 'unlinked:' + text(report.id);
-      const facilityName = facility ? text(facility.FacilityName || facility.PreventionFacility || facility.name)
-        : text(report.facility_name || form.request?.stack_name);
+      const facilityName = facility ? text(facility.FacilityName || facility.PreventionFacility || facility.EmissionFacility || facility.name) : recordedName;
+      const statusLabel = {issued:'발급완료',review:'검토중',draft:'작성중'}[report.status];
       const results = Array.isArray(form.results) ? form.results : [];
       results.forEach((result, index) => {
         if (!object(result) || !text(result.item)) return;
         const parts = itemParts(result), basis = correctionBasis(result, form);
-        const raw = result.result ?? result.value, displayValue = text(raw);
+        const raw = text(result.result) ? result.result : result.value, displayValue = text(raw);
+        if (!displayValue || !['string','number'].includes(typeof raw)) return;
         rows.push({id:text(report.id) + ':' + index, reportId:text(report.id),
           receipt:text(report.source_receipt_no || form.receipt_no || report.report_no), reportNo:text(report.report_no),
           date:measured, sourceDate:samplingDate, dateMismatch:!!(reportDate && samplingDate && reportDate !== samplingDate),
-          facilityId, facilityName:facilityName || '시설명 미기재',
+          reportStatus:report.status, statusLabel, facilityId, facilityName:facilityName || '시설명 미기재',
           item:parts.item, itemLabel:parts.itemLabel, unit:parts.unit, unitKey:parts.unit,
           basis:basis.basis, basisLabel:basis.basisLabel, standardOxygen:basis.standardOxygen,
           value:number(raw), displayValue, qualifier:qualifier(raw),
@@ -134,7 +144,7 @@
     rows.sort((a,b) => a.date.localeCompare(b.date) || a.receipt.localeCompare(b.receipt, 'ko', {numeric:true}) || a.id.localeCompare(b.id));
     return {rows, excluded};
   }
-  const api = Object.freeze({version:'456',companyAliases,reportForm,date,number,qualifier,unit,itemParts,correctionBasis,buildRows});
+  const api = Object.freeze({version:'458',companyAliases,reportForm,date,number,qualifier,unit,itemParts,correctionBasis,buildRows});
   global.DFMeasurementTrendModel = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
