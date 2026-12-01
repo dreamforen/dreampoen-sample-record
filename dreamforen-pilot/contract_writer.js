@@ -9,6 +9,38 @@
  const state={dialogSerial:0,savedContractId:'',pickerSelectedId:'',pickerApplying:false,pickerYear:'all',pickerQuery:'',pickerStatus:'all',pickerSort:'expiry',mode:'package',template:emptyTemplate(),templateReturn:null,templatePending:false,active:false,owner:'',client:null,formType:'contract',year:'all',query:'',scope:'active',packages:[],contracts:[],loaded:false,loading:false,busy:false,dirty:false,currentId:null,currentUpdated:null,pendingId:null,data:null,baseline:null,pendingSave:null,revision:0,readSerial:0,editorSerial:0,editor:null,status:'',error:false,selectedContract:'',ledger:{id:null,updated:null,pendingId:null,data:emptyLedger(),baseline:emptyLedger(),dirty:false,loaded:false,sheet:'',inspect:null}};
  const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const clone=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
+ // HWP control anchors are UTF-16 records and may contain NUL or isolated
+ // surrogate units, neither of which PostgreSQL jsonb accepts as JSON strings.
+ // Encode only those strings on the wire; editor/native state stays exact.
+ const STORAGE_KEY='__df_contract_storage_v1',UTF16_KEY='__df_hwp_utf16_v1',OBJECT_KEY='__df_hwp_object_v1';
+ function unsafeUnicode(value){
+  for(let i=0;i<value.length;i++){const code=value.charCodeAt(i);if(code===0)return true;if(code>=0xd800&&code<=0xdbff){const next=value.charCodeAt(++i);if(!(next>=0xdc00&&next<=0xdfff))return true;}else if(code>=0xdc00&&code<=0xdfff)return true;}return false;
+ }
+ function storageData(value){
+  const data=clone(value);if(!data||typeof data!=='object'||Array.isArray(data))return data;
+  if(Object.prototype.hasOwnProperty.call(data,STORAGE_KEY))return storageData(restoreData(data));
+  let changed=false;
+  const encode=value=>{
+   if(typeof value==='string'){if(!unsafeUnicode(value))return value;changed=true;let hex='';for(let i=0;i<value.length;i++)hex+=value.charCodeAt(i).toString(16).padStart(4,'0');return {[UTF16_KEY]:hex};}
+   if(!value||typeof value!=='object')return value;if(Array.isArray(value))return value.map(encode);
+   const entries=Object.entries(value).map(([key,item])=>{if(unsafeUnicode(key))throw Error('저장할 문서의 필드 이름을 확인해주세요. 입력 내용은 유지했습니다.');return [key,encode(item)];});
+   if(entries.length===1&&[UTF16_KEY,OBJECT_KEY].includes(entries[0][0])){changed=true;return {[OBJECT_KEY]:entries};}return Object.fromEntries(entries);
+  };
+  const out=encode(data);if(changed)out[STORAGE_KEY]='utf16-hex';return out;
+ }
+ function restoreData(value){
+  const data=clone(value);if(!data||typeof data!=='object'||Array.isArray(data)||!Object.prototype.hasOwnProperty.call(data,STORAGE_KEY))return data;
+  if(data[STORAGE_KEY]!=='utf16-hex')throw Error('문서 저장 문자 형식을 확인해주세요. 원본 자료는 변경하지 않았습니다.');delete data[STORAGE_KEY];
+  const invalid=()=>{throw Error('저장된 문서의 문자 보관값을 확인해주세요. 원본 자료는 변경하지 않았습니다.');};
+  const decode=value=>{
+   if(!value||typeof value!=='object')return value;if(Array.isArray(value))return value.map(decode);
+   const keys=Object.keys(value);if(keys.length===1&&keys[0]===UTF16_KEY){const hex=value[UTF16_KEY];if(typeof hex!=='string'||hex.length%4||!/^[0-9a-f]*$/i.test(hex))return invalid();let result='';for(let i=0;i<hex.length;i+=4)result+=String.fromCharCode(parseInt(hex.slice(i,i+4),16));return result;}
+   if(keys.length===1&&keys[0]===OBJECT_KEY){const entries=value[OBJECT_KEY];if(!Array.isArray(entries)||entries.some(item=>!Array.isArray(item)||item.length!==2||typeof item[0]!=='string')||new Set(entries.map(item=>item[0])).size!==entries.length)return invalid();return Object.fromEntries(entries.map(([key,item])=>[key,decode(item)]));}
+   return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,decode(item)]));
+  };return decode(data);
+ }
+ function storageRow(row){return row&&typeof row==='object'?{...row,data:restoreData(row.data)}:row;}
+
  const actor=()=>{try{return typeof dfCloudUser!=='undefined'?String(dfCloudUser?.id||''):'';}catch(_){return '';}};
  const api=()=>{try{return typeof dfSupabase!=='undefined'?dfSupabase:null;}catch(_){return null;}};
  const profile=()=>{try{return typeof dfCloudProfile!=='undefined'?dfCloudProfile:null;}catch(_){return null;}};
@@ -28,10 +60,10 @@
  function blankData(){return {schema:SCHEMA,editor_version:446,common:{},documents:emptyDocuments(),styles:emptyDocuments(),linked_contract_id:'',linked_contract_no:'',deleted:false};}
  function documentMaps(value){const out=emptyDocuments();for(const type of Object.keys(out))if(value?.[type]&&typeof value[type]==='object'&&!Array.isArray(value[type]))out[type]=clone(value[type]);return out;}
  function migrateDocuments(data){const documents=documentMaps(data?.documents);if(Number(data?.editor_version||0)<446&&Object.keys(documents.notice).length){const ids=root.DF_CONTRACT_FORM_LAYOUT?.legacyNoticeIds;if(!ids)throw Error('계약 서식 구성을 불러오지 못했습니다. 새로고침해주세요.');documents.notice=Object.fromEntries(Object.entries(documents.notice).map(([key,value])=>[Object.prototype.hasOwnProperty.call(ids,key)?String(ids[key]):key,value]));}return documents;}
- function templateData(row){const data=row?.data&&typeof row.data==='object'&&!Array.isArray(row.data)?clone(row.data):{};return {...data,schema:TEMPLATE_SCHEMA,editor_version:446,common:data.common&&typeof data.common==='object'&&!Array.isArray(data.common)?data.common:{},documents:migrateDocuments(data),styles:documentMaps(data.styles)};}
+ function templateData(row){const source=restoreData(row?.data),data=source&&typeof source==='object'&&!Array.isArray(source)?source:{};return {...data,schema:TEMPLATE_SCHEMA,editor_version:446,common:data.common&&typeof data.common==='object'&&!Array.isArray(data.common)?data.common:{},documents:migrateDocuments(data),styles:documentMaps(data.styles)};}
  function freshPackage(){const data=blankData(),defaults=state.template.data;if(defaults){data.common=clone(defaults.common);delete data.common.contract_id;data.documents=documentMaps(defaults.documents);data.styles=documentMaps(defaults.styles);}return data;}
  function normalize(row){
-  const original=row?.data&&typeof row.data==='object'&&!Array.isArray(row.data)?clone(row.data):{},c=original.schema===SCHEMA&&original.common&&typeof original.common==='object'?clone(original.common):{...original};
+  const source=restoreData(row?.data),original=source&&typeof source==='object'&&!Array.isArray(source)?source:{},c=original.schema===SCHEMA&&original.common&&typeof original.common==='object'?clone(original.common):{...original};
   delete c.documents;delete c.styles;delete c.editor_version;delete c.schema;delete c.deleted;
   if(original.schema!==SCHEMA&&!c.client_name&&row?.client_name)c.client_name=row.client_name;if(c.contract_amount===undefined&&c.amount!==undefined)c.contract_amount=String(c.amount);
   for(const key of ['contract_date','start_date','end_date'])if(!c[key]&&row?.[key])c[key]=row[key];
@@ -221,7 +253,7 @@
   if(saved)return selectRecord(saved.id,{force:true});
   resetPackage();state.data.common={...state.data.common,...model().fromContract(clone(row))};state.data.linked_contract_id=String(row.id);state.data.linked_contract_no=String(row.contract_no||'');state.selectedContract=String(row.id);markDirty();renderContracts();renderMeta();await mountEditor();navigationChanged();return true;
  }
- async function readAll(client,table,columns,valid=()=>true){const who=state.owner,all=[];for(let from=0;;from+=500){context(who,client);if(!valid())return null;const result=await client.from(table).select(columns).order(table===TABLE?'updated_at':'contract_date',{ascending:false}).order('id').range(from,from+499);context(who,client);if(!valid())return null;if(result.error)throw result.error;all.push(...(result.data||[]));if((result.data||[]).length<500)return all;}}
+ async function readAll(client,table,columns,valid=()=>true){const who=state.owner,all=[];for(let from=0;;from+=500){context(who,client);if(!valid())return null;const result=await client.from(table).select(columns).order(table===TABLE?'updated_at':'contract_date',{ascending:false}).order('id').range(from,from+499);context(who,client);if(!valid())return null;if(result.error)throw result.error;all.push(...(table===TABLE?(result.data||[]).map(storageRow):(result.data||[])));if((result.data||[]).length<500)return all;}}
  async function loadContracts(){
   try{if(typeof dfV68ContractState!=='undefined'&&dfV68ContractState?.loaded&&Array.isArray(dfV68ContractState.rows)){state.contracts=clone(dfV68ContractState.rows);reconcileActiveNumber();renderContracts();renderList();renderMeta();return;}}catch(_){}
   const who=state.owner,client=state.client,rows=await readAll(client,'contracts','id,contract_no,contract_name,requester_name,requester_address,requester_biz_no,target_name,target_address,target_biz_no,amount,contract_date,start_date,end_date,source_status,authority,extra_data,updated_at');context(who,client);state.contracts=rows;reconcileActiveNumber();renderContracts();renderList();renderMeta();
@@ -276,17 +308,18 @@
  async function commit(payload,kind,permission){
   const who=state.owner,client=context(who,state.client,permission),ledger=kind==='ledger',template=kind==='template',slot=ledger?state.ledger:template?state.template:null,id=slot?(slot.id||slot.pendingId||(slot.pendingId=uuid())):(state.currentId||state.pendingId||(state.pendingId=uuid()));
   let existing=slot?slot.id:state.currentId,updated=slot?slot.updated:state.currentUpdated,recovered=null;
+  const wirePayload={...payload,data:storageData(payload.data)};
   const pending=slot?slot.pendingSave:state.pendingSave;
   if(!existing&&pending?.attempted){
-    const found=await client.from(TABLE).select('*').eq('id',id).maybeSingle();context(who,client,permission);if(found.error)throw found.error;
+    const found=await client.from(TABLE).select('*').eq('id',id).maybeSingle();context(who,client,permission);if(found.error)throw found.error;if(found.data)found.data=storageRow(found.data);
     if(found.data){if(found.data.created_by!==who||found.data.document_no!==pending.payload.document_no||canonical(found.data.data)!==canonical(pending.payload.data))throw Error('이전 저장 결과가 변경되었습니다. 현재 입력을 유지했으니 저장자료를 확인해주세요.');
       existing=found.data.id;updated=found.data.updated_at||null;const identical=canonical(found.data.data)===canonical(payload.data)&&['document_no','package_name','client_name','contract_date','start_date','end_date','status'].every(k=>(found.data[k]??null)===(payload[k]??null));if(identical)recovered=found;else{permission='update';context(who,client,permission);}if(slot){slot.id=existing;slot.updated=updated;}else{state.currentId=existing;state.currentUpdated=updated;}
     }
   }
   if(!existing){const request={attempted:true,payload:clone(payload)};if(slot)slot.pendingSave=request;else state.pendingSave=request;}
-  let result=recovered;if(!result){let query;if(existing){query=client.from(TABLE).update(payload).eq('id',id);query=updated?query.eq('updated_at',updated):query.is('updated_at',null);}else query=client.from(TABLE).insert({...payload,id,created_by:who});try{result=await query.select('*').maybeSingle();}catch(error){result={error};}}
-  context(who,client,permission);
-  if(result.error){const found=await client.from(TABLE).select('*').eq('id',id).maybeSingle();context(who,client,permission);if(!found.error&&found.data&&(existing||found.data.created_by===who)&&found.data.document_no===payload.document_no&&canonical(found.data.data)===canonical(payload.data))result=found;else throw result.error;}
+  let result=recovered;if(!result){let query;if(existing){query=client.from(TABLE).update(wirePayload).eq('id',id);query=updated?query.eq('updated_at',updated):query.is('updated_at',null);}else query=client.from(TABLE).insert({...wirePayload,id,created_by:who});try{result=await query.select('*').maybeSingle();}catch(error){result={error};}}
+  context(who,client,permission);if(result.data)result={...result,data:storageRow(result.data)};
+  if(result.error){const found=await client.from(TABLE).select('*').eq('id',id).maybeSingle();context(who,client,permission);if(found.data)found.data=storageRow(found.data);if(!found.error&&found.data&&(existing||found.data.created_by===who)&&found.data.document_no===payload.document_no&&canonical(found.data.data)===canonical(payload.data))result=found;else throw result.error;}
   if(!result.data?.id)throw Error('다른 곳에서 변경된 문서이거나 저장 권한이 바뀌었습니다. 입력 내용은 유지했습니다.');
   const row=result.data;state.readSerial++;state.loading=false;state.revision++;
   if(ledger){state.ledger.id=row.id;state.ledger.updated=row.updated_at||null;state.ledger.pendingId=null;state.ledger.pendingSave=null;state.ledger.baseline=clone(state.ledger.data);state.ledger.dirty=false;}
@@ -295,10 +328,10 @@
   return row;
  }
  async function saveCurrent(mode='draft'){
-  if(state.busy)return;if(state.mode==='template')return saveTemplate();if(state.formType==='ledger')return saveLedger();const action=editAction();context(state.owner,state.client,action);flushEditor();
+  if(state.busy)return;if(state.mode==='template')return saveTemplate();if(state.formType==='ledger')return saveLedger();const action=editAction(),who=state.owner,client=state.client;context(who,client,action);flushEditor();
   if(state.data?.deleted)throw Error('삭제자료를 먼저 복원해주세요.');if(mode==='complete'&&!String(common().client_name||'').trim())throw Error('계약업체명을 입력하거나 임시저장해주세요.');
   const operation=busy(true);setStatus('저장 중…');let numberSaved=false;
-  try{numberSaved=await saveLinkedNumber();const payload=packagePayload(mode);await commit(payload,'package',action);renderContracts();renderList();renderMeta();setStatus('저장 완료');navigationChanged(true);return state.currentId;}catch(error){if(numberSaved)throw Error('계약현황의 번호는 변경됐지만 문서 저장에 실패했습니다. 입력 내용은 유지했으니 다시 저장해주세요. '+error.message);throw error;}finally{busy(false,operation);}
+  try{numberSaved=await saveLinkedNumber();context(who,client,action);const payload=packagePayload(mode);await commit(payload,'package',action);renderContracts();renderList();renderMeta();setStatus('저장 완료');navigationChanged(true);return state.currentId;}catch(error){if(numberSaved)throw Error('계약현황의 번호는 변경됐지만 문서 저장에 실패했습니다. 입력 내용은 유지했으니 다시 저장해주세요. '+error.message);throw error;}finally{busy(false,operation);}
  }
  async function toggleDeleted(){
   if(state.mode==='template'||state.busy||!state.currentId)return;context(state.owner,state.client,'delete');flushEditor();const next=!state.data.deleted;if(!root.confirm(next?'선택한 계약문서를 삭제자료로 옮길까요?':'선택한 계약문서를 복원할까요?'))return;
@@ -429,7 +462,7 @@
    renderContracts();renderList();renderMeta();if(state.formType==='ledger')await showLedger();else await mountEditor();
   }
  };
- root.DF_CONTRACT_WRITER={open,show,hide,selectTab,openSaved,navigation,state,_test:{displayContractNumber,packageNumber,reconcileNumber,saveLinkedNumber,contractNumberSaved,compareContractNumbers,contractPickerStatus,contractAmount,applyContractPicker,selectContractCandidate,contractPickerRows,nativeContractDirty,nativeContractBusy,openContractPicker,openSavedRecord,savedRows,normalize,blankData,freshPackage,toggleTemplate,leaveTemplate,saveTemplate,refreshTemplate,templatePayload,sheetView,packagePayload,ledgerPayload,loadPackages,loadContracts,saveCurrent,saveLedger,selectRecord,chooseContract,newRecord,changeType,addMonth,addLedgerRow,addCurrentContract,commit,context,rollbackDrafts}};
+ root.DF_CONTRACT_WRITER={open,show,hide,selectTab,openSaved,navigation,state,_test:{unsafeUnicode,storageData,restoreData,storageRow,displayContractNumber,packageNumber,reconcileNumber,saveLinkedNumber,contractNumberSaved,compareContractNumbers,contractPickerStatus,contractAmount,applyContractPicker,selectContractCandidate,contractPickerRows,nativeContractDirty,nativeContractBusy,openContractPicker,openSavedRecord,savedRows,normalize,blankData,freshPackage,toggleTemplate,leaveTemplate,saveTemplate,refreshTemplate,templatePayload,sheetView,packagePayload,ledgerPayload,loadPackages,loadContracts,saveCurrent,saveLedger,selectRecord,chooseContract,newRecord,changeType,addMonth,addLedgerRow,addCurrentContract,commit,context,rollbackDrafts}};
  function init(){ensure();root.dfContractDocumentsOpen=open;root.dfContractDocumentsSelectTab=selectTab;}
  document.addEventListener('df:menu-permissions-changed',event=>{if(actor()!==state.owner||api()!==state.client||event.detail?.signedOut||state.owner&&!can('view')){hide();resetIdentity();state.owner='';state.client=null;renderContracts();renderList();}});
  root.addEventListener('df:contract-number-changed',contractNumberSaved);

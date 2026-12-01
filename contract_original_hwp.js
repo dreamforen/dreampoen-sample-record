@@ -305,6 +305,31 @@
     }
     return extra*5;
   }
+  // HWP's summary property-set stream is part of its fixed file structure.
+  // Keep it readable by strict consumers, while removing specimen metadata.
+  function refreshSummary(doc,type){
+    const summary=find(doc.cfb,'\u0005HwpSummaryInformation');if(!summary)fail('한글 문서의 요약정보를 찾지 못했습니다.');
+    const source=u8(summary.entry.content),sv=view(source);
+    if(source.length<48||sv.getUint16(0,true)!==0xfffe||sv.getUint32(24,true)!==1)fail('한글 문서의 요약정보 구조를 확인해주세요.');
+    const start=sv.getUint32(44,true);if(start<48||start+8>source.length)fail('한글 문서의 요약정보 위치를 확인해주세요.');
+    const section=source.slice(start),v=view(section),size=v.getUint32(0,true),count=v.getUint32(4,true);
+    if(!count||count>256||size>section.length||8+count*8>size)fail('한글 문서의 요약정보 길이를 확인해주세요.');
+    const properties=Array.from({length:count},(_,i)=>({id:v.getUint32(8+i*8,true),offset:v.getUint32(12+i*8,true)})),ordered=properties.slice().sort((a,b)=>a.offset-b.offset);
+    const minimum=8+count*8;if(ordered.some((p,i)=>p.offset<minimum||p.offset+4>size||i&&p.offset===ordered[i-1].offset))fail('한글 문서의 요약정보 항목을 확인해주세요.');
+    const title=({contract:'측정대행표준계약서',plan:'과업수행계획서',notice:'측정대행계약 체결사실 통보서'})[typeKey(type)],texts={2:title,4:'주식회사 드림포이엔',8:'주식회사 드림포이엔',9:'1'};
+    const payloads=new Map();
+    ordered.forEach((property,index)=>{
+      const end=ordered[index+1]?.offset??size,raw=section.slice(property.offset,end);
+      if(view(raw).getUint32(0,true)===31){
+        const text=texts[property.id]||'',bytes=encode(text+'\0'),value=new Uint8Array(Math.ceil((8+bytes.length)/4)*4),out=view(value);
+        out.setUint32(0,31,true);out.setUint32(4,text.length+1,true);value.set(bytes,8);payloads.set(property.id,value);
+      }else payloads.set(property.id,raw);
+    });
+    const values=properties.map(property=>{const raw=payloads.get(property.id),padded=new Uint8Array(Math.ceil(raw.length/4)*4);padded.set(raw);return padded;}),body=new Uint8Array(minimum+values.reduce((total,value)=>total+value.length,0)),bv=view(body);
+    bv.setUint32(0,body.length,true);bv.setUint32(4,count,true);let offset=minimum;
+    properties.forEach((property,index)=>{bv.setUint32(8+index*8,property.id,true);bv.setUint32(12+index*8,offset,true);body.set(values[index],offset);offset+=values[index].length;});
+    const bytes=concat([source.slice(0,start),body]);summary.entry.content=bytes;summary.entry.size=bytes.length;return bytes;
+  }
   function concat(list){const n=list.reduce((s,x)=>s+x.length,0),out=new Uint8Array(n);let offset=0;for(const b of list){out.set(b,offset);offset+=b.length;}return out;}
   async function generate(type,changes={},options={}){
     const src=await source(type);if(!changes||Array.isArray(changes)||typeof changes!=='object')fail('계약 원본의 수정값을 확인해주세요.');const doc=parse(src.bytes),expected=new Map();let changed=false;
@@ -320,13 +345,13 @@
     for(const section of doc.sections){if(!section.facilityInsert&&!section.records.some(r=>r.replacement||r.remove||r.insertAfter))continue;const insertion=section.facilityInsert,parts=[];section.records.forEach((r,i)=>{if(insertion?.before===i)parts.push(insertion.bytes);if(!r.remove)parts.push(r.replacement?record(r.tag,r.level,r.replacement):r.raw,...(r.insertAfter?[r.insertAfter]:[]));});const body=concat(parts);const file=find(doc.cfb,section.name.replace(/^Root Entry\//,''));if(!file)fail('원본 본문 경로를 확인해주세요.');file.entry.content=doc.flags&1?deflate(body):body;file.entry.size=file.entry.content.length;}
     // Generated files must not carry a stale image of the specimen customer.
     const preview=find(doc.cfb,'PrvImage');if(preview)lib().utils.cfb_del(doc.cfb,preview.path);
-    const summary=find(doc.cfb,'\u0005HwpSummaryInformation');if(summary)lib().utils.cfb_del(doc.cfb,summary.path);
+    const summaryBytes=refreshSummary(doc,type);
     const previewParagraphs=doc.paragraphs.map(p=>p.text);if(addedParagraphs)previewParagraphs.splice(56,0,...facilityRows.slice(1).flat());
     if(signatures)previewParagraphs.splice(45,3,...signatures.entries.map(item=>item.text));
     const previewText=find(doc.cfb,'PrvText'),text=encode(previewParagraphs.join('\r\n'));
     if(previewText){previewText.entry.content=text;previewText.entry.size=text.length;}else lib().utils.cfb_add(doc.cfb,'PrvText',text);
     lib().utils.cfb_gc(doc.cfb);
-    const bytes=u8(lib().write(doc.cfb,{type:'array'}));const check=parse(bytes),resultIndex=index=>Number(index)+(Number(index)>55?addedParagraphs:0)+(signatures&&Number(index)>47?signatures.added:0);
+    const bytes=u8(lib().write(doc.cfb,{type:'array'}));const check=parse(bytes),summary=find(check.cfb,'\u0005HwpSummaryInformation');if(!summary||!equalBytes(u8(summary.entry.content),summaryBytes))fail('생성한 한글 문서의 요약정보를 확인하지 못했습니다.');const resultIndex=index=>Number(index)+(Number(index)>55?addedParagraphs:0)+(signatures&&Number(index)>47?signatures.added:0);
     for(const [index,patch]of Object.entries(styles)){
       if(signatures&&[45,46,47].includes(Number(index)))continue;
       const p=check.paragraphs[resultIndex(index)],requested=stylePatch(flat(patch));
