@@ -16,13 +16,13 @@
     quality:'dfViewQuality', 'quality-manual':'dfViewQualityManual', 'quality-procedure':'dfViewQualityProcedure',
     'quality-instruction':'dfViewQualityInstruction', organization:'dfViewOrganization', 'doc-hub':'dfViewDocHub',
     'official-test-methods':'dfViewOfficialTestMethods',
-    'measurement-reports':'dfViewMeasurementReports', 'halfyear-reports':'dfViewHalfYearReports',
+    'measurement-reports':'dfViewMeasurementReports', 'halfyear-reports':'dfViewHalfYearReports', 'measurement-trends':'dfViewMeasurementTrends',
     'measurement-methods':'dfViewMeasurementMethods', 'filter-labels':'dfViewFilterLabels'
   };
   var permissions = {
     analysis:'lab_analysis', 'lab-hub':'lab_hub', 'filter-ledger':'filter_ledger',
     'schedule-add':'schedule', 'quality-manual':'quality_manual', 'official-test-methods':'doc-hub',
-    'measurement-reports':'repository', 'halfyear-reports':'repository', 'measurement-methods':'repository', 'filter-labels':'repository'
+    'measurement-reports':'repository', 'halfyear-reports':'repository', 'measurement-trends':'repository', 'measurement-methods':'repository', 'filter-labels':'repository'
   };
   var adminRoutes = ['employees','contract','bid','sales-quotes','sales-statements','sales-letters','sales-prices','sales-history','sales-settings'];
   var active = '', generation = 0, baseRouter = null, initialized = false, scheduled = false;
@@ -55,6 +55,7 @@
   }
   function allowed(view) {
     view=normalizeView(view);
+    if(view==='measurement-trends')return window.DFMenuPermissions ? window.DFMenuPermissions.can('company','view',function(){return legacyAllowed('company');})&&window.DFMenuPermissions.can('measurement-reports','view',function(){return legacyAllowed('measurement-reports');}) : legacyAllowed('company')&&legacyAllowed('measurement-reports');
     if(view==='sales-letters')return window.DFMenuPermissions?.isAdmin?.()??legacyAllowed(view);
     if(qualityBooks.indexOf(view)>=0)return window.DFQualityBridge?.can({ 'quality-manual':'manual','quality-procedure':'procedure','quality-instruction':'instruction' }[view],'view')===true;
     return window.DFMenuPermissions ? window.DFMenuPermissions.can(view === 'schedule-add' ? 'schedule' : view, 'view', function(){ return legacyAllowed(view); }) : legacyAllowed(view);
@@ -170,6 +171,7 @@
     else if (view.indexOf('sales-') === 0 && typeof window.dfSalesDocumentsLoad === 'function') task=window.dfSalesDocumentsLoad();
     else if(view === 'billing' && typeof window.dfErpLoad === 'function') task=window.dfErpLoad();
     if (view === 'measurement-reports') task = window.DF_REPORT_WRITER && window.DF_REPORT_WRITER.openReports && window.DF_REPORT_WRITER.openReports();
+    else if (view === 'measurement-trends') task = window.DF_MEASUREMENT_TREND && window.DF_MEASUREMENT_TREND.openBoard && window.DF_MEASUREMENT_TREND.openBoard();
     else if (view === 'halfyear-reports') task = window.DF_REPORT_WRITER && window.DF_REPORT_WRITER.openHalfYear && window.DF_REPORT_WRITER.openHalfYear();
     else if (view === 'measurement-methods') task = window.DF_MEASUREMENT_METHODS && window.DF_MEASUREMENT_METHODS.open && window.DF_MEASUREMENT_METHODS.open();
     else if (view === 'official-test-methods') task = window.DF_OFFICIAL_TEST_METHODS && window.DF_OFFICIAL_TEST_METHODS.open && window.DF_OFFICIAL_TEST_METHODS.open();

@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="halfyear_report.css?v=halfyear391" />
   <link rel="stylesheet" href="company_facility_board.css?v=company399" />
   <link rel="stylesheet" href="facility_photos.css?v=449" />
+  <link rel="stylesheet" href="measurement_trend.css?v=456" />
   <link rel="stylesheet" href="official_test_methods.css?v=437" />
 <link rel="stylesheet" href="measurement_methods.css?v=120372700"/>
 <link rel="stylesheet" href="approval_form_templates.css?v=beta334"/>
@@ -94,7 +95,7 @@
       <button type="button" class="df-nav-item" data-view="repository">드림포이엔 자료실</button>
       <div class="df-nav-group">
         <button type="button" class="df-nav-item df-nav-parent" data-menu-toggle="report-writer"><span>성적서작성</span><i>›</i></button>
-        <div class="df-nav-sub" data-menu-panel="report-writer"><button type="button" class="df-nav-item" data-view="measurement-reports">1. 성적서</button><button type="button" class="df-nav-item" data-view="halfyear-reports">2. 반기별자가측정결과보고서</button><button type="button" class="df-nav-item" data-view="measurement-methods">3. 시료채취·분석방법</button><button type="button" class="df-nav-item" data-view="filter-labels" id="dfFilterLabelNav" hidden>4. 여과지라벨</button></div>
+        <div class="df-nav-sub" data-menu-panel="report-writer"><button type="button" class="df-nav-item" data-view="measurement-reports">1. 성적서</button><button type="button" class="df-nav-item" data-view="halfyear-reports">2. 반기별자가측정결과보고서</button><button type="button" class="df-nav-item" data-view="measurement-methods">3. 시료채취·분석방법</button><button type="button" class="df-nav-item" data-view="filter-labels" id="dfFilterLabelNav" hidden>4. 여과지라벨</button><button type="button" class="df-nav-item" data-view="measurement-trends">5. 성적서 추이</button></div>
       </div>
       <div id="dfBuildVersionStatic" style="margin:10px 12px 2px;font-size:11px;color:#6d8144;text-align:center">ONLINE Beta 3.18</div>
     </nav>
@@ -495,6 +496,10 @@
 
 <section id="dfViewMeasurementReports" class="df-view df-placeholder-view df-report-view" hidden style="display:none">
   <div id="dfMeasurementReportApp" class="df-report-app"><div class="df-report-loading">성적서 작성 화면을 준비하고 있습니다.</div></div>
+</section>
+
+<section id="dfViewMeasurementTrends" class="df-view df-placeholder-view df-report-view" hidden style="display:none">
+  <div id="dfMeasurementTrendApp"><div class="df-report-loading">성적서 추이 화면을 준비하고 있습니다.</div></div>
 </section>
 
 <section id="dfViewHalfYearReports" class="df-view df-placeholder-view df-report-view" hidden style="display:none">
@@ -1010,7 +1015,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=120371502"></script>
 <script src="measurement_dates_2026_fresh.js?v=12037900"></script>
-<script src="menu_permissions.js?v=435"></script>
+<script src="menu_permissions.js?v=456"></script>
 <script src="contract_multisite_scope.js?v=contract396"></script>
 <script src="contract_multisite.js?v=contract396"></script>
 <script src="contract_sites.js?v=453"></script>
@@ -1155,6 +1160,9 @@
 <script src="halfyear_company.js?v=451"></script>
 <script src="facility_photos_store.js?v=449"></script>
 <script src="facility_photos.js?v=449"></script>
+<script src="measurement_trend_model.js?v=456"></script>
+<script src="measurement_trend_store.js?v=456"></script>
+<script src="measurement_trend.js?v=456"></script>
 <script src="halfyear_model.js?v=440"></script>
 <script src="halfyear_hwpx.js?v=halfyear391"></script>
 <script src="halfyear_report.js?v=440"></script>
@@ -1162,14 +1170,14 @@
 <script src="analysis_precision.js?v=beta318"></script>
 <script src="mobile_navigation.js?v=120372900"></script>
 <script src="modal_scroll.js?v=scroll380"></script>
-<script src="screen_history.js?v=448"></script>
+<script src="screen_history.js?v=456"></script>
 <script src="employee_certificate.js?v=beta324"></script>
 <script src="employee_profiles.js?v=beta324"></script>
 <script src="filter_label_model.js?v=beta333"></script>
 <script src="filter_labels.js?v=beta333"></script>
 <script src="official_test_methods_model.js?v=437"></script>
 <script src="official_test_methods.js?v=437"></script>
-<script src="navigation_guard.js?v=435"></script>
+<script src="navigation_guard.js?v=456"></script>
 <script src="sample_save_model.js?v=beta337"></script>
 <script src="sample_save_review.js?v=beta337"></script>
 <script src="sample_receipt_save.js?v=beta3381-reuse"></script>
