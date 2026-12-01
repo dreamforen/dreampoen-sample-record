@@ -96,13 +96,20 @@
     return s || "원본 양식을 불러오지 못했습니다.";
   }
   function configure(next) { options = Object.assign({}, options, next || {}); return api; }
-  async function load() {
-    var serial = ++state.serial;
+  async function load(company) {
+    var serial = ++state.serial, owner = user() && user().id;
+    var ids = company ? Array.from(new Set([text(company.id),text(company.legacy_id)].filter(Boolean))) : [];
+    var scoped = ids.length > 0 && ids.every(function (id) { return /^[a-zA-Z0-9_-]+$/.test(id); });
     try {
       var client = db(); if (!client) throw new Error("온라인 DB 연결 후 원본 양식을 불러올 수 있습니다.");
       var rows = [];
       for (var from = 0; ; from += 500) {
-        var result = await client.from(TABLE).select("*").order("created_at", { ascending: false }).range(from, from + 499);
+        var query = client.from(TABLE).select("*");
+        // Include older templates that identify their company by name only.
+        if (scoped) query = query.or("company_id.in.(" + ids.join(",") + "),company_id.is.null,company_id.eq.\"\"");
+        var result = await query.order("created_at", { ascending: false }).order("id", {ascending:true}).range(from, from + 499);
+        if (serial !== state.serial) return [];
+        if (client !== db() || owner !== (user() && user().id) || !allowed("view")) throw new Error("성적서 조회 권한을 다시 확인해주세요.");
         if (result.error) throw result.error;
         rows = rows.concat(result.data || []);
         if (!result.data || result.data.length < 500) break;

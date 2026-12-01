@@ -205,30 +205,95 @@
     return {vm:vm,theta:theta,pa:pa,deltaH:diffs.length?average(diffs):null};
   }
   var VOC_MW={"벤젠":78.11,"염화비닐":62.5,"디클로로메탄":84.93,"클로로포름":119.38,"1,2-디클로로에탄":98.96,"사염화탄소":153.82,"트리클로로에틸렌":131.39,"테트라클로에틸렌":165.83,"에틸벤젠":106.17,"스타이렌":104.15,"1,3-부타디엔":54.09,"아크릴로니트릴":53.06,"아닐린":93.13};
-  function labValuesFor(row,item){
-    var lab=row&&row.analysis_data&&row.analysis_data.values&&row.analysis_data.values.lab||{},key=canon(item),keys=Object.keys(lab).filter(function(k){return lab[k]&&lab[k].enabled!==false;});
-    var exact=keys.find(function(k){return canon(k)===key;})||keys.find(function(k){return canon(k.split(":").slice(-1)[0])===key;});
-    return exact?Object.assign({},lab[exact],{_analysis_key:exact}):null;
-  }
-  function analysisResult(row,item){
-    var key=canon(item),values=row&&row.analysis_data&&row.analysis_data.values||{},data=sourceData(row)||{},fields=data.fields||{},N=window.DFAnalysisNumbers;
-    if(key==='총탄화수소')return '';
-    var options={o2vals:data.o2vals,stdO2:fields.stdO2},v;
+  var METAL_ANALYTES=["구리화합물","크로뮴화합물","니켈화합물","아연화합물","납화합물","비소화합물","카드뮴화합물","베릴륨"];
+  var LAB_ANALYTES=["질소산화물","황산화물","일산화탄소","염화수소","플루오린화합물","암모니아","황화수소","사이안화수소","브로민화합물","폼알데하이드"];
+  function linkedAnalysisResult(row,item){
+    var key=canon(item),values=row&&row.analysis_data&&row.analysis_data.values||{},data=sourceData(row)||{},fields=data.fields||{};
+    // The analysis sheet accepts an older oxygen field only when stdO2 is absent.
+    var oxygenKeys=Object.prototype.hasOwnProperty.call(fields,'stdO2')?['stdO2']:['standardO2','standardOxygen','oxygenStandard','stdOxygen'];
+    var options={o2vals:data.o2vals,stdO2:oxygenKeys.map(function(name){return num(fields[name]);}).find(Number.isFinite)};
+    var numbers=window.DFAnalysisNumbers;
     if(key==='먼지'){
       var d=values.dust_inputs||dustDefaults(row);
-      v=Object.assign({},values.dust_precision||{},{before:values.dustWeightBefore,after:values.dustWeightAfter,vm:d.vm,theta:d.theta,pa:d.pa,dh:d.deltaH,correction:values.dustCorrection===true});
-    }else{
-      v=labValuesFor(row,item);if(!v||v.enabled===false)return '';
-      key=v._analysis_key||key;
-      if(Object.prototype.hasOwnProperty.call(VOC_MW,canon(item))){key='VOC:'+canon(item);options.molecularWeight=VOC_MW[canon(item)];}
-      else if(['구리화합물','크로뮴화합물','니켈화합물','아연화합물','납화합물','비소화합물','카드뮴화합물','베릴륨'].includes(canon(item))&&!key.startsWith('중금속:'))key='중금속:'+canon(item);
+      var inputs=Object.assign({},values.dust_precision||{},{before:values.dustWeightBefore,after:values.dustWeightAfter,vm:d.vm,theta:d.theta,pa:d.pa,dh:d.deltaH,correction:values.dustCorrection===true});
+      var dust=numbers.calculate(key,inputs,options);
+      return Number.isFinite(dust.raw)?dust.text:'';
     }
-    var result=N.calculate(key,v,options);return Number.isFinite(result.raw)?result.text:'';
+    var metal=METAL_ANALYTES.includes(key),voc=Object.prototype.hasOwnProperty.call(VOC_MW,key);
+    if(!metal&&!voc&&!LAB_ANALYTES.includes(key))return null;
+    if(voc)options.molecularWeight=VOC_MW[key];
+    var lab=values.lab||{},results=[];
+    for(var savedKey of Object.keys(lab)){
+      var saved=lab[savedKey];
+      if(!saved||saved.enabled===false)continue;
+      if(canon(savedKey)!==key&&canon(savedKey.split(':').pop())!==key)continue;
+      var calcKey=key;
+      if(metal)calcKey='중금속:'+key;
+      else if(voc)calcKey='VOC:'+key;
+      else if(key==='염화수소'||key==='플루오린화합물')calcKey=savedKey;
+      var calculated=numbers.calculate(calcKey,saved,options);
+      if(Number.isFinite(calculated.raw))results.push(calculated.text);
+    }
+    // Each enabled method has its own LAB card. Two completed methods cannot
+    // be mapped to a single report value without an explicit choice.
+    if(results.length>1)return null;
+    return results[0]||'';
   }
+  function analysisResult(row,item){return linkedAnalysisResult(row,item)??'';}
 
   function itemUnit(item){
     var key=canon(item),massItems=["먼지","구리화합물","크로뮴화합물","니켈화합물","아연화합물","납화합물","비소화합물","카드뮴화합물","베릴륨"];
     return massItems.indexOf(key)>=0?"mg/S㎥":"ppm";
+  }
+  function resultAnalyte(label){
+    const name=clean(label).replace(/\s*\(\s*(?:pp[mb]C?|[%％]|(?:[mμµu]?g|㎎)\s*\/\s*[NS]?(?:m[³3]|㎥))\s*\)\s*$/i,'');
+    return canon(name);
+  }
+  function resultUnitKey(value){return clean(value).normalize('NFKC').replace(/[\s^]/g,'').toLowerCase();}
+  function syncAnalysisResults(form,source,resetIndex){
+    const changes=[];
+    if(!sourceData(source)||source.measurement_data?._dfSummary||sourceData(source)._dfSummary||!Array.isArray(form?.results))return changes;
+    const receipt=sourceReceipt(source);
+    if(!receipt||clean(form.receipt_no)&&clean(form.receipt_no)!==receipt)throw Error('성적서와 분석자료의 접수번호가 다릅니다.');
+    const rec=source.measurement_data,labId=clean(source.analysis_data?.recordId),ids=[rec.id,rec._dfOriginalRecordId].map(clean).filter(Boolean);
+    if(labId&&ids.length&&!ids.some(id=>labId===id||labId.startsWith(id+'__')))throw Error('채취기록과 분석자료의 원본 연결이 다릅니다. 접수자료를 확인해주세요.');
+    const items=new Map();
+    for(const name of sourceItems(source)){
+      const key=resultAnalyte(name);
+      items.set(key,items.has(key)?null:name);
+    }
+    const counts=new Map();
+    for(const row of form.results){
+      const key=resultAnalyte(row?.item||row?.name);
+      counts.set(key,(counts.get(key)||0)+1);
+    }
+    form.results.forEach(function(row,index){
+      if(!row||resetIndex!==undefined&&resetIndex!==index)return;
+      const label=clean(row.item||row.name),key=resultAnalyte(label),name=items.get(key);
+      const reset=resetIndex===index;
+      if(!label||counts.get(key)!==1||(!reset&&row.result_origin==='manual'))return;
+      // Unsupported or attachment-only measurements have no lab result to adopt.
+      // A previously linked row is cleared if its analysis target or raw value is removed.
+      const tracked=row.result_origin==='lab';
+      if(!name&&!tracked||items.has(key)&&!name)return;
+      const unit=clean(row.unit)||label.match(/\(([^()]*)\)\s*$/)?.[1]||'';
+      if(unit&&resultUnitKey(unit)!==resultUnitKey(itemUnit(key)))return;
+      const next=name?linkedAnalysisResult(source,name):'';
+      if(next===null)return;
+      const previous=clean(row.result)||clean(row.value);
+      if(!next&&!tracked)return;
+      // Legacy reports have no origin metadata. Keep reported qualifiers, detection
+      // limits and other written lab interpretations unless the user explicitly relinks.
+      if(!tracked&&!reset&&previous&&previous!=='-'&&window.DFAnalysisNumbers.number(previous)===null){
+        row.result_origin='manual';
+        return;
+      }
+      row.result_origin='lab';
+      if(previous!==next)changes.push({index:index,item:label,before:previous,after:next});
+      row.result=next;
+      if(Object.prototype.hasOwnProperty.call(row,'value'))row.value=next;
+    });
+    return changes;
   }
   function itemLimit(facility,item){
     var cycles=facility&&Array.isArray(facility.ItemCycles)?facility.ItemCycles:[];
@@ -301,6 +366,7 @@
     form.operation.prevention_facility=clean(facility.PreventionFacility||sourceFacilityName(row));
     form.results=items.map(function(item){return {item:item+(itemUnit(item)?"("+itemUnit(item)+")":""),limit:itemLimit(facility,item),result:analysisResult(row,item),time:itemTime(row,item),method:defaultMethod(item),memo:""};});
     if(!form.results.length)form.results=[{item:"",limit:"",result:"",time:"",method:"",memo:""}];
+    syncAnalysisResults(form,row);
     return form;
   }
   function normalizeForm(form,year,company){
@@ -460,6 +526,7 @@
   function currentReportForm(){return state.current&&state.current.form_data||null;}
   function makeCurrent(report,source,group){
     var company=group&&group.company||source&&findCompany(source)||report&&findCompany(report.company_name)||{},form=report?normalizeForm(report.form_data,report.report_year,company):(source?draftFromSource(source):blankForm(state.year,company));
+    if(source)syncAnalysisResults(form,source);
     return {
       id:report&&report.id||null,
       source_receipt_no:report&&report.source_receipt_no||source&&sourceReceipt(source)||"",
@@ -618,6 +685,8 @@
         }
         if(element.dataset.rptField==="request.items")return;
         setPath(current.form_data,element.dataset.rptField,value);
+        var resultEdit=element.dataset.rptField.match(/^results\.(\d+)\.(result|item)$/);
+        if(resultEdit)current.form_data.results[Number(resultEdit[1])].result_origin='manual';
         if(!current.sourceRow&&/^results\.\d+\.(item|result)$/.test(element.dataset.rptField)){
           host.querySelector('[data-rpt-field="request.items"]').value=window.DFReportAnalysisItems.apply(current.form_data,null);
         }
@@ -952,7 +1021,7 @@
   }
   function init(){
     loadStoredFilters();
-    window.DF_REPORT_WRITER={version:VERSION,openReports:openReports,openHalfYear:openHalfYear,health:health,_test:{draftFromSource:draftFromSource,sheetHtml:sheetHtml,analysisResult:analysisResult,stackMetrics:stackMetrics,blankForm:blankForm,resultTimeRange:resultTimeRange}};
+    window.DF_REPORT_WRITER={version:VERSION,openReports:openReports,openHalfYear:openHalfYear,health:health,syncAnalysisResults:syncAnalysisResults,_test:{draftFromSource:draftFromSource,sheetHtml:sheetHtml,analysisResult:analysisResult,stackMetrics:stackMetrics,blankForm:blankForm,resultTimeRange:resultTimeRange}};
     diag("info","성적서작성 모듈 준비 완료","기존 자료 조회 전용 · 별도 작성자료 저장");
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();

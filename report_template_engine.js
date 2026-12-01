@@ -252,6 +252,99 @@
     if(unit){var idx=old.lastIndexOf(unit),prefix=idx>=0?old.slice(0,idx):'',sp=(prefix.match(/\s+$/)||[' '])[0],lead=(prefix.match(/^\s*/)||[''])[0];value=value.replace(new RegExp(unit.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*$'),'').trim();return lead+value+sp+unit;}
     return value;
   }
+  function resultNumberStyle(mapping,cells,xml){
+    // A company's own numeric body style includes its Latin font, size and spacing.
+    // Pick the run containing actual digits, not an empty or differently styled leading run.
+    var results=mapping.filter(function(m){return m.field==='result.result';});
+    var limits=mapping.filter(function(m){return m.field==='result.limit';});
+    var dust=results.filter(function(m){return analyte(m.analyte)==='먼지';});
+    var blankStyle='';
+    for(var entry of dust.concat(limits,results)){
+      var sub=first(cells[entry.cellId].node,'subList');
+      if(!sub)continue;
+      var ps=children(sub,'p');
+      if(entry.paragraphIndex!==undefined)ps=ps.slice(entry.paragraphIndex,entry.paragraphIndex+1);
+      for(var p of ps)for(var run of children(p,'run')){
+        var text=children(run,'t').map(function(t){return xml.slice(t.openEnd,t.closeStart);}).join('');
+        var ref=attr(run,'charPrIDRef');
+        if(!/^\d+$/.test(ref))continue;
+        if(/[0-9０-９]/.test(decode(text)))return ref;
+        if(!blankStyle&&entry.field==='result.limit'&&run.children.every(function(n){return local(n)==='t';}))blankStyle=ref;
+      }
+    }
+    return blankStyle;
+  }
+  function plainResultNumber(value){
+    return /^(?:[<>≤≥]\s*)?[+−-]?(?:\d[\d,]*(?:\.\d*)?|\.\d+)(?:[eE][+−-]?\d+)?(?:\s*(?:미만|이하))?$/.test(value);
+  }
+  function patchResultNumber(c,m,value,style,xml){
+    // Only replace the mapped measurement value. Keep the original cell, paragraphs,
+    // units, neighboring labels, method names and their individual character styles.
+    var text=clean(value),sub=first(c.node,'subList');
+    if(!sub||/[\r\n]/.test(text))return null;
+    var ps=children(sub,'p');
+    if(m.paragraphIndex!==undefined)ps=ps.slice(m.paragraphIndex,m.paragraphIndex+1);
+    if(!ps.length)return null;
+    var patches=[],objects=[],oldTexts=[];
+    for(var para of ps)for(var run of children(para,'run')){
+      for(var child of run.children){
+        if(local(child)==='t'){
+          if(child.children.length)return null;
+          oldTexts.push(child);
+        }else if(['pic','ole','equation'].includes(local(child)))objects.push(child);
+      }
+    }
+    function characters(t){return decode(xml.slice(t.openEnd,t.closeStart));}
+    var old=oldTexts.map(characters).join(''),valueObjects=objects.filter(function(obj){
+      var script=first(obj,'script');
+      if(script&&plainResultNumber(clean(decode(xml.slice(script.openEnd,script.closeStart)))))return true;
+      var pos=first(obj,'pos'),comment=first(obj,'shapeComment');
+      var caption=comment?clean(decode(xml.slice(comment.openEnd,comment.closeStart))):'';
+      var valuePicture=!caption||plainResultNumber(caption)||/^(?:그림(?:입니다\.)?|picture|OLE(?: 개체)?)(?:\s*\d+)?$/i.test(caption);
+      return !clean(old)&&objects.length===1&&['pic','ole'].includes(local(obj))&&pos&&attr(pos,'treatAsChar')==='1'&&valuePicture;
+    });
+    var scalarResult=plainResultNumber(text)||/^(?:n\.?\s*d\.?|불검출|미검출)$/i.test(text);
+    if(!valueObjects.length&&(!style||!scalarResult))return null;
+    if(!objects.length&&old===text&&oldTexts.every(function(t){return !characters(t)||attr(t.parent,'charPrIDRef')===style;}))return [];
+    var runs=children(ps[0],'run'),anchor=oldTexts.find(function(t){return !!clean(characters(t));})||valueObjects[0]||oldTexts[0];
+    if(!style)style=anchor&&attr(anchor.parent,'charPrIDRef')||runs.map(function(r){return attr(r,'charPrIDRef');}).find(Boolean);
+    if(text&&!/^\d+$/.test(style||''))return null;
+    // Keep a template's explicit unit (including separately styled superscripts).
+    var suffix=old.match(/\s*(?:pp[mb]C?|(?:[mμµun]?g|㎎|㎍)\s*\/\s*[NS]?\s*(?:m(?:\^?3|³)|㎥)|[%％])\s*$/i);
+    var unitStart=suffix&&text?old.length-suffix[0].length:old.length,offset=0;
+    var prefix=ps[0].name.slice(0,ps[0].name.lastIndexOf(':')+1),runTag=prefix+'run',textTag=prefix+'t';
+    function textXml(v){return v?'<'+textTag+'>'+escape(v)+'</'+textTag+'>':'';}
+    var number=text?'<'+runTag+' charPrIDRef="'+style+'">'+textXml(text)+'</'+runTag+'>':'';
+    function replace(node,remainder){
+      var replacement=textXml(remainder);
+      if(node!==anchor||!number){patches.push({start:node.start,end:node.end,text:replacement});return;}
+      var run=node.parent,close='</'+run.name+'>';
+      if(run.children.length===1){
+        patches.push({start:run.start,end:run.end,text:number+(remainder?run.open+replacement+close:'')});
+      }else if(attr(run,'charPrIDRef')===style){
+        patches.push({start:node.start,end:node.end,text:textXml(text)+replacement});
+      }else{
+        // Split at the value itself so field markers and controls keep their order.
+        patches.push({start:node.start,end:node.end,text:close+number+run.open+replacement});
+      }
+    }
+    for(var t of oldTexts){
+      var contents=characters(t),remaining=contents.slice(Math.max(0,unitStart-offset));
+      offset+=contents.length;
+      if(t===anchor||remaining!==contents)replace(t,remaining);
+    }
+    for(var obj of valueObjects)replace(obj,'');
+    if(!anchor&&number){
+      var emptyRun=runs.find(function(r){return !r.children.length;});
+      if(emptyRun)patches.push({start:emptyRun.start,end:emptyRun.end,text:number});
+      else{
+        var end=runs.length?runs[runs.length-1].end:ps[0].openEnd;
+        patches.push({start:end,end:end,text:number});
+      }
+    }
+    for(var para of ps)for(var cache of children(para,'linesegarray'))patches.push({start:cache.start,end:cache.end,text:''});
+    return patches;
+  }
   function patchParagraph(p,value,xml){
     var ts=descendants(p,'t');if(ts.some(function(t){return t.children.length;}))fail('줄바꿈 개체가 섞인 값 칸은 한글에서 단순 텍스트로 정리해 주세요.');
     if(!ts.length){if(!value)return [];var runs=children(p,'run');if(!runs.length)fail('값을 넣을 글자 영역이 없습니다.');var run=runs[runs.length-1];if(run.self)return [{start:run.start,end:run.end,text:run.open.replace(/\/\s*>$/, '>')+'<hp:t>'+escape(value)+'</hp:t></'+run.name+'>'}];return [{start:run.closeStart,end:run.closeStart,text:'<hp:t>'+escape(value)+'</hp:t>'}];}
@@ -299,7 +392,12 @@
     }
     var assigned=assignResultSlots(page,writeConfig,form);
     assigned.slots.forEach(function(entry){var label=entry.row?(entry.relabel?resultLabel(entry.row):clean(entry.slot.itemCell.value)):'';patches=patches.concat(patchCell(entry.slot.itemCell,{field:'result.item'},label,xml));});
-    assigned.mapping.forEach(function(m){patches=patches.concat(patchCell(cellMap[m.cellId],m,valueFor(m,form),xml));});
+    var numberStyle=resultNumberStyle(assigned.mapping,cellMap,xml);
+    assigned.mapping.forEach(function(m){
+      var cell=cellMap[m.cellId],value=valueFor(m,form);
+      var numeric=m.field==='result.result'?patchResultNumber(cell,m,value,numberStyle,xml):null;
+      patches=patches.concat(numeric||patchCell(cell,m,value,xml));
+    });
     var original=page._node,body=xml.slice(original.start,original.end),localPatches=patches.map(function(p){return {start:p.start-original.start,end:p.end-original.start,text:p.text};});body=applyPatches(body,localPatches);
     if(!descendants(original,'secPr').length){var afterOpen=body.indexOf('>')+1;body=body.slice(0,afterOpen)+page._setup+body.slice(afterOpen);}
     var section=page._section;xml=xml.slice(0,section.openEnd)+body+xml.slice(section.closeStart);parse(xml);

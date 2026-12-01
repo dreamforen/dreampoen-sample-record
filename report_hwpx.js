@@ -8,6 +8,19 @@
   var VERSION="Beta 425";
   var SOURCE_TABLE="dreampoen_repository";
   var SOURCE_COLUMNS="receipt_no,measure_date,company_name,facility_name,record_type,measurement_data,analysis_data,hidden,updated_at";
+  // List rows carry only the identifiers and item labels used by list/search.
+  // A fresh source and report are fetched by receipt when the editor opens.
+  var SOURCE_LIST_COLUMNS=[
+    "receipt_no,measure_date,company_name,facility_name,record_type,hidden,updated_at",
+    "list_record_id:measurement_data->id","list_deleted:measurement_data->deleted","list_hidden_record:measurement_data->_deleted",
+    "list_company_id:measurement_data->data->fields->companyDbId","list_facility_id:measurement_data->data->fields->facilityDbId",
+    "list_company:measurement_data->data->fields->company","list_facility:measurement_data->data->fields->facility",
+    "list_receipt:measurement_data->data->fields->receiptNo","list_type:measurement_data->data->recordType",
+    "list_filter:measurement_data->data->fields->filterNo","list_metal:measurement_data->data->fields->metalAnalyte",
+    "list_metals:measurement_data->data->metalItems","list_gases:measurement_data->data->gasRows"
+  ].join(",");
+  var REPORT_LIST_COLUMNS="id,source_receipt_no,report_no,company_id,company_name,facility_id,facility_name,measurement_date,report_year,status,updated_at,archived_at,list_mode:form_data->report_mode,list_stack:form_data->request->stack_name";
+  var COMPANY_LIST_COLUMNS="id,legacy_id,name,address,active,list_name:halfyear_profile->company_name";
   var REPORT_TABLE="measurement_reports";
   var FILE_TABLE="measurement_report_files";
   // Lists need file metadata only; completion and branding re-read the full latest snapshot.
@@ -58,7 +71,7 @@
   function canUse(){return allowed('view');}
   function needAction(action){if(!allowed(action))throw Error('성적서 '+({create:'작성',update:'수정',delete:'삭제',upload:'업로드'}[action]||'열람')+' 권한이 없습니다.');}
   function askAction(action){try{needAction(action);return true;}catch(error){window.alert(error.message);return false;}}
-  function syncPermissionUI(){var root=byId('dfMeasurementReportApp');if(!root)return;if(state.wizard&&state.wizard.busy)root.querySelectorAll('button,input,textarea,select').forEach(function(el){el.disabled=true;});var write=state.wizard&&state.wizard.report&&state.wizard.report.id?'update':'create';var rules=[['#rhxSaveDraft,#rhxSaveDraft2',allowed(write)],['#rhxGenerate,#rhxGenerate2',allowed(write)&&allowed('upload')],['[data-rhx-complete]',allowed('update')],['[data-rhx-archive-file]',allowed('delete')],['[data-rhx-brand-file],#rhxBrandCompany,#rhxBrandYear',allowed('upload')],['#rhxFileInput,[data-rhx-upload-for]',allowed('upload')],['[data-rhx-field],#rhxGeometryReset,#rhxSamplingReset,[data-rhx-samplers],#rhxApplyCommonMethods,[data-reference-cell],#rhxUseReference',allowed(write)],['#rhxReferenceChoose,#rhxReferenceRegister,#rhxReferenceInput',allowed(write)&&allowed('upload')]];rules.forEach(function(rule){if(!rule[1]||state.wizard&&state.wizard.busy)root.querySelectorAll(rule[0]).forEach(function(el){el.disabled=true;el.title='이 작업의 권한이 없습니다.';});});}
+  function syncPermissionUI(){var root=byId('dfMeasurementReportApp');if(!root)return;if(state.wizard&&state.wizard.busy)root.querySelectorAll('button,input,textarea,select').forEach(function(el){el.disabled=true;});var write=state.wizard&&state.wizard.report&&state.wizard.report.id?'update':'create';var rules=[['#rhxSaveDraft,#rhxSaveDraft2',allowed(write)],['#rhxGenerate,#rhxGenerate2',allowed(write)&&allowed('upload')],['[data-rhx-complete]',allowed('update')],['[data-rhx-archive-file]',allowed('delete')],['[data-rhx-brand-file],#rhxBrandCompany,#rhxBrandYear',allowed('upload')],['#rhxFileInput,[data-rhx-upload-for]',allowed('upload')],['[data-rhx-field],#rhxGeometryReset,#rhxSamplingReset,[data-rhx-samplers],#rhxApplyCommonMethods,[data-key],[data-result-lab-reset],[data-reference-cell],#rhxUseReference',allowed(write)],['#rhxReferenceChoose,#rhxReferenceRegister,#rhxReferenceInput',allowed(write)&&allowed('upload')]];rules.forEach(function(rule){if(!rule[1]||state.wizard&&state.wizard.busy)root.querySelectorAll(rule[0]).forEach(function(el){el.disabled=true;el.title='이 작업의 권한이 없습니다.';});});}
   function permissionPaint(){Promise.resolve().then(syncPermissionUI);}
   function diag(level,message,detail){try{if(window.DF_DIAG&&typeof window.DF_DIAG[level]==="function")window.DF_DIAG[level]("REPORT-HWPX",message,detail||"");}catch(ignore){}}
   function migrationMessage(error){var message=error&&error.message||String(error||"");if(/measurement_report_files|measurement_reports|schema cache|PGRST205|42P01|does not exist/i.test(message))return "성적서 HWPX 저장 DB 업데이트가 필요합니다. 배포본의 35_v12037210_report_writer.sql 파일을 다시 실행해주세요.";return message||"온라인 자료를 불러오지 못했습니다.";}
@@ -73,6 +86,32 @@
     return rows;
   }
 
+  function sourceListRow(row){
+    var record={id:row.list_record_id,deleted:row.list_deleted,_deleted:row.list_hidden_record,data:{
+      fields:{receiptNo:row.list_receipt,companyDbId:row.list_company_id,company:row.list_company,
+        facilityDbId:row.list_facility_id,facility:row.list_facility,filterNo:row.list_filter,metalAnalyte:row.list_metal},
+      recordType:row.list_type,metalItems:row.list_metals,gasRows:row.list_gases
+    }};
+    return {receipt_no:row.receipt_no,measure_date:row.measure_date,company_name:row.company_name,facility_name:row.facility_name,
+      record_type:row.record_type,hidden:row.hidden,updated_at:row.updated_at,measurement_data:record};
+  }
+  function reportListRow(row){
+    row.form_data={report_mode:row.list_mode,request:{stack_name:row.list_stack}};
+    row._listOnly=true;
+    return row;
+  }
+  async function readReportDetail(ctx,receipt,known){
+    requireReportContext(ctx);
+    var query=ctx.db.from(REPORT_TABLE).select("*").is("archived_at",null);
+    if(known)query=query.eq("id",known.id);
+    else query=query.eq("source_receipt_no",receipt).order("updated_at",{ascending:false}).order("id",{ascending:true}).limit(1);
+    var result=await query.maybeSingle();
+    requireReportContext(ctx);
+    if(result.error)throw result.error;
+    var row=result.data;
+    if((known&&!row)||(row&&(retired(row)||clean(row.source_receipt_no||row.report_no)!==receipt)))throw Error("성적서 연결이 변경되었습니다. 목록을 새로고침해주세요.");
+    return row;
+  }
   function sourceData(row){return row&&row.measurement_data&&row.measurement_data.data||null;}
   function sourceFields(row){var d=sourceData(row);return d&&d.fields||{};}
   function sourceReceipt(row){return clean(row&&row.receipt_no||sourceFields(row).receiptNo);}
@@ -132,18 +171,38 @@
     return api.snapshot(source,facility);
   }
   function rememberReportSource(row){state.sources=state.sources.map(function(current){return sourceReceipt(current)===sourceReceipt(row)?row:current;});var h=activeFolderHistory();if(h)h.data.sources=mergeRows(h.data.sources,[row],"receipt_no");}
-  var companyLoad=null;
-  async function loadCompanyBasics(){
-    if(companyLoad)return companyLoad;
-    var client=database(),user=currentUser()&&currentUser().id;
-    companyLoad=(async function(){
+  var companyLoad=null,templateLoad=null;
+  function catalogCompanyId(){
+    var key=clean(state.selectedCompany),row=(state.companyBasics||[]).find(function(c){return key&&(clean(c.legacy_id)===key||clean(c.id)===key);});
+    return row?clean(row.id):"";
+  }
+  function loadCompanyBasics(){
+    var ctx=reportReadContext(),companyId=catalogCompanyId(),current=companyLoad;
+    if(current&&current.db===ctx.db&&current.userId===ctx.userId&&current.companyId===companyId)return current.promise;
+    current={db:ctx.db,userId:ctx.userId,companyId:companyId};companyLoad=current;
+    current.promise=(async function(){
       try{
-        var loaded=await Promise.all([fetchPages('companies','id,legacy_id,name,address,representative,environment_manager,phone,industry,grade,active,halfyear_profile,updated_at',function(q){return q.order('id',{ascending:true});}),fetchPages('facilities','*',function(q){return q.order('id',{ascending:true});})]);
-        if(client!==database()||user!==(currentUser()&&currentUser().id))throw Error('로그인이 변경되었습니다. 다시 열어주세요.');
+        var loaded=await Promise.all([
+          historyPages(ctx,'companies','id,legacy_id,name,address,representative,environment_manager,phone,industry,grade,active,halfyear_profile,updated_at',function(q){return q.order('id',{ascending:true});}),
+          historyPages(ctx,'facilities','*',function(q){if(companyId)q=q.eq('company_id',companyId);return q.order('id',{ascending:true});})
+        ]);
+        requireReportContext(ctx);if(companyLoad!==current)return false;
         state.companyBasics=loaded[0];state.facilityBasics=loaded[1];state.companyError='';return true;
-      }catch(error){state.companyError='최신 업체정보 조회 실패: '+clean(error.message||error);return false;}
-      finally{companyLoad=null;}
-    })();return companyLoad;
+      }catch(error){requireReportContext(ctx);if(companyLoad===current)state.companyError='최신 업체정보 조회 실패: '+clean(error.message||error);return false;}
+      finally{if(companyLoad===current)companyLoad=null;}
+    })();return current.promise;
+  }
+  function ensureTemplates(){
+    var manager=templateManager();if(!manager||!manager.load)return Promise.resolve();
+    var ctx=reportReadContext(),key=state.selectedCompany,current=templateLoad;
+    if(current&&current.key===key&&current.db===ctx.db&&current.owner===ctx.userId)return current.promise;
+    var company=(state.companyBasics||[]).find(function(c){return key&&(clean(c.legacy_id)===key||clean(c.id)===key);});
+    current={key:key,db:ctx.db,owner:ctx.userId};templateLoad=current;
+    current.promise=Promise.resolve(manager.load(company)).then(function(){
+      requireReportContext(ctx);
+      if(manager.status&&!manager.status().loaded&&templateLoad===current)templateLoad=null;
+    },function(error){if(templateLoad===current)templateLoad=null;throw error;});
+    return current.promise;
   }
   function sourceCompanies(){
     var rows=[];try{rows=((typeof companyState!=="undefined"&&companyState&&companyState.db&&companyState.db.Companies)||[]);if(!rows.length&&typeof dfV75SourceCompanies==='function')rows=dfV75SourceCompanies()||[];}catch(ignore){}
@@ -249,9 +308,19 @@
     row.method=value;row.method_origin={mode:"shared",item_key:clean(configured.analyte_key||configured.item_key||row.item),revision:configured.revision||0,value:value};return true;
   }
   function applyCommonMethods(form,options){var changed=0;(form.results||[]).forEach(function(row){if(applyCommonMethod(row,options))changed++;});return changed;}
+  function syncAnalysisResults(form,source,resetIndex){
+    if(legacy&&typeof legacy.syncAnalysisResults==='function')return legacy.syncAnalysisResults(form,source,resetIndex);
+    if(source?.analysis_data?.values)throw Error('분석값 연동 모듈을 불러오지 못했습니다. 새로고침해주세요.');
+    return [];
+  }
+  function recordResultChanges(w,changes){
+    for(const change of changes)recordChange(w,'results.'+change.index+'.result',change.before,change.after,change.item+' 측정값');
+  }
   function updateResultField(item,key,value){
     if(key==="item"&&value!==item.item&&item.method_origin&&item.method_origin.mode==="shared"&&item.method===item.method_origin.value){item.method="";delete item.method_origin;}
+    if(key==='result'||((key==='item'||key==='unit')&&clean(item[key])!==clean(value)&&clean(item.result)))item.result_origin='manual';
     item[key]=value;
+    if(key==='result'&&Object.prototype.hasOwnProperty.call(item,'value'))item.value=value;
     if(key==="method")item.method_origin={mode:"manual"};
     if(key==="item"){if(!clean(item.unit))item.unit=resultUnit(value);applyCommonMethod(item);}
   }
@@ -310,7 +379,8 @@
       period=historyPeriod(filter);var sources=[],reports=[],files=[],removeReports=new Set(),removeFiles=new Set();
       function belongs(row){var g=selectedGroup(),c=connectionApi().company(sourceCompanies(),row);return g&&g.company?!!c&&clean(c.Id)===clean(g.company.Id):sourceKey(row)===company;}
       if(kind==='sources'){
-        sources=await historyPages(ctx,SOURCE_TABLE,SOURCE_COLUMNS,function(q){if(period)q=q.gte('measure_date',period.start).lte('measure_date',period.end);return q.order('measure_date',{ascending:false}).order('receipt_no',{ascending:false});});
+        sources=await historyPages(ctx,SOURCE_TABLE,SOURCE_LIST_COLUMNS,function(q){if(period)q=q.gte('measure_date',period.start).lte('measure_date',period.end);return q.order('measure_date',{ascending:false}).order('receipt_no',{ascending:false});});
+        sources=sources.map(sourceListRow);
         sources=sources.filter(function(row){return !row.hidden&&!sourceDeleted(row)&&!retired(row);});
         // Resolve companies by the same exact IDs/unique aliases as the annual list before fetching parents.
         var connections=connectionApi(),catalog=sourceCompanies(),resolve=connections.resolver?connections.resolver(catalog):null,selected=selectedGroup(),selectedCompany=selected&&selected.company;
@@ -360,6 +430,22 @@
       bar.querySelector('[data-history-past]').onclick=function(){f.mode='all';f.page=1;scope.value='all';bar.querySelector('[data-history-year-label]').hidden=true;bar.querySelector('[data-history-month-label]').hidden=true;refreshHistoryRows();loadFolderPeriod(kind,true);input.focus();};
     });
   }
+  function prepareFolderResources(h){
+    if(!h||h.resources||!templateManager()||!templateManager().load)return;
+    var ctx=reportReadContext();
+    h.resources=Promise.all([loadCompanyBasics(),ensureTemplates()]).then(function(){
+      requireReportContext(ctx);
+      h.resourcesReady=true;
+      if(activeFolderHistory()!==h||state.wizard)return;
+      var host=byId("rhxTemplateHost"),group=selectedGroup();if(!host||!group)return;
+      host.innerHTML=templateSection(group);
+      templateManager().bindSection(byId("dfMeasurementReportApp"),group);
+      refreshHistoryRows();
+    }).catch(function(error){
+      var host=byId("rhxTemplateHost");
+      if(activeFolderHistory()===h&&!state.wizard&&host)host.textContent=clean(error.message||error);
+    });
+  }
   async function openCompanyFolder(key){state.selectedCompany=key;state.wizard=null;resetFolderHistory(key);renderCompanyFolder();await Promise.all([loadFolderPeriod('sources'),loadFolderPeriod('files')]);}
 
   function reportForReceipt(receipt){return historyData().reports.filter(function(row){return !row.archived_at&&clean(row.source_receipt_no||row.report_no)===clean(receipt);}).sort(function(a,b){return clean(b.updated_at).localeCompare(clean(a.updated_at));})[0]||null;}
@@ -371,7 +457,9 @@
     data=data||state;
     // Search rebuilds from the current rows, but resolves each company/receipt
     // through one local index instead of repeating full-array lookups per row.
-    var companies=sourceCompanies(),byId=new Map(),byName=new Map(),nameCounts=new Map(),reportsById=new Map(),savedReceipts=new Set(),map=new Map(),groupsByName=new Map();
+    var companies=data===state&&state.companyBasics?(state.companyBasics.filter(function(row){return row.active!==false;}).map(function(row){
+      return {Id:row.legacy_id||row.id,OnlineId:row.id,Name:row.name,Address:row.address,HalfyearProfile:row.halfyear_profile};
+    })):sourceCompanies(),byId=new Map(),byName=new Map(),nameCounts=new Map(),reportsById=new Map(),savedReceipts=new Set(),map=new Map(),groupsByName=new Map();
     function add(index,key,row){if(!key)return;var list=index.get(key);if(!list)index.set(key,[row]);else list.push(row);}
     companies.forEach(function(c){
       Array.from(new Set([clean(c.Id),clean(c.OnlineId)])).forEach(function(key){add(byId,key,c);});
@@ -399,26 +487,52 @@
   function selectedGroup(){var h=activeFolderHistory(),g=companyGroups(historyData()).find(function(g){return g.key===state.selectedCompany;});return g||h&&h.shell&&Object.assign({},h.shell,{sources:[],reports:[],files:[]})||null;}
   function yearOptions(year){var now=new Date().getFullYear(),values=[];for(var y=Math.max(now+2,year);y>=Math.min(2022,year);y--)values.push('<option value="'+y+'"'+(y===year?' selected':'')+'>'+y+'년</option>');return values.join("");}
 
-  async function loadData(force){
-    var root=byId("dfMeasurementReportApp");if(!root)return;if(state.loading)return;if(state.loaded&&!force&&(!baseCatalogOwner||baseCatalogOwner.owner===(currentUser()&&currentUser().id)&&baseCatalogOwner.db===database())){var cachedCtx=reportReadContext();await loadCompanyBasics();requireReportContext(cachedCtx);render();return;}state.loading=true;state.error="";
-    root.innerHTML='<div class="rhx-loading"><span></span><b>업체별 접수자료와 HWPX 파일을 불러오는 중입니다.</b></div>';
-    try{
-      var loadCtx=reportReadContext(),start=state.year+"-01-01",end=state.year+"-12-31";
-      var settled=await Promise.allSettled([
-        historyPages(loadCtx,SOURCE_TABLE,SOURCE_COLUMNS,function(q){return q.gte("measure_date",start).lte("measure_date",end).order("measure_date",{ascending:false}).order("receipt_no",{ascending:true});}),
-        historyPages(loadCtx,REPORT_TABLE,"*",function(q){return q.eq("report_year",state.year).is("archived_at",null).order("updated_at",{ascending:false});}),
-        historyPages(loadCtx,FILE_TABLE,FILE_LIST_COLUMNS,function(q){return q.eq("report_year",state.year).is("archived_at",null).order("updated_at",{ascending:false});}),
-        templateManager()?templateManager().load():Promise.resolve([]),
-        loadCommonMethods(true),loadCompanyBasics()
-      ]);
-      requireReportContext(loadCtx);
-      if(settled[0].status!=="fulfilled")throw settled[0].reason;state.sources=(settled[0].value||[]).filter(function(row){return !row.hidden&&!sourceDeleted(row)&&!retired(row);});if(commonMethods()&&commonMethods().registerCatalog)commonMethods().registerCatalog(state.sources.flatMap(sourceItems));
-      if(settled[1].status!=="fulfilled")throw settled[1].reason;state.reports=(settled[1].value||[]).filter(function(row){return !retired(row);});
-      if(settled[2].status!=="fulfilled")throw settled[2].reason;state.files=(settled[2].value||[]).filter(function(row){return !retiredFile(row);});
-      state.methodError=settled[4].status==="rejected"?clean(settled[4].reason&&settled[4].reason.message||settled[4].reason):"";
-      baseCatalogOwner={owner:loadCtx.userId,db:loadCtx.db};state.loaded=true;diag("info","HWPX 성적서 자료 조회 완료","접수 "+state.sources.length+"건 / 작성본 "+state.reports.length+"건 / 파일 "+state.files.length+"건");render();
-    }catch(error){state.error=migrationMessage(error);root.innerHTML='<div class="rhx-error"><b>성적서 자료를 불러오지 못했습니다.</b><p>'+esc(state.error)+'</p><button class="rhx-btn" id="rhxRetry">다시 시도</button></div>';if(byId("rhxRetry"))byId("rhxRetry").onclick=function(){state.loaded=false;loadData(true);};diag("error","HWPX 성적서 조회 실패",error&&error.message||error);}
-    finally{state.loading=false;}
+  var listLoad=null;
+  function loadData(force){
+    var root=byId("dfMeasurementReportApp");if(!root)return;
+    var ctx,year=state.year,previous=listLoad;
+    try{ctx=reportReadContext();}
+    catch(error){root.innerHTML='<div class="rhx-error">'+esc(error.message||error)+'</div>';return;}
+    if(previous&&previous.db===ctx.db&&previous.userId===ctx.userId&&previous.year===year)return previous.promise;
+    if(state.loaded&&!force&&baseCatalogOwner&&baseCatalogOwner.owner===ctx.userId&&baseCatalogOwner.db===ctx.db&&baseCatalogOwner.year===year){render();return;}
+    state.loading=true;state.error="";state.loaded=false;
+    if(baseCatalogOwner&&(baseCatalogOwner.owner!==ctx.userId||baseCatalogOwner.db!==ctx.db)){
+      state.selectedCompany="";state.wizard=null;folderHistory=null;
+      state.sources=[];state.reports=[];state.files=[];state.companyBasics=null;state.facilityBasics=null;
+    }
+    templateLoad=null;
+    root.innerHTML='<div class="rhx-loading"><span></span><b>업체별 성적서 목록을 불러오는 중입니다.</b></div>';
+    var load={db:ctx.db,userId:ctx.userId,year:year};listLoad=load;
+    ctx.assertCurrent=function(){if(listLoad!==load||state.year!==year)throw Error("조회 연도가 변경되었습니다.");};
+    load.promise=(async function(){
+      try{
+        var start=year+"-01-01",end=year+"-12-31",settled=await Promise.allSettled([
+          historyPages(ctx,SOURCE_TABLE,SOURCE_LIST_COLUMNS,function(q){return q.gte("measure_date",start).lte("measure_date",end).order("measure_date",{ascending:false}).order("receipt_no",{ascending:true});}),
+          historyPages(ctx,REPORT_TABLE,REPORT_LIST_COLUMNS,function(q){return q.eq("report_year",year).is("archived_at",null).order("updated_at",{ascending:false}).order("id",{ascending:true});}),
+          historyPages(ctx,FILE_TABLE,FILE_LIST_COLUMNS,function(q){return q.eq("report_year",year).is("archived_at",null).order("updated_at",{ascending:false}).order("id",{ascending:true});}),
+          historyPages(ctx,"companies",COMPANY_LIST_COLUMNS,function(q){return q.order("id",{ascending:true});})
+        ]);
+        requireReportContext(ctx);ctx.assertCurrent();
+        for(var i=0;i<3;i++)if(settled[i].status==="rejected")throw settled[i].reason;
+        state.sources=settled[0].value.map(sourceListRow).filter(function(row){return !row.hidden&&!sourceDeleted(row)&&!retired(row);});
+        if(commonMethods()&&commonMethods().registerCatalog)commonMethods().registerCatalog(state.sources.flatMap(sourceItems));
+        var parents=new Map(settled[1].value.map(function(row){return [row.id,row];}));
+        state.reports=settled[1].value.filter(function(row){return !retired(row);}).map(reportListRow);
+        state.files=settled[2].value.filter(function(file){return !retired(parents.get(file.report_id)||file);});
+        state.companyError="";
+        if(settled[3].status==="fulfilled"){
+          state.companyBasics=settled[3].value.map(function(row){return Object.assign(row,{halfyear_profile:{company_name:row.list_name}});});state.facilityBasics=[];
+        }else{state.companyError='최신 업체정보 조회 실패: '+clean(settled[3].reason?.message||settled[3].reason);}
+        baseCatalogOwner={owner:ctx.userId,db:ctx.db,year:year};state.loaded=true;
+        diag("info","HWPX 성적서 목록 조회 완료","접수 "+state.sources.length+"건 / 작성본 "+state.reports.length+"건 / 파일 "+state.files.length+"건");render();
+      }catch(error){
+        if(listLoad!==load||ctx.db!==database()||ctx.userId!==currentUser()?.id)return;
+        state.error=migrationMessage(error);root.innerHTML='<div class="rhx-error"><b>성적서 자료를 불러오지 못했습니다.</b><p>'+esc(state.error)+'</p><button class="rhx-btn" id="rhxRetry">다시 시도</button></div>';
+        if(byId("rhxRetry"))byId("rhxRetry").onclick=function(){loadData(true);};
+        diag("error","HWPX 성적서 조회 실패",error&&error.message||error);
+      }finally{if(listLoad===load){listLoad=null;state.loading=false;}}
+    })();
+    return load.promise;
   }
 
   function render(){if(state.wizard)return renderWizard();if(state.selectedCompany)return renderCompanyFolder();renderFolderList();}
@@ -499,7 +613,7 @@
     var lookup=folderLookup(),sv=historyPage("sources",g,lookup),fv=historyPage("files",g,lookup);
     root.innerHTML=[
       '<div class="rhx-page"><header class="rhx-titlebar"><div class="rhx-breadcrumb"><button type="button" class="rhx-back" id="rhxFolderBack">← 업체 목록</button><h1><i class="rhx-folder-icon open"></i>',esc(g.name),'</h1><p>',esc(g.company&&g.company.Address||"업체현황 주소 미등록"),'</p></div><div class="rhx-actions"><button class="rhx-btn" id="rhxBrandCompany">업체 표준·직인 일괄 적용</button><button class="rhx-btn" id="rhxFolderRefresh">새로고침</button></div></header>',
-      templateSection(g),
+      '<div id="rhxTemplateHost">',templateManager()&&templateManager().load&&!activeFolderHistory().resourcesReady?'<p role="status">시설별 기준 양식을 불러오는 중입니다.</p>':templateSection(g),'</div>',
       '<section class="rhx-section"><header><div><h2>접수자료</h2></div></header>',historyToolbar("sources"),'<div class="rhx-detail-table"><div class="rhx-detail-head rhx-source-columns"><span>측정일</span><span>접수번호 / 발급번호</span><span>시설명</span><span>측정항목</span><span>상태</span><span>수정한 날짜</span><span>작업</span></div>',
       '<div id="rhxSourceRows">',sourceRowsHtml(sv.rows,lookup),'</div>',
       '</div></section>',
@@ -510,7 +624,7 @@
       '</div></section></div>'
     ].join("");
     byId("rhxFolderBack").onclick=function(){returnToParent("");};byId("rhxFolderRefresh").onclick=function(){Promise.all([loadFolderPeriod("sources",true),loadFolderPeriod("files",true)]);};byId("rhxBrandCompany").onclick=function(){applyReportBranding(latestBrandingCandidates(g.reports),this);};
-    bindHistoryTools();refreshHistoryRows();if(templateManager())templateManager().bindSection(root,g);var h=activeFolderHistory();Promise.resolve().then(function(){if(activeFolderHistory()!==h||state.wizard)return;['sources','files'].forEach(function(kind){if(!h.busy[kind]&&h.loaded[kind]!==historyKey(h.filters[kind]))loadFolderPeriod(kind);});});
+    bindHistoryTools();refreshHistoryRows();var h=activeFolderHistory();if(templateManager()&&(!templateManager().load||h.resourcesReady))templateManager().bindSection(root,g);prepareFolderResources(h);Promise.resolve().then(function(){if(activeFolderHistory()!==h||state.wizard)return;['sources','files'].forEach(function(kind){if(!h.busy[kind]&&h.loaded[kind]!==historyKey(h.filters[kind]))loadFolderPeriod(kind);});});
   }
 
   function visibleFileGroup(group,lookup){var files=historyView('files',group,lookup).rows,ids=new Set(files.map(function(f){return String(f.report_id);}));return {name:group.name,reports:group.reports.filter(function(r){return ids.has(String(r.id));}),files:files};}
@@ -533,15 +647,30 @@
 
   function findFile(id){return historyData().files.find(function(file){return String(file.id)===String(id);})||null;}
   var wizardRequest=0;
+  async function refreshOpenResults(w){
+    if(!w||w.busy)return;
+    var prior=w.source;
+    try{
+      var ctx=reportReadContext();
+      if(w.userId&&w.userId!==ctx.userId)return;
+      var live=await readReportSource(ctx,sourceReceipt(prior),prior);
+      if(state.wizard!==w||w.busy||w.source!==prior)return;
+      var changes=syncAnalysisResults(w.form,live);
+      w.source=live;rememberReportSource(live);
+      window.DFReportAnalysisItems.apply(w.form,live);
+      if(changes.length){recordResultChanges(w,changes);renderWizard();}
+    }catch(error){if(state.wizard===w&&!w.busy)window.alert('분석자료를 다시 확인하지 못했습니다. '+clean(error.message||error));}
+  }
   async function openWizard(receipt,referenceMode){
     if(retired(receipt))return window.alert("삭제된 접수자료입니다. 목록을 새로고침해주세요.");
     var request=++wizardRequest,year=state.year,selected=state.selectedCompany;
     var sameScreen=function(){return request===wizardRequest&&year===state.year&&selected===state.selectedCompany;};
     try{
       var ctx=reportReadContext(),cached=historyData().sources.find(function(row){return sourceReceipt(row)===clean(receipt);});
-      var data=await Promise.all([readReportSource(ctx,clean(receipt),cached),loadCompanyBasics(),loadCommonMethods(true).then(function(){return '';},function(error){return clean(error.message||error);})]);
+      var known=reportForReceipt(receipt);
+      var data=await Promise.all([readReportSource(ctx,clean(receipt),cached),loadCompanyBasics(),loadCommonMethods(true).then(function(){return '';},function(error){return clean(error.message||error);}),readReportDetail(ctx,clean(receipt),known),ensureTemplates()]);
       if(!sameScreen())return;
-      var source=data[0],methodError=data[2],report=reportForReceipt(receipt),form=report?ensureArrays(clone(report.form_data)):draftFromSource(source);
+      var source=data[0],methodError=data[2],report=data[3],form=report?ensureArrays(clone(report.form_data)):draftFromSource(source);
       if(referenceMode&&!isReference(form)){if(report&&!window.confirm("이 성적서를 참고용(단기)으로 전환할까요? 입력한 값과 기존 파일은 유지됩니다."))return;form.report_mode="reference";delete form.template_ref;if(!report)form.request.purpose="참고용(단기)";}
       var geometry=null,geometryError='',geometryChanges=[],samplingValues={},samplingChanges=[];
       if(!isReference(form)){
@@ -564,10 +693,12 @@
       if(!form.template_ref&&!isReference(form)||!report){form.opinion="";form.analyst="";form.technical_manager="";}
       var manager=templateManager(),template=!isReference(form)&&manager&&manager.resolveForm(source,form);
       if(template)manager.applyToForm(form,template,source);
-      state.wizard={source:source,report:report,form:form,geometry:geometry,geometryError:geometryError,samplingValues:samplingValues,busy:false,applied:new Map(),reviewChanges:false,templateError:!isReference(form)&&form.template_ref&&!template?"저장된 서식과 접수자료의 업체·시설을 확인해주세요.":""};
+      var resultChanges=syncAnalysisResults(form,source);
+      state.wizard={userId:ctx.userId,source:source,report:report,form:form,geometry:geometry,geometryError:geometryError,samplingValues:samplingValues,busy:false,applied:new Map(),reviewChanges:false,templateError:!isReference(form)&&form.template_ref&&!template?"저장된 서식과 접수자료의 업체·시설을 확인해주세요.":""};
       if(report){
         companyChanges.forEach(function(path){recordChange(state.wizard,path,getPath(report.form_data,path),getPath(form,path));});
         recordLinkedChanges(state.wizard,geometryChanges,samplingChanges);
+        recordResultChanges(state.wizard,resultChanges);
       }
       renderWizard();
     }catch(error){if(sameScreen())window.alert("성적서를 열지 못했습니다.\n"+(error.message||error));}
@@ -612,7 +743,7 @@
   function renderPreventionRows(rows){return rows.map(function(row,index){return '<div class="rhx-repeat-row prevention" data-rhx-prevention="'+index+'"><input data-key="name" value="'+attr(row.name)+'" placeholder="방지시설 명칭"><input data-key="target" value="'+attr(row.target)+'" placeholder="대상물질"><input data-key="efficiency" value="'+attr(row.efficiency)+'" placeholder="방지효율"><button class="rhx-icon-btn danger" data-remove-prevention="'+index+'">×</button></div>';}).join("");}
   function renderOperationRows(form,key,title){var rows=form.operation[key]||[];return '<div class="rhx-operation-card" data-operation-group="'+key+'"><header><b>'+esc(title)+'</b><button class="rhx-mini-add" data-add-operation="'+key+'">+ 추가</button></header>'+rows.map(function(row,index){return '<div class="rhx-operation-line" data-operation-row="'+index+'"><input data-key="amount" value="'+attr(row.amount)+'" placeholder="사용(생산)량"><input data-key="unit" value="'+attr(row.unit)+'" placeholder="단위(선택)"><button class="rhx-icon-btn danger" data-remove-operation="'+key+':'+index+'">×</button></div>';}).join("")+'</div>';}
   function renderMaterialRows(form){return '<div class="rhx-operation-card material"><header><b>원료투입량</b><button class="rhx-mini-add" data-add-material>+ 추가</button></header>'+form.operation.material.map(function(row,index){return '<div class="rhx-material-line" data-material-row="'+index+'"><input data-key="amount" value="'+attr(row.amount)+'" placeholder="투입량"><input data-key="type" value="'+attr(row.type)+'" placeholder="종류"><input data-key="unit" value="'+attr(row.unit)+'" placeholder="단위(선택)"><button class="rhx-icon-btn danger" data-remove-material="'+index+'">×</button></div>';}).join("")+'</div>';}
-  function renderResultRows(rows){return rows.map(function(row,index){return '<div class="rhx-result-row" data-result-row="'+index+'"><input data-key="item" value="'+attr(canon(row.item)||row.item)+'" placeholder="측정항목"><input data-key="unit" value="'+attr(row.unit||resultUnit(row.item))+'" placeholder="단위 필수"><input data-key="limit" value="'+attr(row.limit)+'" placeholder="허용기준"><input data-key="result" value="'+attr(row.result)+'" placeholder="분석값"><textarea data-key="time" placeholder="측정시간">'+esc(row.time)+'</textarea><textarea data-key="method" placeholder="측정분석방법(기기명)">'+esc(row.method)+'</textarea><input data-key="memo" value="'+attr(row.memo)+'" placeholder="비고"><button class="rhx-icon-btn danger" data-remove-result="'+index+'">×</button></div>';}).join("");}
+  function renderResultRows(rows){return rows.map(function(row,index){return '<div class="rhx-result-row" data-result-row="'+index+'"><input data-key="item" value="'+attr(canon(row.item)||row.item)+'" placeholder="측정항목"><input data-key="unit" value="'+attr(row.unit||resultUnit(row.item))+'" placeholder="단위 필수"><input data-key="limit" value="'+attr(row.limit)+'" placeholder="허용기준"><div><input data-key="result" value="'+attr(row.result)+'" placeholder="분석값"><button type="button" class="rhx-mini-add" data-result-lab-reset="'+index+'"'+(row.result_origin==='manual'?'':' hidden')+' title="현재 분석값으로 다시 연결">분석값 적용</button></div><textarea data-key="time" placeholder="측정시간">'+esc(row.time)+'</textarea><textarea data-key="method" placeholder="측정분석방법(기기명)">'+esc(row.method)+'</textarea><input data-key="memo" value="'+attr(row.memo)+'" placeholder="비고"><button class="rhx-icon-btn danger" data-remove-result="'+index+'">×</button></div>';}).join("");}
   function unitIssues(form){
     var issues=[];(form.results||[]).forEach(function(row,index){if(clean(row.item)&&!clean(row.unit)&&!resultUnit(row.item))issues.push("측정항목 "+(index+1)+"의 단위");});return issues;
   }
@@ -623,12 +754,12 @@
     if(automatic==null)return clean(w.form.request[key])?'원본 미확인 · 기존 입력':'원본 미확인';
     return w.geometry.from[key]+(automatic?'':' · 미등록');
   }
-  function recordChange(w,path,before,after){
+  function recordChange(w,path,before,after,label){
     var prior=w.applied.get(path),spec=geometrySpecs.concat(FIELD_SPECS).find(function(x){return x[0]===path;}),unit=spec&&spec[4]||'';
     var display=function(value){return (Array.isArray(value)?value.map(clean).filter(Boolean).join(', '):withUnit(value,unit,false))||'미입력';};
     var from=prior?prior.from:display(before),to=display(after);
     if(from===to){w.applied.delete(path);if(!w.applied.size)w.reviewChanges=false;return;}
-    w.applied.set(path,{label:spec?spec[2]:'시료채취자',from:from,to:to});
+    w.applied.set(path,{label:label||(spec?spec[2]:'시료채취자'),from:from,to:to});
   }
   function recordLinkedChanges(w,geometry,sampling){
     geometry.forEach(function(x){recordChange(w,'request.'+x.key,x.prior,x.next);});
@@ -771,7 +902,23 @@
     root.querySelectorAll("[data-rhx-prevention]").forEach(function(row){row.querySelectorAll("[data-key]").forEach(function(input){input.oninput=function(){form.sampling.prevention_rows[Number(row.dataset.rhxPrevention)][input.dataset.key]=input.value;};});});
     root.querySelectorAll("[data-operation-group]").forEach(function(card){var key=card.dataset.operationGroup;card.querySelectorAll("[data-operation-row]").forEach(function(row){row.querySelectorAll("[data-key]").forEach(function(input){input.oninput=function(){form.operation[key][Number(row.dataset.operationRow)][input.dataset.key]=input.value;};});});});
     root.querySelectorAll("[data-material-row]").forEach(function(row){row.querySelectorAll("[data-key]").forEach(function(input){input.oninput=function(){form.operation.material[Number(row.dataset.materialRow)][input.dataset.key]=input.value;};});});
-    root.querySelectorAll("[data-result-row]").forEach(function(row){row.querySelectorAll("[data-key]").forEach(function(input){input.oninput=function(){var item=form.results[Number(row.dataset.resultRow)];updateResultField(item,input.dataset.key,input.value);if(input.dataset.key==="item"){row.querySelector('[data-key="method"]').value=item.method;row.querySelector('[data-key="unit"]').value=item.unit;}};});});
+    root.querySelectorAll("[data-result-row]").forEach(function(row){row.querySelectorAll("[data-key]").forEach(function(input){input.oninput=function(){var item=form.results[Number(row.dataset.resultRow)];updateResultField(item,input.dataset.key,input.value);if(input.dataset.key==='result'){
+        row.querySelector('[data-result-lab-reset]').hidden=false;
+        w.applied.delete('results.'+row.dataset.resultRow+'.result');updateChangeSummary(w);
+      }if(input.dataset.key==="item"){row.querySelector('[data-key="method"]').value=item.method;row.querySelector('[data-key="unit"]').value=item.unit;}};});});
+    root.querySelectorAll('[data-result-lab-reset]').forEach(function(button){button.onclick=async function(){
+      if(w.busy||!askAction(w.report?'update':'create'))return;
+      var index=Number(button.dataset.resultLabReset),entry=form.results[index];
+      w.busy=true;toggleWizardBusy(true,'분석값 확인 중');
+      try{
+        var ctx=reportReadContext(),live=await readReportSource(ctx,sourceReceipt(w.source),w.source);
+        if(state.wizard!==w||form.results[index]!==entry)return;
+        w.source=live;rememberReportSource(live);
+        recordResultChanges(w,syncAnalysisResults(form,live,index));
+        if(entry.result_origin!=='lab')window.alert('해당 측정항목과 단위에 연결할 분석 결과가 없습니다.');
+      }catch(error){window.alert(clean(error.message||error));}
+      finally{w.busy=false;if(state.wizard===w)renderWizard();}
+    };});
     if(byId("rhxApplyCommonMethods"))byId("rhxApplyCommonMethods").onclick=async function(){
       if(!window.confirm("설정된 항목의 측정분석방법을 현재 공통방법으로 바꿀까요?\n직접 입력한 방법도 바뀝니다. 저장 전에는 기존 성적서가 변경되지 않습니다."))return;
       var button=this;button.disabled=true;try{await loadCommonMethods(true);if(state.wizard!==w)return;state.methodError="";var changed=applyCommonMethods(form,{replaceExisting:true});renderWizard();if(!changed)window.alert("적용할 공통방법이 없습니다. 성적서작성의 시료채취·분석방법에서 먼저 설정해주세요.");}catch(error){window.alert("공통방법을 적용하지 못했습니다.\n"+(error.message||error));}finally{button.disabled=false;}
@@ -814,6 +961,17 @@
     rows.forEach(function(r){if(!clean(r.result))issues.push(r.item+": 측정값");if(!clean(r.unit))issues.push(r.item+": 단위");if(!clean(r.method))issues.push(r.item+": 측정방법");});
     return issues;
   }
+  function assertAnalysisCurrent(checkedForm,source,printed){
+    var analysisChanges=syncAnalysisResults(clone(checkedForm),source);
+    var printedRows=printed?.file_role==='generated'?printed.form_snapshot?.results:null;
+    if(Array.isArray(printedRows)){
+      var savedRows=(checkedForm.results||[]).filter(function(r){return clean(r.item||r.name);});
+      var printedValues=printedRows.filter(function(r){return clean(r.item||r.name);});
+      var resultValues=function(rows){return rows.map(function(r){return [canon(r.item||r.name),clean(r.result)||clean(r.value)];});};
+      if(JSON.stringify(resultValues(savedRows))!==JSON.stringify(resultValues(printedValues)))throw Error('저장된 측정값과 마지막 생성 파일이 다릅니다. 새 HWPX를 생성한 뒤 작성완료해주세요.');
+    }
+    if(analysisChanges.length)throw Error(analysisChanges.map(function(change){return change.item;}).join(', ')+'의 분석값이 변경되었습니다. 성적서를 다시 열고 새 HWPX를 생성해주세요.');
+  }
   var completionBusy=false;
   async function completeReport(id,button){
     if(!askAction("update"))return;
@@ -833,9 +991,11 @@
         report=Object.assign({},report,links);
       }
       var issues=reportCompletionIssues(report,form);if(issues.length)throw Error(issues.join("\n"));
+      var issued=report.status==='issued',completion=report.form_data?.completion_snapshot;
+      var checkedForm=issued&&completion?.version===1&&completion.form?completion.form:form,printed=issued?null:fileResult.data;
+      if(!source&&clean(report.source_receipt_no))source=await readReportSource(ctx,clean(report.source_receipt_no));
+      if(source)assertAnalysisCurrent(checkedForm,source,printed);
       if(!isReference(form)){
-        var issued=report.status==='issued',completion=report.form_data?.completion_snapshot;
-        var checkedForm=issued&&completion?.version===1&&completion.form?completion.form:form,printed=issued?null:fileResult.data;
         var latestGeometry=await readStackGeometry(ctx,source),api=geometryApi(),outdated=api.pending(checkedForm,latestGeometry,printed);
         var sampling=samplingApi(),changed=sampling.pending(checkedForm,sampling.snapshot(source),printed);
         var names=outdated.map(function(key){return api.labels[key];}).concat(changed.map(function(key){return sampling.specs[key];}));
@@ -884,6 +1044,7 @@
       if(state.wizard!==w)return;
       w.source=live;rememberReportSource(live);
       window.DFReportAnalysisItems.apply(w.form,live);
+      recordResultChanges(w,syncAnalysisResults(w.form,live));
       if(!isReference(w.form)){
         if(!await loadCompanyBasics())throw Error(state.companyError);
         var geometry=await readStackGeometry(ctx,live);
@@ -981,7 +1142,8 @@
   }
   async function uploadRevisions(fileList,reportId){
     if(state.uploadBusy||!askAction("upload"))return;var report=historyData().reports.find(function(r){return String(r.id)===String(reportId);});if(!report)return window.alert("연결할 접수번호를 선택해주세요.");if(report.status==="issued"&&!askAction("update"))return;var files=Array.prototype.slice.call(fileList||[]).filter(function(file){return file&&file.name&&/\.(hwpx|hwp|pdf)$/i.test(file.name)&&Number(file.size)<=MAX_FILE_SIZE;});if(!files.length)return window.alert("HWPX, HWP 또는 PDF 파일을 선택해주세요. 파일당 최대 50MB입니다.");var ctx=reportReadContext();state.uploadBusy=true;
-    try{for(var i=0;i<files.length;i++){var f=files[i],ext=(f.name.split(".").pop()||"").toLowerCase(),role=ext==="pdf"?"pdf":"revised";await uploadFileRecord(report,f,f.name,role,f.type||(ext==="hwpx"?"application/hwp+zip":"application/octet-stream"));}report=await invalidateCompletedReport(report);var refreshWarning=await refreshStoredReportFiles(report.id,ctx);render();window.alert("수정파일을 새 버전으로 저장했습니다. 이전 파일도 그대로 보관됩니다.\n최종 입력값을 확인한 뒤 작성완료·반기 반영을 눌러주세요."+refreshWarning);}catch(error){window.alert("수정파일 업로드 실패\n\n"+migrationMessage(error));}finally{state.uploadBusy=false;var input=byId("rhxFileInput");if(input)input.value="";}
+    try{if(report._listOnly){report=await readReportDetail(ctx,clean(report.source_receipt_no||report.report_no),report);if(report.status==="issued")needAction("update");}
+      for(var i=0;i<files.length;i++){var f=files[i],ext=(f.name.split(".").pop()||"").toLowerCase(),role=ext==="pdf"?"pdf":"revised";await uploadFileRecord(report,f,f.name,role,f.type||(ext==="hwpx"?"application/hwp+zip":"application/octet-stream"));}report=await invalidateCompletedReport(report);var refreshWarning=await refreshStoredReportFiles(report.id,ctx);render();window.alert("수정파일을 새 버전으로 저장했습니다. 이전 파일도 그대로 보관됩니다.\n최종 입력값을 확인한 뒤 작성완료·반기 반영을 눌러주세요."+refreshWarning);}catch(error){window.alert("수정파일 업로드 실패\n\n"+migrationMessage(error));}finally{state.uploadBusy=false;var input=byId("rhxFileInput");if(input)input.value="";}
   }
   async function refreshStoredReportFiles(reportId,ctx){
     try{await refreshReportFiles(reportId,ctx);return "";}
@@ -1090,15 +1252,28 @@
     finally{archiveBusy.delete(file.id);}
   }
 
-  function openReports(){if(!canUse()){var root=byId("dfMeasurementReportApp");if(root)root.innerHTML='<div class="rhx-error"><b>드림포이엔 자료실 열람 권한이 필요합니다.</b></div>';return;}loadData(false);}
+  function openReports(){if(!canUse()){var root=byId("dfMeasurementReportApp");if(root)root.innerHTML='<div class="rhx-error"><b>드림포이엔 자료실 열람 권한이 필요합니다.</b></div>';return;}
+    if(state.wizard&&(!state.wizard.userId||state.wizard.userId===currentUser()?.id)){render();return refreshOpenResults(state.wizard);}
+    return loadData(false);
+  }
   function health(){return {version:VERSION,ok:!!byId("dfMeasurementReportApp"),sources:state.sources.length,reports:state.reports.length,files:state.files.length};}
   var navigation={
-    capture:function(){return {key:state.wizard?'writer:'+sourceReceipt(state.wizard.source):state.selectedCompany?'company:'+state.selectedCompany:'folders',data:{company:state.selectedCompany,receipt:state.wizard?sourceReceipt(state.wizard.source):'',year:state.year},value:{year:state.year,query:state.query,selectedCompany:state.selectedCompany,wizard:state.wizard,folderHistory:activeFolderHistory()}};},
+    capture:function(){return {key:state.wizard?'writer:'+sourceReceipt(state.wizard.source):state.selectedCompany?'company:'+state.selectedCompany:'folders',data:{company:state.selectedCompany,receipt:state.wizard?sourceReceipt(state.wizard.source):'',year:state.year},value:{catalogOwner:currentUser()?.id,catalogDb:database(),year:state.year,query:state.query,selectedCompany:state.selectedCompany,wizard:state.wizard,folderHistory:activeFolderHistory()}};},
     dismissOverlay:function(){return closeWizardPanel();},
     canLeave:function(){return !state.loading&&!state.uploadBusy&&!state.bulkBusy&&!(state.wizard&&state.wizard.busy);},
     restore:async function(snapshot){
       var v=snapshot.value,data=snapshot.data||{};
-      if(v){var cached=v.folderHistory;Object.assign(state,v);if(cached&&cached.owner===(currentUser()&&currentUser().id)&&cached.db===database())folderHistory=cached;else if(state.selectedCompany)resetFolderHistory(state.selectedCompany);render();return;}
+      if(v){var ctx=reportReadContext(),cached=v.folderHistory;
+        if(v.wizard?.userId&&v.wizard.userId!==ctx.userId||v.catalogOwner&&v.catalogOwner!==ctx.userId||v.catalogDb&&v.catalogDb!==ctx.db)throw Error("로그인이 변경되었습니다. 성적서를 다시 열어주세요.");
+        Object.assign(state,{year:v.year,query:v.query,selectedCompany:v.selectedCompany,wizard:v.wizard});
+        if(cached&&cached.owner===ctx.userId&&cached.db===ctx.db)folderHistory=cached;
+        else if(state.selectedCompany)resetFolderHistory(state.selectedCompany);
+        var h=activeFolderHistory();
+        if(h&&(!templateLoad||templateLoad.key!==state.selectedCompany||templateLoad.db!==ctx.db||templateLoad.owner!==ctx.userId)){
+          h.resources=null;h.resourcesReady=false;
+          if(state.wizard){await Promise.all([loadCompanyBasics(),ensureTemplates()]);requireReportContext(ctx);}
+        }
+        render();if(state.wizard)await refreshOpenResults(state.wizard);return;}
       if(data.year)state.year=Number(data.year);state.wizard=null;state.selectedCompany=data.company||'';await loadData(true);
       if(data.receipt)await openWizard(data.receipt);else render();
     }
