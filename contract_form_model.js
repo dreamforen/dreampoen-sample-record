@@ -129,7 +129,7 @@ function descriptors(type){const src=source(type);return {type,title:TITLES[type
 function fromContract(row){
  if(!row||!clean(row.id))throw Error('연결할 계약 ID를 확인해주세요.');
  const e=row.extra_data&&typeof row.extra_data==='object'?row.extra_data:{};
- return {contract_id:clean(row.id),contract_no:clean(row.contract_no),client_name:clean(row.requester_name)||clean(row.target_name),client_address:clean(row.requester_address)||clean(row.target_address),client_representative:clean(e.client_representative||e.requester_representative),client_biz_no:clean(row.requester_biz_no)||clean(row.target_biz_no),client_phone:clean(e.contact_phone),site_address:clean(row.target_address)||clean(row.requester_address),contract_date:clean(row.contract_date),start_date:clean(row.start_date),end_date:clean(row.end_date),signing_date:clean(row.contract_date),contract_amount:row.amount===null||row.amount===undefined?'':String(row.amount),service_name:clean(row.contract_name)||'대기자가측정 위탁용역',plan_year_month:clean(row.contract_date).slice(0,7),notice_authority:clean(row.authority)};
+ return {contract_id:clean(row.id),contract_no:clean(row.contract_no),client_name:clean(row.requester_name)||clean(row.target_name),client_address:clean(row.requester_address)||clean(row.target_address),client_representative:clean(e.client_representative||e.requester_representative),client_biz_no:clean(row.requester_biz_no)||clean(row.target_biz_no),client_phone:clean(e.contact_phone),site_name:clean(row.target_name)||clean(row.requester_name),site_biz_no:clean(row.target_biz_no)||clean(row.requester_biz_no),site_address:clean(row.target_address)||clean(row.requester_address),fee_basis:clean(e.amount_basis),contract_date:clean(row.contract_date),start_date:clean(row.start_date),end_date:clean(row.end_date),signing_date:clean(row.contract_date),contract_amount:row.amount===null||row.amount===undefined?'':String(row.amount),service_name:clean(row.contract_name)||'대기자가측정 위탁용역',plan_year_month:clean(row.contract_date).slice(0,7),notice_authority:clean(row.authority)};
 }
 function extractCommon(type,index,value,currentCommon={}){
  source(type);
@@ -160,3 +160,4 @@ function extractCommon(type,index,value,currentCommon={}){
 root.DF_CONTRACT_FORM_MODEL=Object.freeze({version:'453',facilityColumns,facilityRows,displayText,captureBreaks,applyBreaks,titles:TITLES,templateParagraphs,blankChanges,buildChanges,descriptors,extractCommon,fromContract,plain});
 if(typeof module!=='undefined'&&module.exports)module.exports=root.DF_CONTRACT_FORM_MODEL;
 })(typeof window!=='undefined'?window:globalThis);
+

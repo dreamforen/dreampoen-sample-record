@@ -2,7 +2,7 @@
 (function(root){
  'use strict';
  const TABLE='contract_document_packages',SCHEMA='dreamforen-contract-writer-v1',LEDGER_SCHEMA='dreamforen-contract-ledger-v1',LEDGER_NO='DFEN-CD-LEDGER-ALL',TEMPLATE_SCHEMA='dreamforen-contract-template-v1',TEMPLATE_NO='DFEN-CD-TEMPLATE-DEFAULTS';
- const TYPES={contract:'표준계약서',plan:'과업수행계획서',notice:'계약체결사실통보서',ledger:'측정대행 계약체결 현황'};
+ const TYPES={contract:'표준계약서',plan:'과업수행계획서',notice:'체결사실통보서',ledger:'측정대행 계약체결 현황'};
  const emptyDocuments=()=>({contract:{},plan:{},notice:{}});
  const emptyTemplate=()=>({id:null,updated:null,pendingId:null,pendingSave:null,data:null,loaded:false});
  const emptyLedger=()=>({cells:{},appendRows:{},newSheets:[],links:{}});
@@ -77,15 +77,15 @@
  function ensure(){
   if(page())return page();const view=$('dfViewContract');if(!view)return null;
   const p=document.createElement('section');p.id='dfcdPage';p.className='dfcw-page';p.hidden=true;p.style.display='none';
-  p.innerHTML='<header class="dfcw-heading"><h1>계약작성</h1><span id="dfcwStatus" role="status" aria-live="polite"></span></header><nav class="dfcw-tabs" aria-label="계약 서식">'+Object.entries(TYPES).map(([key,title])=>'<button type="button" data-cw-type="'+key+'">'+title+'</button>').join('')+'</nav><div class="dfcw-tools"><button type="button" id="dfcwNew">새 작성</button><button type="button" id="dfcwSaved">저장내용</button><button type="button" id="dfcwTemplate">빈 양식 편집</button><button type="button" id="dfcwTemplateSave" class="primary" hidden>기본 양식 저장</button><button type="button" id="dfcwDraft">임시저장</button><button type="button" id="dfcwSave" class="primary">저장</button><button type="button" id="dfcwDelete">삭제</button><button type="button" id="dfcwPrint">인쇄·PDF</button><button type="button" id="dfcwDownload">HWP 다운로드</button><button type="button" id="dfcwDownloadSet">한글 3종 다운로드</button><button type="button" id="dfcwRefresh">새로고침</button></div><div class="dfcw-layout"><aside class="dfcw-rail"><div class="dfcw-list-filters"><select id="dfcwYear" aria-label="작성연도"></select><select id="dfcwScope" aria-label="문서 상태"><option value="active">작성자료</option><option value="deleted">삭제자료</option></select><input type="search" id="dfcwSearch" placeholder="계약번호 · 업체명"></div><div id="dfcwRecordList"></div></aside><section class="dfcw-workspace"><div class="dfcw-contract-select" id="dfcwContractBar"><label>계약현황<button type="button" id="dfcwContractPicker">계약현황 선택</button><select id="dfcwContract" aria-label="계약현황" hidden></select></label><label>계약번호<input id="dfcwContractNo" placeholder="계약번호"></label></div><div id="dfcwLedgerTools" class="dfcw-ledger-tools" hidden><select id="dfcwSheet" aria-label="월별 시트"></select><button type="button" id="dfcwAddRow">행 추가</button><button type="button" id="dfcwAddCurrent">현재 계약 추가</button><input type="number" id="dfcwNewYear" min="1900" max="9999" aria-label="추가 연도"><select id="dfcwNewMonth" aria-label="추가 월">'+Array.from({length:12},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'월</option>').join('')+'</select><button type="button" id="dfcwAddMonth">월 추가</button></div><div id="dfcwEditor" class="dfcw-editor"></div></section></div>';
+  p.innerHTML='<header class="dfcw-heading"><h1>계약작성</h1><span id="dfcwStatus" role="status" aria-live="polite"></span></header><nav class="dfcw-tabs" aria-label="계약 서식">'+Object.entries(TYPES).map(([key,title])=>'<button type="button" data-cw-type="'+key+'">'+title+'</button>').join('')+'</nav><div class="dfcw-tools"><button type="button" id="dfcwNew">새 작성</button><button type="button" id="dfcwSaved">저장내용</button><button type="button" id="dfcwFork">같은 업체 새 계약</button><button type="button" id="dfcwTemplate">빈 양식 편집</button><button type="button" id="dfcwTemplateSave" class="primary" hidden>기본 양식 저장</button><button type="button" id="dfcwDraft">임시저장</button><button type="button" id="dfcwSave" class="primary">저장</button><button type="button" id="dfcwReflect" class="primary">계약현황에 반영</button><button type="button" id="dfcwDelete">삭제</button><button type="button" id="dfcwPrint">인쇄·PDF</button><button type="button" id="dfcwDownload">HWP 다운로드</button><button type="button" id="dfcwDownloadSet">한글 3종 다운로드</button><button type="button" id="dfcwRefresh">새로고침</button></div><div class="dfcw-layout"><aside class="dfcw-rail"><div class="dfcw-list-filters"><select id="dfcwYear" aria-label="작성연도"></select><select id="dfcwScope" aria-label="문서 상태"><option value="active">작성자료</option><option value="deleted">삭제자료</option></select><input type="search" id="dfcwSearch" placeholder="계약번호 · 업체명"></div><div id="dfcwRecordList"></div></aside><section class="dfcw-workspace"><div class="dfcw-contract-select" id="dfcwContractBar"><label>계약현황<button type="button" id="dfcwContractPicker">계약현황 선택</button><select id="dfcwContract" aria-label="계약현황" hidden></select></label><label>계약번호<input id="dfcwContractNo" placeholder="계약번호"></label></div><div id="dfcwLedgerTools" class="dfcw-ledger-tools" hidden><select id="dfcwSheet" aria-label="월별 시트"></select><button type="button" id="dfcwAddRow">행 추가</button><button type="button" id="dfcwAddCurrent">현재 계약 추가</button><input type="number" id="dfcwNewYear" min="1900" max="9999" aria-label="추가 연도"><select id="dfcwNewMonth" aria-label="추가 월">'+Array.from({length:12},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'월</option>').join('')+'</select><button type="button" id="dfcwAddMonth">월 추가</button></div><div id="dfcwEditor" class="dfcw-editor"></div></section></div>';
   view.append(p);
   p.querySelectorAll('[data-cw-type]').forEach(button=>button.onclick=()=>run(()=>changeType(button.dataset.cwType)));
-  $('dfcwSaved').onclick=()=>run(()=>openSaved());$('dfcwContractPicker').onclick=()=>run(openContractPicker);$('dfcwTemplate').onclick=()=>run(toggleTemplate);$('dfcwTemplateSave').onclick=()=>run(saveTemplate);$('dfcwNew').onclick=()=>run(newRecord);$('dfcwDraft').onclick=()=>run(()=>saveCurrent('draft'));$('dfcwSave').onclick=()=>run(()=>saveCurrent('complete'));
+  $('dfcwSaved').onclick=()=>run(()=>openSaved());$('dfcwFork').onclick=()=>run(copyCurrentContract);$('dfcwReflect').onclick=()=>run(reflectContract);$('dfcwContractPicker').onclick=()=>run(openContractPicker);$('dfcwTemplate').onclick=()=>run(toggleTemplate);$('dfcwTemplateSave').onclick=()=>run(saveTemplate);$('dfcwNew').onclick=()=>run(newRecord);$('dfcwDraft').onclick=()=>run(()=>saveCurrent('draft'));$('dfcwSave').onclick=()=>run(()=>saveCurrent('complete'));
   $('dfcwDelete').onclick=()=>run(toggleDeleted);$('dfcwPrint').onclick=()=>run(printCurrent);$('dfcwDownload').onclick=()=>run(()=>state.formType==='ledger'?downloadLedger():downloadHwp(state.formType));$('dfcwDownloadSet').onclick=()=>run(downloadSet);$('dfcwRefresh').onclick=()=>run(refresh);
   $('dfcwSearch').oninput=e=>{state.query=e.target.value;renderList();};$('dfcwYear').onchange=e=>{state.year=e.target.value;renderList();};$('dfcwScope').onchange=e=>{state.scope=e.target.value;renderList();};
   $('dfcwRecordList').onclick=e=>{const button=e.target.closest('[data-cw-record]');if(button)run(()=>selectRecord(button.dataset.cwRecord));};
   $('dfcwContract').onchange=e=>run(()=>chooseContract(e.target.value));
-  $('dfcwContractNo').oninput=e=>{if(state.busy||!can(editAction())||state.data?.deleted)return;state.data.common.contract_no=e.target.value;state.data.linked_contract_no=e.target.value;markDirty();renderContracts();state.editor?.update?.({common:common()});};
+  $('dfcwContractNo').oninput=e=>{if(state.busy||!can(editAction())||state.data?.deleted)return;state.data.common.contract_no=e.target.value;markDirty();renderContracts();state.editor?.update?.({common:common()});};
   $('dfcwSheet').onchange=e=>{state.ledger.sheet=e.target.value;renderLedger();navigationChanged(true);};$('dfcwAddRow').onclick=()=>run(addLedgerRow);$('dfcwAddCurrent').onclick=()=>run(addCurrentContract);$('dfcwAddMonth').onclick=()=>run(addMonth);
   $('dfcwNewYear').value=today().slice(0,4);$('dfcwNewMonth').value=String(Number(today().slice(5,7)));
   return p;
@@ -98,6 +98,8 @@
   $('dfcwTemplate').hidden=ledger;$('dfcwTemplate').disabled=state.busy||!can('view');$('dfcwTemplate').textContent=template?'문서 작성으로':'빈 양식 편집';$('dfcwTemplateSave').hidden=!template;$('dfcwTemplateSave').disabled=state.busy||!writable;
   $('dfcwNew').hidden=template;$('dfcwSaved').hidden=template;page().querySelector('[data-cw-type=ledger]').disabled=state.busy||template;page().querySelector('.dfcw-rail').hidden=true;page().querySelector('.dfcw-layout').classList.add('dfcw-single-layout');
   $('dfcwNew').disabled=state.busy||!can('create')||ledger;
+  $('dfcwFork').hidden=ledger||template;$('dfcwFork').disabled=state.busy||!can('create')||state.data?.deleted||!String(common().client_name||'').trim();
+  $('dfcwReflect').hidden=ledger||template;$('dfcwReflect').disabled=state.busy||!can(state.data?.linked_contract_id?'update':'create')||!writable||state.data?.deleted;
   $('dfcwDelete').hidden=ledger||template;$('dfcwDelete').disabled=state.busy||!state.currentId||!can('delete');$('dfcwDelete').textContent=state.data?.deleted?'복원':'삭제';
   $('dfcwDownloadSet').hidden=ledger;$('dfcwDownload').textContent=ledger?'Excel 다운로드':'HWP 다운로드';$('dfcwPrint').hidden=ledger;
   for(const id of ['dfcwContract','dfcwContractPicker','dfcwContractNo'])$(id).disabled=state.busy||!can(editAction())||state.data?.deleted;
@@ -143,7 +145,7 @@
   const at=state.contracts.findIndex(item=>String(item.id)===String(row.id));if(at>=0)state.contracts[at]={...state.contracts[at],...clone(row)};else state.contracts.push(clone(row));
   if(String(state.data?.linked_contract_id)===String(row.id)){
    const draft=String(common().contract_no??''),baseline=String(state.baseline?.common?.contract_no??'');
-   if(draft===baseline||draft===String(row.contract_no)){state.data.common.contract_no=String(row.contract_no||'');state.data.linked_contract_no=state.data.common.contract_no;if(state.baseline){state.baseline.common.contract_no=state.data.common.contract_no;state.baseline.linked_contract_no=state.data.common.contract_no;}state.editor?.update?.({common:common()});}
+   if(draft===String(state.data?.linked_contract_no??baseline)||draft===String(row.contract_no)){state.data.common.contract_no=String(row.contract_no||'');state.data.linked_contract_no=state.data.common.contract_no;if(state.baseline){state.baseline.common.contract_no=state.data.common.contract_no;state.baseline.linked_contract_no=state.data.common.contract_no;}state.editor?.update?.({common:common()});}
   }
   renderContracts();renderList();renderMeta();
  }
@@ -216,6 +218,7 @@
  function renderPickerSelection(){
   if(!$('dfcwPickerSelected'))return;for(const id of ['dfcwPickerYear','dfcwPickerSearch','dfcwPickerStatus','dfcwPickerSort'])if($(id))$(id).disabled=state.busy||state.pickerApplying;const selected=contractPickerRows().find(row=>String(row.id)===state.pickerSelectedId);if(!selected)state.pickerSelectedId='';
   $('dfcwPickerSelected').textContent=selected?[displayContractNumber(selected),selected.requester_name||selected.target_name].filter(Boolean).join(' · '):'선택한 계약 없음';$('dfcwPickerApply').disabled=state.busy||state.pickerApplying||!selected||!can(editAction());$('dfcwPickerClear').disabled=state.busy||state.pickerApplying;
+  $('dfcwPickerFork').disabled=state.busy||state.pickerApplying||!selected||!can('create');
   $('dfcwPickerRows').querySelectorAll('[data-cw-contract]').forEach(row=>{const checked=row.dataset.cwContract===state.pickerSelectedId;row.classList.toggle('selected',checked);row.setAttribute('aria-selected',String(checked));const radio=row.querySelector('input');if(radio){radio.checked=checked;radio.disabled=state.busy||state.pickerApplying;}});
  }
  function selectContractCandidate(id){if(state.busy||state.pickerApplying)return false;if(!contractPickerRows().some(row=>String(row.id)===String(id)))return false;state.pickerSelectedId=String(id);renderPickerSelection();return true;}
@@ -223,15 +226,15 @@
   const year=$('dfcwPickerYear');if(!year)return;const years=new Set(state.contracts.map(row=>String(row.contract_date||row.start_date||'').slice(0,4)).filter(y=>/^\d{4}$/.test(y)));year.innerHTML='<option value="all">전체 연도</option>'+[...years].sort().reverse().map(y=>'<option value="'+y+'">'+y+'년</option>').join('');year.value=state.pickerYear;const rows=contractPickerRows();
   $('dfcwPickerRows').innerHTML=rows.length?'<table class="dfcw-contract-table"><colgroup><col style="width:7%"><col style="width:28%"><col style="width:16%"><col style="width:12%"><col style="width:15%"><col style="width:22%"></colgroup><thead><tr><th>순번</th><th>업체명</th><th>계약번호</th><th>상태</th><th>계약금액</th><th>기간</th></tr></thead><tbody>'+rows.map((row,i)=>{const status=contractPickerStatus(row);return '<tr tabindex="0" data-cw-contract="'+esc(row.id)+'"><td><label><input type="radio" name="dfcw-contract-choice" value="'+esc(row.id)+'" aria-label="'+esc((row.requester_name||row.target_name||'')+' '+(row.contract_no||'')+' 선택')+'"><span>'+(i+1)+'</span></label></td><td>'+esc(row.requester_name||row.target_name)+'</td><td>'+esc(row.contract_no)+'</td><td><span class="dfcw-contract-status '+status.key+'"'+(status.days!==undefined?' title="D-'+status.days+'"':'')+'>'+esc(status.label)+'</span></td><td class="dfcw-contract-amount">'+esc(contractAmount(row))+'</td><td>'+esc([row.start_date,row.end_date].filter(Boolean).join(' ~ ')||'—')+'</td></tr>';}).join('')+'</tbody></table>':'<p class="dfcw-dialog-empty">계약현황이 없습니다.</p>';renderPickerSelection();
  }
- async function applyContractPicker(id){
-  if(id===undefined){id=state.pickerSelectedId;if(!id)return false;}if(state.busy||state.pickerApplying)return false;if(id&&!contractPickerRows().some(row=>String(row.id)===String(id)))return false;const who=state.owner,client=state.client;context(who,client);state.pickerApplying=true;renderPickerSelection();const pending=chooseContract(id),operation=busy(true);
+ async function applyContractPicker(id,options={}){
+  if(id===undefined){id=state.pickerSelectedId;if(!id)return false;}if(state.busy||state.pickerApplying)return false;if(id&&!contractPickerRows().some(row=>String(row.id)===String(id)))return false;const who=state.owner,client=state.client;context(who,client);state.pickerApplying=true;renderPickerSelection();const pending=chooseContract(id,options),operation=busy(true);
   try{const selected=await pending;context(who,client);if(selected)closeDialog($('dfcwContractDialog'));return selected;}finally{busy(false,operation);if(actor()===who&&api()===client){state.pickerApplying=false;renderPickerSelection();}}
  }
  async function openContractPicker(){
   if(state.busy||state.mode==='template'||state.formType==='ledger')return false;context();const who=state.owner,client=state.client,serial=++state.dialogSerial;await loadContracts();context(who,client);if(serial!==state.dialogSerial||!state.active||state.mode==='template'||state.formType==='ledger')return false;const overlay=dialog('dfcwContractDialog','계약현황');if(!$('dfcwPickerRows')){
    overlay.querySelector('.dfcw-dialog-body').innerHTML='<div class="dfcw-dialog-filters"><select id="dfcwPickerYear" aria-label="계약연도"></select><select id="dfcwPickerStatus" aria-label="계약상태"><option value="all">전체 상태</option><option value="expiring">만료예정</option><option value="expired">만료</option><option value="active">계약중</option><option value="stopped">중지</option><option value="ended">종료·취소·해지</option><option value="future">계약예정</option><option value="unknown">상태 확인</option></select><select id="dfcwPickerSort" aria-label="계약현황 정렬"><option value="expiry">만료예정 우선</option><option value="number-desc">계약번호 최신순</option><option value="number-asc">계약번호 오래된순</option></select><input type="search" id="dfcwPickerSearch" placeholder="업체명 · 계약번호" aria-label="계약현황 검색"></div><div id="dfcwPickerRows"></div>';
-   const footer=document.createElement('footer');footer.innerHTML='<span id="dfcwPickerSelected" role="status">선택한 계약 없음</span><button type="button" id="dfcwPickerClear">연결 해제</button><button type="button" id="dfcwPickerApply" class="primary" disabled>선택한 계약 불러오기</button>';overlay.querySelector('.dfcw-dialog-panel').append(footer);
-   $('dfcwPickerYear').onchange=e=>{state.pickerYear=e.target.value;renderContractDialog();};$('dfcwPickerStatus').onchange=e=>{state.pickerStatus=e.target.value;renderContractDialog();};$('dfcwPickerSort').onchange=e=>{state.pickerSort=e.target.value;renderContractDialog();};$('dfcwPickerSearch').oninput=e=>{state.pickerQuery=e.target.value;renderContractDialog();};$('dfcwPickerClear').onclick=()=>run(()=>applyContractPicker(''));$('dfcwPickerApply').onclick=()=>run(()=>applyContractPicker());
+   const footer=document.createElement('footer');footer.innerHTML='<span id="dfcwPickerSelected" role="status">선택한 계약 없음</span><button type="button" id="dfcwPickerClear">연결 해제</button><button type="button" id="dfcwPickerFork" disabled>같은 업체 새 계약</button><button type="button" id="dfcwPickerApply" class="primary" disabled>기존 계약 불러오기</button>';overlay.querySelector('.dfcw-dialog-panel').append(footer);
+   $('dfcwPickerYear').onchange=e=>{state.pickerYear=e.target.value;renderContractDialog();};$('dfcwPickerStatus').onchange=e=>{state.pickerStatus=e.target.value;renderContractDialog();};$('dfcwPickerSort').onchange=e=>{state.pickerSort=e.target.value;renderContractDialog();};$('dfcwPickerSearch').oninput=e=>{state.pickerQuery=e.target.value;renderContractDialog();};$('dfcwPickerClear').onclick=()=>run(()=>applyContractPicker(''));$('dfcwPickerApply').onclick=()=>run(()=>applyContractPicker());$('dfcwPickerFork').onclick=()=>run(()=>applyContractPicker(undefined,{asNew:true}));
    $('dfcwPickerRows').onclick=e=>{const row=e.target.closest('[data-cw-contract]');if(row)selectContractCandidate(row.dataset.cwContract);};$('dfcwPickerRows').onchange=e=>{const row=e.target.closest('[data-cw-contract]');if(row)selectContractCandidate(row.dataset.cwContract);};$('dfcwPickerRows').onkeydown=e=>{const row=e.target.closest('[data-cw-contract]');if(row&&(e.key==='Enter'||e.key===' ')){e.preventDefault();selectContractCandidate(row.dataset.cwContract);}};
   }
   state.pickerSelectedId=String(state.data?.linked_contract_id||'');$('dfcwPickerSearch').value=state.pickerQuery;$('dfcwPickerStatus').value=state.pickerStatus;$('dfcwPickerSort').value=state.pickerSort;renderContractDialog();showDialog(overlay);return true;
@@ -239,17 +242,28 @@
  function resetPackage(){state.mode='package';state.templateReturn=null;state.templatePending=!state.template.loaded;state.currentId=null;state.currentUpdated=null;state.pendingId=uuid();state.pendingSave=null;state.data=freshPackage();state.baseline=clone(state.data);state.selectedContract='';state.dirty=false;state.revision++;}
  function confirmPackageChange(){flushEditor();return !state.busy&&(!state.dirty||root.confirm('저장하지 않은 계약문서를 취소할까요?'));}
  async function newRecord(){if(state.mode==='template')return false;if(state.busy||!can('create')||!confirmPackageChange())return false;resetPackage();renderContracts();renderList();renderMeta();await mountEditor();navigationChanged();setStatus('새 계약문서');return true;}
+ async function copyPackageAsNew(data){
+  context(state.owner,state.client,'create');
+  const primary=Object.fromEntries(['contract','plan','notice'].map(type=>[type,model().descriptors(type).primary]));
+  const next=root.DF_CONTRACT_WORKFLOW.copyPackage(data,{today:today(),primary});
+  state.templatePending=false;state.currentId=null;state.currentUpdated=null;state.pendingId=uuid();state.pendingSave=null;state.data=next;state.baseline=clone(next);state.selectedContract='';
+  markDirty();renderContracts();renderList();renderMeta();await mountEditor();navigationChanged();setStatus('같은 업체 새 계약입니다. 계약기간·금액을 확인한 뒤 저장해주세요.');return true;
+ }
+ async function copyCurrentContract(){
+  if(state.mode==='template'||state.formType==='ledger'||state.busy||state.data?.deleted||!can('create'))return false;flushEditor();return copyPackageAsNew(clone(state.data));
+ }
  async function selectRecord(id,options={}){
   if(state.mode==='template')return false;if(state.busy||!options.force&&!confirmPackageChange())return false;const row=state.packages.find(r=>String(r.id)===String(id));if(!row)throw Error('저장된 계약문서를 찾지 못했습니다. 새로고침해주세요.');
   state.templatePending=false;state.currentId=row.id;state.currentUpdated=row.updated_at||null;state.pendingId=null;state.pendingSave=null;state.data=reconcileNumber(normalize(row));state.baseline=clone(state.data);state.selectedContract=state.data.linked_contract_id;state.dirty=false;state.revision++;
   if(state.formType==='ledger')state.formType='contract';renderContracts();renderList();renderMeta();await mountEditor();navigationChanged(options.restore===true);setStatus(state.data.deleted?'삭제자료':'저장된 계약문서');return true;
  }
- async function chooseContract(id){
-  if(state.mode==='template'||state.busy||!can(editAction())||state.data?.deleted){renderContracts();return false;}
+ async function chooseContract(id,options={}){
+  if(state.mode==='template'||state.busy||!can(options.asNew?'create':editAction())||state.data?.deleted){renderContracts();return false;}
   if(!confirmPackageChange()){renderContracts();return false;}
   if(!id){state.data.linked_contract_id='';state.data.linked_contract_no='';state.data.common.contract_id='';state.selectedContract='';markDirty();renderContracts();return true;}
   const row=state.contracts.find(r=>String(r.id)===String(id));if(!row){renderContracts();throw Error('선택한 계약을 찾지 못했습니다. 새로고침해주세요.');}
   const saved=state.packages.filter(r=>!deleted(r)&&String(r.data?.linked_contract_id||r.data?.common?.contract_id||'')===String(id)).sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at)))[0];
+  if(options.asNew){const data=saved?normalize(saved):{...freshPackage(),common:{...freshPackage().common,...model().fromContract(clone(row))},linked_contract_id:String(row.id)};return copyPackageAsNew(data);}
   if(saved)return selectRecord(saved.id,{force:true});
   resetPackage();state.data.common={...state.data.common,...model().fromContract(clone(row))};state.data.linked_contract_id=String(row.id);state.data.linked_contract_no=String(row.contract_no||'');state.selectedContract=String(row.id);markDirty();renderContracts();renderMeta();await mountEditor();navigationChanged();return true;
  }
@@ -300,7 +314,7 @@
  }
  async function refresh(){if(state.busy)return;flushEditor();if(state.mode==='template')return refreshTemplate();if((state.dirty||state.ledger.dirty)&&!root.confirm('저장하지 않은 변경사항을 취소하고 새로고침할까요?'))return;state.dirty=false;state.ledger.dirty=false;await loadPackages();await loadContracts();if(state.currentId){const row=state.packages.find(r=>r.id===state.currentId);if(row)await selectRecord(row.id,{force:true});}else if(state.formType!=='ledger')await mountEditor();}
  function packagePayload(mode){
-  const c=clone(common());c.contract_no=String(c.contract_no??state.data?.linked_contract_no??'').trim();const data={...clone(state.data),schema:SCHEMA,common:c,linked_contract_no:c.contract_no,saved_by:state.owner,deleted:state.data?.deleted===true};
+  const c=clone(common());c.contract_no=String(c.contract_no??state.data?.linked_contract_no??'').trim();const data={...clone(state.data),schema:SCHEMA,common:c,linked_contract_no:String(state.data?.linked_contract_no||''),saved_by:state.owner,deleted:state.data?.deleted===true};
   const pending=state.pendingId||(state.pendingId=uuid()),existing=state.packages.find(r=>r.id===state.currentId);
   const no=existing?.document_no||state.pendingSave?.payload?.document_no||'DFEN-CD-'+today().replace(/-/g,'')+'-'+pending.replace(/-/g,'').slice(0,12).toUpperCase();
   return {document_no:no,package_name:[c.contract_no||c.client_name||'새 계약','계약문서'].join(' '),client_name:String(c.client_name||'미입력 계약업체'),contract_date:c.contract_date||null,start_date:c.start_date||null,end_date:c.end_date||null,status:mode==='complete'?'complete':'draft',data,updated_at:now()};
@@ -330,8 +344,49 @@
  async function saveCurrent(mode='draft'){
   if(state.busy)return;if(state.mode==='template')return saveTemplate();if(state.formType==='ledger')return saveLedger();const action=editAction(),who=state.owner,client=state.client;context(who,client,action);flushEditor();
   if(state.data?.deleted)throw Error('삭제자료를 먼저 복원해주세요.');if(mode==='complete'&&!String(common().client_name||'').trim())throw Error('계약업체명을 입력하거나 임시저장해주세요.');
-  const operation=busy(true);setStatus('저장 중…');let numberSaved=false;
-  try{numberSaved=await saveLinkedNumber();context(who,client,action);const payload=packagePayload(mode);await commit(payload,'package',action);renderContracts();renderList();renderMeta();setStatus('저장 완료');navigationChanged(true);return state.currentId;}catch(error){if(numberSaved)throw Error('계약현황의 번호는 변경됐지만 문서 저장에 실패했습니다. 입력 내용은 유지했으니 다시 저장해주세요. '+error.message);throw error;}finally{busy(false,operation);}
+  const operation=busy(true);setStatus('저장 중…');
+  try{const payload=packagePayload(mode);await commit(payload,'package',action);renderContracts();renderList();renderMeta();setStatus('문서 저장 완료');navigationChanged(true);return state.currentId;}finally{busy(false,operation);}
+ }
+ function sameProjection(row,payload){return !!row&&Object.entries(payload).every(([key,value])=>canonical(row[key]??null)===canonical(value??null));}
+ async function reflectContract(){
+  if(state.busy||state.mode==='template'||state.formType==='ledger')return false;
+  const who=state.owner,client=state.client,documentAction=editAction();context(who,client,documentAction);flushEditor();if(state.data?.deleted)throw Error('삭제자료를 먼저 복원해주세요.');
+  const linked=String(state.data.linked_contract_id||''),target=linked||String(state.data.reflection_contract_id||'')||uuid(),contractAction=linked?'update':'create';context(who,client,contractAction);
+  const cached=state.contracts.find(row=>String(row.id)===target),source=state.contracts.find(row=>String(row.id)===String(state.data.copied_from_contract_id||'')),packageId=state.currentId||state.pendingId||(state.pendingId=uuid());
+  const contractNo=String(common().contract_no||cached?.contract_no||'').trim()||'DFEN-WEB-'+today().replace(/-/g,'')+'-'+target.replace(/-/g,'').slice(0,12).toUpperCase();
+  let payload=root.DF_CONTRACT_WORKFLOW.project(clone(common()),{existing:linked?cached:null,source,packageId,contractNo,today:today()});
+  state.data.common.contract_no=payload.contract_no;state.data.reflection_contract_id=target;state.data.reflection={status:'pending',contract_id:target};markDirty();
+  const operation=busy(true);let saved=null;setStatus('계약현황에 반영 중…');
+  try{
+   // Persist the reserved contract ID before sending the ledger write. A retry
+   // after a lost response addresses this same ID and cannot insert a duplicate.
+   await commit(packagePayload('complete'),'package',documentAction);context(who,client,contractAction);
+   const found=await client.from('contracts').select('*').eq('id',target).maybeSingle();context(who,client,contractAction);if(found.error)throw found.error;const current=found.data;
+   if(linked&&!current)throw Error('연결된 계약이 삭제되었습니다. 최신 계약현황을 확인해주세요.');
+   if(current&&!linked&&String(current.extra_data?.contract_document_package_id||'')!==String(packageId))throw Error('반영 대상 계약의 문서 연결을 확인해주세요.');
+   if(current){
+    payload=root.DF_CONTRACT_WORKFLOW.project(clone(common()),{existing:current,source,packageId,contractNo,today:today()});
+    if(sameProjection(current,payload))saved=current;
+    else{
+     context(who,client,'update');
+     if(linked&&cached&&String(cached.updated_at||'')!==String(current.updated_at||''))throw Error('다른 곳에서 계약현황이 변경되었습니다. 새로고침 후 최신 내용으로 반영해주세요.');
+    }
+   }
+   if(!saved){
+    const action=current?'update':'create';context(who,client,action);let query;
+    if(current){query=client.from('contracts').update(payload).eq('id',target);query=current.updated_at?query.eq('updated_at',current.updated_at):query.is('updated_at',null);}else query=client.from('contracts').insert({...payload,id:target});
+    let result;try{result=await query.select('*').maybeSingle();}catch(error){result={error};}context(who,client,action);
+    if(result.error){const recovered=await client.from('contracts').select('*').eq('id',target).maybeSingle();context(who,client,action);if(!recovered.error&&sameProjection(recovered.data,payload))result=recovered;else throw result.error;}
+    if(!result.data?.id)throw Error('계약현황이 변경되었거나 반영 권한이 없습니다. 입력 내용은 유지했습니다.');saved=result.data;
+   }
+   const at=state.contracts.findIndex(row=>String(row.id)===String(saved.id));if(at<0)state.contracts.push(clone(saved));else state.contracts[at]=clone(saved);
+   state.data.linked_contract_id=String(saved.id);state.data.linked_contract_no=String(saved.contract_no);state.data.common.contract_id=String(saved.id);state.data.common.contract_no=String(saved.contract_no);state.selectedContract=String(saved.id);state.data.reflection={status:'complete',contract_id:String(saved.id),updated_at:saved.updated_at||null};markDirty();
+   await commit(packagePayload('complete'),'package','update');context(who,client,'view');
+   root.DFContractSites?.invalidateReads?.();
+   try{if(typeof dfV68ContractState!=='undefined'){dfV68ContractState.loaded=false;dfV68ContractState.selectedId=saved.id;}if(typeof root.dfV68LoadContracts==='function')await root.dfV68LoadContracts(true);}catch(_){/* The completed write remains usable on the next ledger refresh. */}
+   context(who,client,'view');renderContracts();renderList();renderMeta();await mountEditor();setStatus('계약현황에 반영했습니다. '+saved.contract_no);navigationChanged(true);return saved.id;
+  }catch(error){if(saved)throw Error('계약현황에는 반영되었습니다. 문서 연결 저장을 마치려면 반영 버튼을 다시 눌러주세요. '+error.message);throw error;}
+  finally{busy(false,operation);}
  }
  async function toggleDeleted(){
   if(state.mode==='template'||state.busy||!state.currentId)return;context(state.owner,state.client,'delete');flushEditor();const next=!state.data.deleted;if(!root.confirm(next?'선택한 계약문서를 삭제자료로 옮길까요?':'선택한 계약문서를 복원할까요?'))return;
@@ -352,12 +407,12 @@
   state.editor=editor;editor.setEditable?.(!state.busy&&editable);renderMeta();
  }
  async function changeType(type){if(!TYPES[type]||state.busy||state.mode==='template'&&type==='ledger')return false;if(state.formType===type)return true;flushEditor();state.formType=type;state.editorSerial++;state.editor?.destroy?.();state.editor=null;renderMeta();if(type==='ledger')await showLedger();else await mountEditor();navigationChanged();return true;}
- function filename(type,ext){const c=common(),name=[c.contract_no||state.data?.linked_contract_no,c.client_name,TYPES[type]].filter(Boolean).join('_').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_');return (name||TYPES[type])+'.'+ext;}
+ function filename(type,ext){return root.DF_CONTRACT_WORKFLOW.filename(type,common().client_name,ext);}
  function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
  async function hwpBlob(type){context();const who=state.owner,client=state.client,values=clone(common()),overrides=clone(state.data.documents[type]||{}),styles=clone(state.data.styles[type]||{}),changes=model().buildChanges(type,values,overrides),blob=await root.DF_CONTRACT_ORIGINAL_HWP.generate(type,changes,{styles,...(type==='plan'?{facilityRows:model().facilityRows(values,overrides)}:{})});context(who,client);return blob;}
  async function downloadHwp(type){if(state.busy)return;flushEditor();const operation=busy(true);try{download(await hwpBlob(type),filename(type,'hwp'));setStatus('한글 파일을 만들었습니다.');}finally{busy(false,operation);}}
- async function downloadSet(){if(state.busy)return;if(!root.JSZip)throw Error('압축 구성요소를 불러오지 못했습니다.');flushEditor();const operation=busy(true);try{const zip=new root.JSZip();for(const type of ['contract','plan','notice'])zip.file(filename(type,'hwp'),await (await hwpBlob(type)).arrayBuffer());const who=state.owner,client=state.client,blob=await zip.generateAsync({type:'blob',compression:'DEFLATE'});context(who,client);download(blob,filename('contract','zip').replace('_표준계약서.zip','_계약문서3종.zip'));setStatus('한글 3종을 만들었습니다.');}finally{busy(false,operation);}}
- function printCurrent(){if(state.busy||state.formType==='ledger')return;if(!state.editor?.html)throw Error('인쇄할 문서를 불러오는 중입니다.');context();flushEditor();const win=root.open('about:blank','_blank');if(!win)throw Error('인쇄 창을 열 수 없습니다. 팝업을 허용해주세요.');const html=state.editor.html();win.document.open();win.document.write(html);win.document.close();const print=()=>{if(win.document.fonts?.ready)win.document.fonts.ready.then(()=>win.print());else win.print();};if(win.document.readyState==='complete')print();else win.addEventListener('load',print,{once:true});}
+ async function downloadSet(){if(state.busy)return;if(!root.JSZip)throw Error('압축 구성요소를 불러오지 못했습니다.');flushEditor();const operation=busy(true);try{const zip=new root.JSZip();for(const type of ['contract','plan','notice'])zip.file(filename(type,'hwp'),await (await hwpBlob(type)).arrayBuffer());const who=state.owner,client=state.client,blob=await zip.generateAsync({type:'blob',compression:'DEFLATE'});context(who,client);download(blob,filename('set','zip'));setStatus('한글 3종을 만들었습니다.');}finally{busy(false,operation);}}
+ function printCurrent(){if(state.busy||state.formType==='ledger')return;if(!state.editor?.html)throw Error('인쇄할 문서를 불러오는 중입니다.');context();flushEditor();const win=root.open('about:blank','_blank');if(!win)throw Error('인쇄 창을 열 수 없습니다. 팝업을 허용해주세요.');const html=state.editor.html();win.document.open();win.document.write(html);win.document.close();win.document.title=filename(state.formType,'pdf').replace(/\.pdf$/,'');const print=()=>{if(win.document.fonts?.ready)win.document.fonts.ready.then(()=>win.print());else win.print();};if(win.document.readyState==='complete')print();else win.addEventListener('load',print,{once:true});}
  function ledgerDirty(){state.ledger.dirty=true;state.revision++;setStatus('미저장');renderControls();}
  const letters='ABCDEFG';
  function point(address){const m=String(address).match(/^([A-Z]+)(\d+)$/);if(!m)return null;let col=0;for(const c of m[1])col=col*26+c.charCodeAt(0)-64;return {col,row:Number(m[2])};}
@@ -462,10 +517,11 @@
    renderContracts();renderList();renderMeta();if(state.formType==='ledger')await showLedger();else await mountEditor();
   }
  };
- root.DF_CONTRACT_WRITER={open,show,hide,selectTab,openSaved,navigation,state,_test:{unsafeUnicode,storageData,restoreData,storageRow,displayContractNumber,packageNumber,reconcileNumber,saveLinkedNumber,contractNumberSaved,compareContractNumbers,contractPickerStatus,contractAmount,applyContractPicker,selectContractCandidate,contractPickerRows,nativeContractDirty,nativeContractBusy,openContractPicker,openSavedRecord,savedRows,normalize,blankData,freshPackage,toggleTemplate,leaveTemplate,saveTemplate,refreshTemplate,templatePayload,sheetView,packagePayload,ledgerPayload,loadPackages,loadContracts,saveCurrent,saveLedger,selectRecord,chooseContract,newRecord,changeType,addMonth,addLedgerRow,addCurrentContract,commit,context,rollbackDrafts}};
+ root.DF_CONTRACT_WRITER={open,show,hide,selectTab,openSaved,navigation,state,_test:{copyCurrentContract,copyPackageAsNew,reflectContract,sameProjection,filename,downloadSet,downloadHwp,printCurrent,unsafeUnicode,storageData,restoreData,storageRow,displayContractNumber,packageNumber,reconcileNumber,saveLinkedNumber,contractNumberSaved,compareContractNumbers,contractPickerStatus,contractAmount,applyContractPicker,selectContractCandidate,contractPickerRows,nativeContractDirty,nativeContractBusy,openContractPicker,openSavedRecord,savedRows,normalize,blankData,freshPackage,toggleTemplate,leaveTemplate,saveTemplate,refreshTemplate,templatePayload,sheetView,packagePayload,ledgerPayload,loadPackages,loadContracts,saveCurrent,saveLedger,selectRecord,chooseContract,newRecord,changeType,addMonth,addLedgerRow,addCurrentContract,commit,context,rollbackDrafts}};
  function init(){ensure();root.dfContractDocumentsOpen=open;root.dfContractDocumentsSelectTab=selectTab;}
  document.addEventListener('df:menu-permissions-changed',event=>{if(actor()!==state.owner||api()!==state.client||event.detail?.signedOut||state.owner&&!can('view')){hide();resetIdentity();state.owner='';state.client=null;renderContracts();renderList();}});
  root.addEventListener('df:contract-number-changed',contractNumberSaved);
  root.addEventListener('beforeunload',event=>{if(state.active&&!state.busy)flushEditor();if(state.active&&(state.busy||state.dirty||state.ledger.dirty||state.templateReturn?.dirty)){event.preventDefault();event.returnValue='';}});
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })(window);
+

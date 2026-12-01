@@ -64,6 +64,19 @@
     const custom=body.querySelector('[data-contract-custom-section]');
     const toolbar=body.ownerDocument.createElement('div');toolbar.className='df-contract-settings-bar';
     toolbar.innerHTML='<button type="button" class="company-btn secondary" data-contract-settings>추가항목 · 시설별 측정주기</button>';
+    if(existing?.id){
+      const add=body.ownerDocument.createElement('button');add.type='button';add.className='company-btn secondary';add.dataset.contractNewSameCompany='';add.textContent='같은 업체 새 계약';
+      const allowed=()=>{try{return !busy()&&!!global.dfMenuCan?.('contract','create',global.dfV68IsAdmin?.());}catch(_){return false;}};add.disabled=!allowed();
+      add.onclick=()=>{
+        if(!allowed())return;
+        const workflow=global.DF_CONTRACT_WORKFLOW;if(!workflow)return global.alert('계약 복사 기능을 다시 불러오도록 새로고침해주세요.');
+        const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+        const current=typeof global.dfV70CollectContractForm==='function'?{...existing,...global.dfV70CollectContractForm(existing)}:existing;
+        const seed=workflow.copyContract(current,today);global.dfV70OpenContractEditor(null,{seed});
+        const title=body.ownerDocument.getElementById('contractModalTitle');if(title)title.textContent='같은 업체 새 계약';
+        const sub=body.ownerDocument.getElementById('contractModalSub');if(sub)sub.textContent='새 계약번호로 추가됩니다. 계약기간과 금액을 확인해주세요.';
+      };toolbar.append(add);
+    }
     body.querySelector('.contract-editor-actions')?.before(toolbar);
     const dialog=body.ownerDocument.createElement('dialog');dialog.className='df-contract-settings-dialog';dialog.id='dfContractSettings';
     dialog.innerHTML='<header><h2>추가항목 · 시설별 측정주기</h2><button type="button" data-settings-close aria-label="설정 닫기">×</button></header><div class="df-contract-settings-content"><div data-custom-host></div><div data-cycle-host></div></div><footer><small>추가항목은 계약 저장 시 반영됩니다.</small><button type="button" data-settings-close>닫기</button></footer>';
@@ -88,4 +101,5 @@
   }
   global.DFContractEditor=Object.freeze({mount,attachCycles,review,changes,busy,dispose:()=>active?.dispose()});
 })(window);
+
 

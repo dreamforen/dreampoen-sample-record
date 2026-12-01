@@ -79,6 +79,16 @@ function plan(doc){
   const wrap=doc.createElement('div');wrap.className='dfcfl-block';wrap.setAttribute('data-layout-paragraph',index);position(wrap,r);wrap.append(p);sheets[r.page-1].append(wrap);
  }
  tables.forEach((t,i)=>{const r=PLAN.tables[i];if(!r)return;t.setAttribute('data-hwp-table',i);position(t,r);sheets[r.page-1].append(t);});
+ // Browser print settings may omit CSS backgrounds. Keep the cover bands
+ // as document content so they also print with background graphics disabled.
+ for(const cell of tables[0]?.querySelectorAll('td.borderfill-9')||[]){
+  const band=doc.createElement('img');band.className='dfcfl-cover-band';band.alt='';band.setAttribute('aria-hidden','true');
+  // Embedding the SVG as image content keeps fragment references local even
+  // when the editor or print document has a different base URL.
+  band.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 1" preserveAspectRatio="none"><defs><linearGradient id="band"><stop offset="0%" stop-color="#000080"/><stop offset="100%" stop-color="#99ccff"/></linearGradient></defs><rect width="100" height="1" fill="url(#band)"/></svg>');
+  band.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;print-color-adjust:exact;-webkit-print-color-adjust:exact';
+  cell.style.position='relative';cell.append(band);
+ }
  host.replaceChildren(...sheets);
  for(let i=0;i<sheets.length;i++)sheets[i].dataset.nativeFormPage=String(i+1);
  const facility=tables[1],tail=[...sheets[1].children].filter(n=>n!==facility&&Number(n.dataset.nativeY)>=498.78);
@@ -320,3 +330,4 @@ function apply(doc,type,context={}){
 root.DF_CONTRACT_FORM_LAYOUT=Object.freeze({version:'453',signatureRanges,resetPlanFacilities,signatureColumns,legacyNoticeIds:Object.freeze(Object.fromEntries(noticeMap.map((n,i)=>[i,n]))),prepare,apply,geometry:type=>type==='notice'?NOTICE:type==='plan'?PLAN:null});
 if(typeof module!=='undefined'&&module.exports)module.exports=root.DF_CONTRACT_FORM_LAYOUT;
 })(typeof window!=='undefined'?window:globalThis);
+
