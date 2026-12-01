@@ -157,6 +157,6 @@ function extractCommon(type,index,value,currentCommon={}){
  else if(key==='contract_management_required'){v=/부\s*\[\s*[√✓vV]\s*\]/.test(s)?'no':/여\s*\[\s*[√✓vV]\s*\]/.test(s)?'yes':'';}
  return {[key]:v};
 }
-root.DF_CONTRACT_FORM_MODEL=Object.freeze({version:'452',facilityColumns,facilityRows,displayText,captureBreaks,applyBreaks,titles:TITLES,templateParagraphs,blankChanges,buildChanges,descriptors,extractCommon,fromContract,plain});
+root.DF_CONTRACT_FORM_MODEL=Object.freeze({version:'453',facilityColumns,facilityRows,displayText,captureBreaks,applyBreaks,titles:TITLES,templateParagraphs,blankChanges,buildChanges,descriptors,extractCommon,fromContract,plain});
 if(typeof module!=='undefined'&&module.exports)module.exports=root.DF_CONTRACT_FORM_MODEL;
 })(typeof window!=='undefined'?window:globalThis);

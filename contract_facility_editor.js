@@ -139,5 +139,5 @@
    destroy(){if(destroyed)return;destroyed=true;pending=null;composing=null;for(const [name,handler]of Object.entries(handlers))body.removeEventListener(name,handler,true);section.remove();style.remove();}
   };
  }
- root.DF_CONTRACT_FACILITY_EDITOR=Object.freeze({version:'452',mount,_test:{normalize}});
+ root.DF_CONTRACT_FACILITY_EDITOR=Object.freeze({version:'453',mount,_test:{normalize}});
 })(typeof window!=='undefined'?window:globalThis);

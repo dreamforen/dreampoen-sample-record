@@ -147,8 +147,9 @@ const planSlots=(()=>{
 })();
 function resetPlanParagraphFlow(data){
  const old=data.paragraphFlow;if(!old)return;
- for(const [node,placement]of old.placements){placement.parent.append(node);node.style.top=placement.top;}
+ for(const [node,placement]of old.placements){placement.parent.append(node);node.style.top=placement.top;if(placement.hidden!==undefined)node.hidden=placement.hidden;}
  for(const sheet of old.pages)sheet.remove();data.paragraphFlow=null;
+ if(old.removedSheets?.length)data.host.append(data.sheets[0],data.sheets[1],...data.chunks.map(chunk=>chunk.sheet),...data.sheets.slice(2));
  const pages=[...data.host.querySelectorAll(':scope>.dfcfl-page')];pages.forEach((sheet,i)=>{sheet.dataset.formPage=String(i+1);sheet.setAttribute('aria-label',(i+1)+'쪽');});
  if(data.result)data.result.pageCount=pages.length;
 }
@@ -170,8 +171,35 @@ function planFlowInfo(node){
  const native=PLAN.tables[Number(node.dataset.hwpTable)],base=ptLength(node.style.height)||native?.height||0;
  const measured=node.getBoundingClientRect?.().height*.75;
  const facility=node.hasAttribute('data-facility-continuation-table')||node.dataset.hwpTable==='1';
- const height=edited&&!facility&&measured>0?Math.max(base,measured):base;
+ const height=measured>0?Math.max(base,measured):base;
  return {node,height,growth:edited&&!facility?Math.max(0,height-base):0};
+}
+function continuousPlanBody(doc,data,infos,result){
+ const facilityOrder=new Map([[data.facility,0],...data.chunks.filter(chunk=>chunk.table).map((chunk,i)=>[chunk.table,i+1])]);
+ const native=node=>node.dataset.layoutParagraph!==undefined?PLAN.paragraphs[node.dataset.layoutParagraph]:PLAN.tables[Number(node.dataset.hwpTable)]||PLAN.tables[1];
+ const key=node=>node.dataset.layoutParagraph!==undefined?Number(node.dataset.layoutParagraph):facilityOrder.has(node)?45.1+facilityOrder.get(node)/1000:(PLAN.tables[Number(node.dataset.hwpTable)]?.owner??999)+.1;
+ const body=infos.filter(info=>key(info.node)>=30).sort((a,b)=>key(a.node)-key(b.node));
+ const pool=[...data.host.querySelectorAll(':scope>.dfcfl-page')].slice(1),placements=new Map(),extraPages=[],used=new Set([data.sheets[0]]);
+ let pageIndex=0,target=pool[0],y=PLAN_FLOW_TOP,previous=null;
+ const advance=()=>{pageIndex++;target=pool[pageIndex];if(!target){target=page(doc,0,'plan');target.dataset.paragraphContinuationPage='1';data.host.append(target);pool.push(target);extraPages.push(target);}y=PLAN_FLOW_TOP;};
+ for(let i=0;i<body.length;i++){
+  const info=body[i],node=info.node,record=native(node),paragraph=node.querySelector('p[data-hwp-p]'),empty=!!paragraph&&!paragraph.textContent.trim();
+  placements.set(node,{parent:node.parentElement,top:node.style.top,hidden:node.hidden});
+  let height=empty?Math.min(info.height,19.2):info.height,gap=0;
+  if(previous){const before=native(previous.node),base=previous.node.dataset.layoutParagraph!==undefined?(planSlots.get(previous.node.dataset.layoutParagraph)||19.2):(PLAN.tables[Number(previous.node.dataset.hwpTable)]||PLAN.tables[1]).height;
+   gap=record.page===before.page?Math.max(0,record.y-before.y-base):Math.max(0,record.y-PLAN_FLOW_TOP);
+   if(facilityOrder.has(node)&&facilityOrder.get(node)>0)gap=0;
+  }
+  let keep=height;
+  if(node.dataset.layoutParagraph==='57'){for(let j=i+1;j<body.length&&key(body[j].node)<=60.1;j++)keep+=body[j].height;}
+  else if(paragraph&&/^\s*(?:제\s*\d+조|[ⅠⅡⅢ]\.?)\s/.test(paragraph.textContent)){for(let j=i+1;j<body.length;j++){keep+=body[j].height;const next=body[j].node.querySelector('p[data-hwp-p]');if(!next||next.textContent.trim())break;}}
+  if(y+gap+Math.min(keep,PLAN_FLOW_BOTTOM-PLAN_FLOW_TOP)>PLAN_FLOW_BOTTOM&&y>PLAN_FLOW_TOP+.1){advance();gap=0;}
+  if(empty&&y===PLAN_FLOW_TOP){node.hidden=true;target.append(node);node.style.top=px(y);previous=info;continue;}
+  node.hidden=false;target.append(node);node.style.top=px(y+gap);y+=gap+height;used.add(target);previous=info;
+ }
+ const removedSheets=[];for(const sheet of pool)if(!used.has(sheet)){sheet.remove();if(!extraPages.includes(sheet))removedSheets.push(sheet);}
+ const pages=[...data.host.querySelectorAll(':scope>.dfcfl-page')];pages.forEach((sheet,i)=>{sheet.dataset.formPage=String(i+1);sheet.setAttribute('aria-label',(i+1)+'쪽');});
+ data.paragraphFlow={placements,pages:extraPages,removedSheets,infos,mode:'continuous'};result.pageCount=pages.length;return result;
 }
 function reflowPlanParagraphs(doc,result){
  const data=planStates.get(doc);if(!data)return result;
@@ -180,6 +208,8 @@ function reflowPlanParagraphs(doc,result){
  const same=old&&old.infos.length===infos.length&&infos.every(info=>{const before=previous.get(info.node);return before&&Math.abs(before.height-info.height)<.1&&Math.abs(before.growth-info.growth)<.1;});
  if(same){result.pageCount=data.host.querySelectorAll(':scope>.dfcfl-page').length;return result;}
  resetPlanParagraphFlow(data);
+ const facilityCount=Math.max(0,planRows(data.facility).length-1)+data.chunks.reduce((sum,chunk)=>sum+Math.max(0,planRows(chunk.table).length-1),0);
+ if(facilityCount>1)return continuousPlanBody(doc,data,infos,result);
  if(!infos.some(info=>info.growth>.1)){result.pageCount=data.host.querySelectorAll(':scope>.dfcfl-page').length;return result;}
  const pages=[...data.host.querySelectorAll(':scope>.dfcfl-page')],placements=new Map(),extraPages=[];
  for(const sheet of pages){
@@ -275,7 +305,7 @@ function signatureColumns(doc,type){
   const p=doc.querySelector('[data-hwp-p="'+index+'"]');if(!p)continue;const text=p.textContent,known=signatures.get(p);
   if(known===text&&p.querySelector(':scope>.dfcfl-sign-piece')){alignSignatureContinuations(p);count++;continue;}
   const ranges=signatureRanges(index,text,p);if(!ranges)continue;
-  const parts=ranges.map(r=>{const node=signatureSlice(p,r.from,r.to);node.style.gridColumn=String(r.col);node.style.gridRow=String(r.row);node.dataset.signatureSide=r.col===1?'client':'provider';if(r.row===2)node.classList.add('dfcfl-sign-continuation');
+  const parts=ranges.map(r=>{const node=signatureSlice(p,r.from,r.to);node.style.gridColumn=String(r.col);node.style.gridRow=String(r.row);node.dataset.signatureSide=r.col===1?'client':'provider';node.dataset.signaturePart=node.dataset.signatureSide+(r.row===2?'Continuation':'');node.dataset.signatureFrom=String(r.from);node.dataset.signatureTo=String(r.to);node.tabIndex=0;node.setAttribute('aria-label',(r.col===1?'의뢰기관':'드림포이엔')+(index===45?' 업체명':index===46?(r.row===2?' 주소 다음 줄':' 주소 첫 줄'):' 대표자'));if(r.row===2)node.classList.add('dfcfl-sign-continuation');
    if(index===47)for(const span of node.querySelectorAll('span'))if(/\(\s*서명\s*또는\s*인\s*\)/.test(span.textContent)&&!span.querySelector('span'))span.classList.add('dfcfl-sign-annotation');
    return node;});
   p.replaceChildren(...parts);p.classList.add('dfcw-sign-columns','dfcfl-signature');signatures.set(p,text);alignSignatureContinuations(p);count++;
@@ -287,6 +317,6 @@ function apply(doc,type,context={}){
  nativeText(doc,type);const old=state.get(doc);if(old?.type===type)return type==='plan'?reflowPlan(doc,old.result):old.result;
  stylesheet(doc);doc.body.classList.add('dfcfl-layout');const result=type==='notice'?notice(doc):plan(doc);state.set(doc,{type,result});return type==='plan'?reflowPlan(doc,result):result;
 }
-root.DF_CONTRACT_FORM_LAYOUT=Object.freeze({version:'452',resetPlanFacilities,signatureColumns,legacyNoticeIds:Object.freeze(Object.fromEntries(noticeMap.map((n,i)=>[i,n]))),prepare,apply,geometry:type=>type==='notice'?NOTICE:type==='plan'?PLAN:null});
+root.DF_CONTRACT_FORM_LAYOUT=Object.freeze({version:'453',signatureRanges,resetPlanFacilities,signatureColumns,legacyNoticeIds:Object.freeze(Object.fromEntries(noticeMap.map((n,i)=>[i,n]))),prepare,apply,geometry:type=>type==='notice'?NOTICE:type==='plan'?PLAN:null});
 if(typeof module!=='undefined'&&module.exports)module.exports=root.DF_CONTRACT_FORM_LAYOUT;
 })(typeof window!=='undefined'?window:globalThis);

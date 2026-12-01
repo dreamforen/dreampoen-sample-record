@@ -59,6 +59,8 @@
         }
       };
     }
+    const number=body.querySelector('#ct_contract_no'),subtitle=body.ownerDocument.getElementById('contractModalSub');
+    const numberChanged=()=>{if(subtitle)subtitle.textContent=[clean(number.value),clean(body.querySelector('#ct_requester_name')?.value)||clean(body.querySelector('#ct_target_name')?.value)].filter(Boolean).join(' · ')||'새 계약';};if(number)number.addEventListener('input',numberChanged);
     const custom=body.querySelector('[data-contract-custom-section]');
     const toolbar=body.ownerDocument.createElement('div');toolbar.className='df-contract-settings-bar';
     toolbar.innerHTML='<button type="button" class="company-btn secondary" data-contract-settings>추가항목 · 시설별 측정주기</button>';
@@ -71,7 +73,7 @@
     dialog.querySelectorAll('[data-settings-close]').forEach(b=>b.onclick=close);
     dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
     state.dispose=()=>{
-      state.observer?.disconnect();state.pendingReview?.();
+      state.observer?.disconnect();state.pendingReview?.();number?.removeEventListener('input',numberChanged);
       if(dialog.open)dialog.close();dialog.remove();if(active===state)active=null;
     };
     const parent=body.closest('#contractModal');
@@ -86,3 +88,4 @@
   }
   global.DFContractEditor=Object.freeze({mount,attachCycles,review,changes,busy,dispose:()=>active?.dispose()});
 })(window);
+

@@ -207,6 +207,62 @@
     });
   }
   function serialRecords(rs){return concat(rs.flatMap(r=>r.remove?[]:[r.replacement?record(r.tag,r.level,r.replacement):r.raw,...(r.insertAfter?[r.insertAfter]:[])]));}
+  function signaturePatches(type,styles){
+    const parts={};
+    for(const [index,value]of Object.entries(styles))if(value&&Object.prototype.hasOwnProperty.call(value,'parts')){
+      if(typeKey(type)!=='contract'||![45,46,47].includes(Number(index))||!value.parts||typeof value.parts!=='object'||Array.isArray(value.parts))fail('개별 서명을 적용할 위치를 확인해주세요.');
+      const allowed=Number(index)===46?['client','provider','clientContinuation','providerContinuation']:['client','provider'];parts[index]={};
+      for(const [key,patch]of Object.entries(value.parts)){if(!allowed.includes(key))fail('개별 서명 항목을 확인해주세요.');parts[index][key]=stylePatch(patch);}
+    }
+    return parts;
+  }
+  function expandSignatures(doc,parts){
+    if(!Object.values(parts).some(row=>Object.values(row).some(patch=>Object.keys(patch).length)))return null;
+    const ranges=root.DF_CONTRACT_FORM_LAYOUT?.signatureRanges;if(!ranges)fail('개별 서명 서식 구성요소를 불러오지 못했습니다.');
+    const owner=doc.paragraphs[45],section=doc.sections.find(s=>s.name===owner.section),rs=section.records,start=owner.headerRecord,end=doc.paragraphs[48].headerRecord-1;
+    let cellIndex=start-1;while(cellIndex>=0&&!(rs[cellIndex].tag===72&&rs[cellIndex].level===owner.level))cellIndex--;
+    const parent=rs[cellIndex],control=rs.find(r=>r.tag===71&&r.payload.length>=24&&view(r.payload).getUint32(0,true)===0x74626c20),cellTemplate=rs.find(r=>r.tag===72&&r.payload.length>=34);
+    if(!parent||!control||!cellTemplate||rs[end]?.tag!==72)fail('개별 서명을 넣을 원본 표를 확인해주세요.');
+    const parentData=copy(parent.replacement||parent.payload),pv=view(parentData),width=pv.getUint32(16,true)-pv.getUint16(24,true)-pv.getUint16(26,true),columnWidth=Math.floor(width/2);
+    if(columnWidth<1000)fail('서명 표의 너비를 확인해주세요.');
+    pv.setUint32(0,pv.getUint32(0,true)-2,true);parent.replacement=parentData;
+    const entries=[],padding=/^[ \t\u001e\u001f\u00a0\u2002\u2003]+|[ \t\u001e\u001f\u00a0\u2002\u2003]+$/g;
+    for(const index of [45,46,47]){
+      const p=doc.paragraphs[index],raw=p.rawText.slice(0,-1),segments=ranges(index,raw,null);if(!segments)fail('서명 항목을 나누지 못했습니다.');
+      for(const range of segments){
+        let text=raw.slice(range.from,range.to),leading=(text.match(/^[ \t\u001e\u001f\u00a0\u2002\u2003]+/)?.[0]||'').length;text=text.replace(padding,'').replace(/[\u001e\u001f]/g,' ');
+        const key=(range.col===1?'client':'provider')+(range.row===2?'Continuation':''),row=index===45?0:index===47?3:range.row;
+        const h=copy(rs[p.headerRecord].replacement||rs[p.headerRecord].payload),shape=rs[p.charRecords[0]].replacement||rs[p.charRecords[0]].payload,current=[];
+        for(let i=0;i<shape.length;i+=8)current.push({position:view(shape).getUint32(i,true),id:view(shape).getUint32(i+4,true)});
+        const from=range.from+leading,to=from+text.length,at=position=>{let id=current[0].id;for(const run of current)if(run.position<=position)id=run.id;return id;},runs=[{position:0,id:at(from)},...current.filter(run=>run.position>from&&run.position<to).map(run=>({position:run.position-from,id:run.id}))];
+        const local=parts[index]?.[key]||{},base=paraFormat(doc.docInfo,view(h).getUint16(8,true));
+        // Each cell has its own paragraph. Distances start at the same origin as
+        // the web field; address continuations retain their original inset.
+        const font=charFormat(doc.docInfo,runs[0].id),inset=range.row===2?(local.fontSize??font.fontSize)*5:0;
+        const patch={textAlign:'left',marginLeft:base.marginLeft+(local.marginLeft||0)+inset,marginRight:base.marginRight+(local.marginRight||0),spaceBefore:base.spaceBefore+(local.spaceBefore||0),spaceAfter:base.spaceAfter+(local.spaceAfter||0),textIndent:base.textIndent+(local.textIndent||0),...local};
+        patch.marginLeft=base.marginLeft+(local.marginLeft||0)+inset;patch.marginRight=base.marginRight+(local.marginRight||0);
+        const paraId=clonePara(doc.docInfo,view(h).getUint16(8,true),patch),formatted=runs.map(run=>({...run,id:cloneChar(doc.docInfo,run.id,local)}));
+        entries.push({index,key,row,col:range.col-1,text,header:h,paraId,runs:formatted,requested:local});
+      }
+    }
+    // Always emit all eight cells, including an empty address continuation.
+    const cells=[];let instance=0x6f000000;
+    for(let row=0;row<4;row++)for(let col=0;col<2;col++){
+      let item=entries.find(entry=>entry.row===row&&entry.col===col);
+      if(!item){const base=entries.find(entry=>entry.row===1&&entry.col===col);item={...base,key:(col?'provider':'client')+'Continuation',row,col,text:'',requested:{}};entries.push(item);}
+      const list=copy(cellTemplate.payload),lv=view(list);lv.setUint32(0,1,true);lv.setUint32(4,0,true);lv.setUint16(8,col,true);lv.setUint16(10,row,true);lv.setUint16(12,1,true);lv.setUint16(14,1,true);lv.setUint32(16,columnWidth,true);lv.setUint32(20,1600,true);for(const offset of [24,26,28,30])lv.setUint16(offset,0,true);lv.setUint16(col===0?26:24,600,true);lv.setUint16(32,1,true);if(list.length>=38)lv.setUint32(34,columnWidth,true);
+      const h=copy(item.header),hv=view(h);hv.setUint32(0,(0x80000000|(item.text.length+1))>>>0,true);hv.setUint32(4,item.text.includes('\n')?1<<10:0,true);hv.setUint16(8,item.paraId,true);h[11]=0;hv.setUint16(12,item.runs.length,true);hv.setUint16(14,0,true);hv.setUint16(16,0,true);hv.setUint32(18,instance++,true);
+      const chars=new Uint8Array(item.runs.length*8);item.runs.forEach((run,i)=>{view(chars).setUint32(i*8,run.position,true);view(chars).setUint32(i*8+4,run.id,true);});
+      cells.push(record(72,owner.level+2,list),record(66,owner.level+2,h),record(67,owner.level+3,encode(item.text+'\r')),record(68,owner.level+3,chars));
+    }
+    const table=new Uint8Array(30),tv=view(table);tv.setUint16(4,4,true);tv.setUint16(6,2,true);for(let row=0;row<4;row++)tv.setUint16(18+row*2,2,true);tv.setUint16(26,1,true);
+    const ctrl=copy(control.payload),cv=view(ctrl);cv.setUint32(4,1,true);cv.setInt32(8,0,true);cv.setInt32(12,0,true);cv.setUint32(16,width,true);cv.setUint32(20,6400,true);cv.setInt32(24,0,true);for(const offset of [28,30,32,34])cv.setUint16(offset,0,true);if(ctrl.length>=40)cv.setUint32(36,instance++,true);
+    const header=copy(rs[owner.headerRecord].replacement||rs[owner.headerRecord].payload),hv=view(header);hv.setUint32(0,0x80000009,true);hv.setUint32(4,1<<11,true);hv.setUint16(8,clonePara(doc.docInfo,view(header).getUint16(8,true),{textAlign:'left',marginLeft:0,marginRight:0,textIndent:0,spaceBefore:0,spaceAfter:0,lineHeight:100}),true);header[11]=0;hv.setUint16(12,1,true);hv.setUint16(14,0,true);hv.setUint16(16,0,true);
+    const chars=new Uint8Array(8);view(chars).setUint32(4,owner.charShapes[0].id,true);
+    rs[start].replacement=header;rs[start].insertAfter=concat([record(67,owner.level+1,encode('\u000b\u6c20\u7462\0\0\0\0\u000b\r')),record(68,owner.level+1,chars),record(71,owner.level+1,ctrl),record(77,owner.level+2,table),...cells]);
+    for(let i=start+1;i<end;i++)rs[i].remove=true;
+    return {entries:entries.sort((a,b)=>a.row-b.row||a.col-b.col),added:6};
+  }
   function expandPlanFacilities(doc,rows){
     const extra=rows.length-1;if(!extra)return 0;
     const owner=doc.paragraphs[45],section=doc.sections.find(s=>s.name===owner?.section),rs=section?.records;
@@ -255,7 +311,9 @@
     for(const [index,value]of Object.entries(changes)){if(!/^\d+$/.test(index)||!doc.paragraphs[Number(index)])fail('원본 문단 위치를 찾지 못했습니다: '+index);const p=doc.paragraphs[Number(index)],section=doc.sections.find(s=>s.name===p.section);const result=setParagraph(section,p,value);if(result!==null){changed=true;expected.set(Number(index),result+'\r');}}
     if(!options||typeof options!=='object'||Array.isArray(options))fail('문서 서식 옵션을 확인해주세요.');const styles=options.styles||{};if(!styles||typeof styles!=='object'||Array.isArray(styles))fail('문서 서식 수정값을 확인해주세요.');
     let facilityRows=null;if(options.facilityRows!==undefined){if(typeKey(type)!=='plan')fail('시설 행은 과업수행계획서에서만 추가할 수 있습니다.');facilityRows=facilityRowsOption(options.facilityRows);for(let i=0;i<5;i++){const p=doc.paragraphs[51+i],section=doc.sections.find(s=>s.name===p.section),result=setParagraph(section,p,facilityRows[0][i]);if(result!==null){changed=true;expected.set(51+i,result+'\r');}}}
-    for(const [index,patch]of Object.entries(styles)){if(!/^\d+$/.test(index)||!doc.paragraphs[Number(index)])fail('글꼴을 적용할 문단 위치를 찾지 못했습니다: '+index);changed=formatParagraph(doc,doc.paragraphs[Number(index)],patch)||changed;}
+    const signatureStyles=signaturePatches(type,styles),flat=patch=>{const {parts,...rest}=patch||{};return rest;};
+    for(const [index,patch]of Object.entries(styles)){if(!/^\d+$/.test(index)||!doc.paragraphs[Number(index)])fail('글꼴을 적용할 문단 위치를 찾지 못했습니다: '+index);if(!patch||typeof patch!=='object'||Array.isArray(patch))fail('문서 서식을 확인해주세요.');changed=formatParagraph(doc,doc.paragraphs[Number(index)],flat(patch))||changed;}
+    const signatures=expandSignatures(doc,signatureStyles);if(signatures)changed=true;
     const addedParagraphs=facilityRows?expandPlanFacilities(doc,facilityRows):0;if(addedParagraphs)changed=true;
     if(!changed)return new Blob([src.bytes],{type:MIME});
     writeDocInfo(doc);
@@ -264,18 +322,21 @@
     const preview=find(doc.cfb,'PrvImage');if(preview)lib().utils.cfb_del(doc.cfb,preview.path);
     const summary=find(doc.cfb,'\u0005HwpSummaryInformation');if(summary)lib().utils.cfb_del(doc.cfb,summary.path);
     const previewParagraphs=doc.paragraphs.map(p=>p.text);if(addedParagraphs)previewParagraphs.splice(56,0,...facilityRows.slice(1).flat());
+    if(signatures)previewParagraphs.splice(45,3,...signatures.entries.map(item=>item.text));
     const previewText=find(doc.cfb,'PrvText'),text=encode(previewParagraphs.join('\r\n'));
     if(previewText){previewText.entry.content=text;previewText.entry.size=text.length;}else lib().utils.cfb_add(doc.cfb,'PrvText',text);
     lib().utils.cfb_gc(doc.cfb);
-    const bytes=u8(lib().write(doc.cfb,{type:'array'}));const check=parse(bytes),resultIndex=index=>Number(index)+(Number(index)>55?addedParagraphs:0);
+    const bytes=u8(lib().write(doc.cfb,{type:'array'}));const check=parse(bytes),resultIndex=index=>Number(index)+(Number(index)>55?addedParagraphs:0)+(signatures&&Number(index)>47?signatures.added:0);
     for(const [index,patch]of Object.entries(styles)){
-      const p=check.paragraphs[resultIndex(index)],requested=stylePatch(patch);
+      if(signatures&&[45,46,47].includes(Number(index)))continue;
+      const p=check.paragraphs[resultIndex(index)],requested=stylePatch(flat(patch));
       for(const run of p.charShapes){const actual=charFormat(check.docInfo,run.id);for(const key of ['fontFamily','fontSize','bold','italic','underline','charWidth','letterSpacing'])if(requested[key]!==undefined&&(key==='fontFamily'?fontKey(actual[key])!==fontKey(requested[key]):actual[key]!==requested[key]))fail('생성한 한글 문서의 글꼴을 확인하지 못했습니다.');
         if(requested.charWidth!==undefined&&!actual.charWidths.every(value=>value===requested.charWidth)||requested.letterSpacing!==undefined&&!actual.letterSpacings.every(value=>value===requested.letterSpacing))fail('생성한 한글 문서의 언어별 글자 간격을 확인하지 못했습니다.');
       }
       const actual=paraFormat(check.docInfo,p.paraShapeId);for(const key of ['textAlign','lineHeight',...Object.keys(PARA_DISTANCES)])if(requested[key]!==undefined&&actual[key]!==requested[key])fail('생성한 한글 문서의 문단 간격을 확인하지 못했습니다.');
     }
-    if(check.paragraphs.length!==doc.paragraphs.length+addedParagraphs)fail('생성한 한글 문서의 문단 수를 확인하지 못했습니다.');for(const [index,value]of expected)if(check.paragraphs[resultIndex(index)].rawText!==value)fail('생성한 한글 문서의 입력값을 확인하지 못했습니다.');
+    if(check.paragraphs.length!==doc.paragraphs.length+addedParagraphs+(signatures?.added||0))fail('생성한 한글 문서의 문단 수를 확인하지 못했습니다.');for(const [index,value]of expected)if(!(signatures&&[45,46,47].includes(index))&&check.paragraphs[resultIndex(index)].rawText!==value)fail('생성한 한글 문서의 입력값을 확인하지 못했습니다.');
+    if(signatures)signatures.entries.forEach((item,i)=>{const p=check.paragraphs[46+i];if(p.rawText!==item.text+'\r'||p.paraShapeId!==item.paraId||JSON.stringify(p.charShapes)!==JSON.stringify(item.runs))fail('생성한 한글 문서의 개별 서명 서식을 확인하지 못했습니다.');});
     if(addedParagraphs)for(let row=1;row<facilityRows.length;row++)for(let col=0;col<5;col++)if(check.paragraphs[56+(row-1)*5+col]?.rawText!==facilityRows[row][col]+'\r')fail('생성한 한글 문서의 시설 행을 확인하지 못했습니다.');
     return new Blob([bytes],{type:MIME});
   }

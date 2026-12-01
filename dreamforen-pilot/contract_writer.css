@@ -133,3 +133,10 @@
 }
 @media(max-width:720px){#dfcdPage .dfcw-editing-layout>.dfcw-formatbar{top:190px;max-height:30dvh}#dfcdPage .dfcw-formatbar textarea{font-size:16px}#dfcdPage .dfcw-formatbar .dfcw-spacing-panel{grid-template-columns:1fr 1fr}}
 @media print{#dfcdPage .dfcw-editor.dfcw-editing-layout{display:block}#dfcdPage .dfcw-editing-layout>.dfcw-formatbar{display:none!important}}
+
+/* Follow the real page or popup scroll even under overflow-x:hidden shells. */
+#dfcdPage .dfcw-editing-layout>.dfcw-formatbar.dfcw-follow-tools{position:relative!important;top:auto!important;transform:translate3d(0,var(--dfcw-tools-shift,0px),0);will-change:transform;overscroll-behavior:contain;scrollbar-gutter:stable}
+#dfcdPage .dfcw-formatbar .dfcw-format-range{display:grid;grid-template-columns:minmax(0,1fr);width:100%;gap:4px;font-size:12px}
+#dfcdPage .dfcw-format-range[hidden]{display:none!important}
+#dfcdPage .dfcw-format-range select{width:100%;max-width:none}
+@media print{#dfcdPage .dfcw-formatbar.dfcw-follow-tools{transform:none!important}}

@@ -304,6 +304,7 @@
       }
       assert();
       const linkError=await linkTable(saved.id,c);if(linkError)warnings.push('계약의 연결은 저장됐지만 연결표 갱신에 실패했습니다. 다음 저장 시 다시 반영됩니다.');
+      global.DF_CONTRACT_NUMBER_SYNC?.acceptSaved(saved);
       dfV68ContractState.loaded=false;dfV68ContractState.selectedId=saved.id;
       if(editing===state){dfV69CloseContractModal();editing=null;}
       try{if(await dfV70RefreshCompaniesOnline(false)===false)throw Error('refresh failed');await dfV68LoadContracts();}catch(e){warnings.push('화면 새로고침에 실패했습니다. 새로고침 후 저장 내용을 확인해주세요.');}
@@ -337,3 +338,4 @@
   if(typeof module!=='undefined'&&module.exports)module.exports=global.DFContractSites;
   if(global.document){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(init,500),{once:true});else init();}
 })(typeof window!=='undefined'?window:globalThis);
+

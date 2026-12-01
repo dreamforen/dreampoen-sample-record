@@ -38,7 +38,28 @@
   for(const [key,[min,max]]of Object.entries(limits)){const v=value[key];if(v!==''&&v!==null&&(typeof v==='number'||typeof v==='string')&&Number.isFinite(Number(v))&&Number(v)>=min&&Number(v)<=max)out[key]=['charWidth','letterSpacing','lineHeight'].includes(key)?Math.round(Number(v)):Math.round(Number(v)*200)/200;}
   return out;
  }
- function cleanStyles(value,indices){const out={};for(const [key,format]of Object.entries(value||{})){if(!/^\d+$/.test(key)||!indices.has(Number(key)))continue;const next=cleanFormat(format);if(Object.keys(next).length)out[key]=next;}return out;}
+ const signatureParts=index=>Number(index)===46?['client','provider','clientContinuation','providerContinuation']:['client','provider'];
+ const partLabel=part=>({client:'의뢰기관',provider:'드림포이엔',clientContinuation:'의뢰기관 주소 다음 줄',providerContinuation:'드림포이엔 주소 다음 줄'})[part]||'';
+ function cleanStyles(value,indices){const out={};for(const [key,format]of Object.entries(value||{})){if(!/^\d+$/.test(key)||!indices.has(Number(key)))continue;const next=cleanFormat(format);if([45,46,47].includes(Number(key))&&format?.parts&&typeof format.parts==='object'&&!Array.isArray(format.parts)){const parts={};for(const part of signatureParts(key)){const patch=cleanFormat(format.parts[part]);if(Object.keys(patch).length)parts[part]=patch;}if(Object.keys(parts).length)next.parts=parts;}if(Object.keys(next).length)out[key]=next;}return out;}
+ function followToolbar(host,toolbar){
+  // An overflow-x:hidden ancestor creates a non-scrolling sticky container.
+  // Keep the panel in its grid column and move it with the actual scrollport.
+  let queued=0,shift=0,disposed=false;
+  const view=host.ownerDocument.defaultView,viewport=view.visualViewport;
+  toolbar.classList.add('dfcw-follow-tools');
+  const update=()=>{queued=0;if(disposed||!host.isConnected||!toolbar.isConnected)return;const area=host.getBoundingClientRect();if(!area.width||!area.height)return;
+   const edge=viewport?.offsetTop||0,height=viewport?.height||view.innerHeight;
+   let top=edge+12;for(const bar of host.closest('#dfcdPage')?.querySelectorAll('.dfcw-tabs,.dfcw-tools')||[]){const r=bar.getBoundingClientRect();if(r.bottom>top&&r.top<=top&&r.bottom<edge+height*.45)top=r.bottom+8;}
+   const available=Math.max(100,height-(top-edge)-12),limit=view.matchMedia('(max-width:900px)').matches?Math.min(available,height*.34):available;
+   const maxHeight=Math.round(limit)+'px';if(toolbar.style.maxHeight!==maxHeight)toolbar.style.maxHeight=maxHeight;
+   const rect=toolbar.getBoundingClientRect(),natural=rect.top-shift,next=Math.max(0,Math.min(top-natural,area.bottom-natural-rect.height-8));
+   if(Math.abs(next-shift)>.25){shift=next;toolbar.style.setProperty('--dfcw-tools-shift',shift+'px');}
+  };
+  const schedule=()=>{if(!disposed&&!queued)queued=view.requestAnimationFrame(update);};
+  view.addEventListener('scroll',schedule,true);view.addEventListener('resize',schedule);viewport?.addEventListener('resize',schedule);viewport?.addEventListener('scroll',schedule);
+  const resize=new view.ResizeObserver(schedule);resize.observe(host);resize.observe(toolbar);schedule();
+  return {update:schedule,destroy(){disposed=true;view.cancelAnimationFrame(queued);resize.disconnect();view.removeEventListener('scroll',schedule,true);view.removeEventListener('resize',schedule);viewport?.removeEventListener('resize',schedule);viewport?.removeEventListener('scroll',schedule);toolbar.classList.remove('dfcw-follow-tools');toolbar.style.removeProperty('--dfcw-tools-shift');toolbar.style.removeProperty('max-height');}};
+ }
  function formatParagraph(p,format){
   const f=cleanFormat(format),all=[p,...p.querySelectorAll('span')],props={fontFamily:'font-family',fontSize:'font-size',bold:'font-weight',italic:'font-style',underline:'text-decoration'};
   for(const [key,property]of Object.entries(props))if(Object.prototype.hasOwnProperty.call(f,key)){
@@ -66,7 +87,7 @@
   let composingParagraph=null,pendingParagraph=null,compositionTimer=null,explicitComposition=false;
   let facilityEditor=null,panelDraft=null,panelComposing=false,savedCaret=null;
   const cancelPending=()=>{if(compositionTimer!==null)root.clearTimeout(compositionTimer);compositionTimer=null;composingParagraph=null;pendingParagraph=null;explicitComposition=false;};
-  const validIndices=new Set(native.paragraphs.map(p=>Number(p.index)));let styles=cleanStyles(options.styles,validIndices),selected=null;
+  const validIndices=new Set(native.paragraphs.map(p=>Number(p.index)));let styles=cleanStyles(options.styles,validIndices),selected=null,selectedPart=null;
   const changes=()=>model.buildChanges(type,common,overrides);
   const parser=new DOMParser(),doc=parser.parseFromString(source.html,'text/html');
   doc.querySelectorAll('script,iframe,object,embed').forEach(n=>n.remove());doc.querySelectorAll('link[rel=stylesheet]').forEach(n=>n.remove());
@@ -100,6 +121,8 @@
   const resetBreaks=document.createElement('button');resetBreaks.type='button';resetBreaks.className='dfcw-reset-breaks';resetBreaks.textContent='줄바꿈 초기화';resetBreaks.hidden=!supportsBreaks;toolbar.append(resetBreaks);
   const facilityPanel=document.createElement('section');facilityPanel.className='dfcw-facility-panel';facilityPanel.hidden=type!=='plan';toolbar.append(facilityPanel);
   const title=document.createElement('strong');title.className='dfcw-format-heading';title.textContent='문서 수정';toolbar.prepend(title);
+  const rangePanel=document.createElement('label');rangePanel.className='dfcw-format-range';rangePanel.textContent='수정 범위 ';rangePanel.hidden=true;
+  const rangeSelect=document.createElement('select');rangeSelect.setAttribute('aria-label','하단 정보 수정 범위');rangePanel.append(rangeSelect);toolbar.querySelector('.dfcw-format-target').after(rangePanel);
   const scroll=document.createElement('div');scroll.className='dfcw-paper-scroll';scroll.append(frame);host.classList.add('dfcw-editing-layout');host.replaceChildren(toolbar,scroll);
   let cancelLoad;
   const ready=new Promise((resolve,reject)=>{cancelLoad=()=>reject(Error('문서 작성 화면이 닫혔습니다.'));frame.onload=()=>{if(destroyed||!host.isConnected||!frame.isConnected)return cancelLoad();resolve();};frame.onerror=()=>reject(Error('원본 문서 화면을 열지 못했습니다.'));});
@@ -115,23 +138,24 @@
   for(const p of content.querySelectorAll('p[data-hwp-p]')){const info=byIndex.get(Number(p.dataset.hwpP));run.className='lang-ko charshape-'+(info?.charShapes?.[0]?.id||0);probe.className=p.className;const size=content.defaultView.getComputedStyle(run).fontSize;if(size)p.style.fontSize=size;}
   probe.remove();signatureColumns(content,type,common);
   const originalInline=new Map([...content.querySelectorAll('[data-hwp-p]')].map(p=>[p.dataset.hwpP,Object.fromEntries(['font-family','font-size','font-weight','font-style','text-decoration','text-align','letter-spacing','line-height','text-indent','padding-left','margin-left','margin-right','margin-top','margin-bottom','transform','transform-origin','width'].map(k=>[k,{value:p.style.getPropertyValue(k),priority:p.style.getPropertyPriority(k)}]))]));
-  const decorate=()=>{signatureColumns(content,type,common);for(const p of content.querySelectorAll('[data-hwp-p]')){formatParagraph(p,styles[p.dataset.hwpP]);if(p.hasAttribute('data-hwp-editable')&&!p.hasAttribute('data-facility-cell'))caretEnd(p);}root.DF_CONTRACT_FORM_LAYOUT?.apply(content,type,{native,common});};decorate();
+  const decorate=()=>{signatureColumns(content,type,common);for(const p of content.querySelectorAll('[data-hwp-p]')){formatParagraph(p,styles[p.dataset.hwpP]);for(const part of p.querySelectorAll(':scope>.dfcfl-sign-piece'))formatParagraph(part,styles[p.dataset.hwpP]?.parts?.[part.dataset.signaturePart]);if(p.hasAttribute('data-hwp-editable')&&!p.hasAttribute('data-facility-cell'))caretEnd(p);}root.DF_CONTRACT_FORM_LAYOUT?.apply(content,type,{native,common});};decorate();
   const size=()=>{if(!destroyed&&frame.isConnected)frame.style.height=Math.ceil(body.getBoundingClientRect().height+12)+'px';};
   const observer=new ResizeObserver(size);observer.observe(body);content.fonts?.ready.then(()=>{if(!destroyed){decorate();size();}});body.querySelectorAll('img').forEach(img=>img.addEventListener('load',size));
   const editingText=p=>p.textContent.replace(/\r\n?/g,'\n');
   const lastCommitted=new Map([...content.querySelectorAll('[data-hwp-p]')].map(p=>[Number(p.dataset.hwpP),editingText(p)]));
-  const currentFormat=()=>({...byIndex.get(Number(selected))?.format,...styles[selected]});
+  const currentFormat=()=>{const base={...byIndex.get(Number(selected))?.format,...cleanFormat(styles[selected])};if(!selectedPart)return base;for(const key of ['marginLeft','marginRight','spaceBefore','spaceAfter','textIndent'])delete base[key];base.textAlign='left';return {...base,...styles[selected]?.parts?.[selectedPart]};};
   const syncToolbar=({refreshText=false}={})=>{
-   const p=selected&&content.querySelector('[data-hwp-p="'+selected+'"]'),f=currentFormat();toolbar.querySelector('.dfcw-format-target').textContent=p?.getAttribute('aria-label')||'수정할 문단 선택';
+   const p=selected&&content.querySelector('[data-hwp-p="'+selected+'"]'),f=currentFormat(),part=selectedPart&&p?.querySelector('[data-signature-part="'+selectedPart+'"]');toolbar.querySelector('.dfcw-format-target').textContent=(p?.getAttribute('aria-label')||'수정할 문단 선택')+(selectedPart?' · '+partLabel(selectedPart):'');
+   rangePanel.hidden=!p?.classList.contains('dfcfl-signature');if(!rangePanel.hidden){const options=signatureParts(selected).filter(key=>p.querySelector('[data-signature-part="'+key+'"]'));rangeSelect.innerHTML='<option value="">문단 전체</option>'+options.map(key=>'<option value="'+key+'">'+partLabel(key)+'</option>').join('');rangeSelect.value=selectedPart||'';}
    toolbar.querySelectorAll('button,input,select,textarea').forEach(n=>{if(!facilityPanel.contains(n))n.disabled=!enabled||!p||!!composingParagraph;});
    const canText=!!p?.hasAttribute('data-hwp-editable')&&!p.hasAttribute('data-hwp-break-only')&&!p.hasAttribute('data-facility-cell');
    textEditor.readOnly=!canText;textEditor.disabled=!enabled||!p||!!composingParagraph;
    textPanel.firstChild.textContent=p?.hasAttribute('data-hwp-break-only')?'자동 입력 내용 · 줄바꿈 조정':'선택한 문단 내용';
-   if((refreshText||document.activeElement!==textEditor)&&!panelComposing)textEditor.value=p?.textContent||'';
+   if((refreshText||document.activeElement!==textEditor)&&!panelComposing)textEditor.value=(part||p)?.textContent||'';
    resetBreaks.disabled=!enabled||!p?.hasAttribute('data-hwp-editable')||!!composingParagraph;
    facilityEditor?.setEditable(enabled&&!composingParagraph);
    breakButton.disabled=breakButton.disabled||!p?.hasAttribute('data-hwp-editable')||!supportsBreaks;
-   const face=toolbar.querySelector('select'),font=f.fontFamily||'';if(font&&![...face.options].some(o=>o.value===font)){const o=document.createElement('option');o.value=font;o.textContent=font;face.append(o);}face.value=font;if(document.activeElement!==toolbar.querySelector('input'))toolbar.querySelector('input').value=f.fontSize??'';
+   const face=toolbar.querySelector('select[aria-label="글꼴"]'),font=f.fontFamily||'';if(font&&![...face.options].some(o=>o.value===font)){const o=document.createElement('option');o.value=font;o.textContent=font;face.append(o);}face.value=font;if(document.activeElement!==toolbar.querySelector('input'))toolbar.querySelector('input').value=f.fontSize??'';
    for(const b of toolbar.querySelectorAll('[aria-pressed]'))b.setAttribute('aria-pressed',String(f[b.dataset.format]===true));
    for(const input of spacingPanel.querySelectorAll('input'))if(document.activeElement!==input)input.value=f[input.dataset.spacing]??'';
   };
@@ -139,12 +163,13 @@
   const emit=index=>options.onChange?.({type,index,text:overrides[index]??content.querySelector('[data-hwp-p="'+index+'"]')?.textContent??'',commonPatch:{},overrides:{...overrides},styles:JSON.parse(JSON.stringify(styles))});
   const applyFormat=(patch,reset=false)=>{
    flushPending();const p=selected&&content.querySelector('[data-hwp-p="'+selected+'"]');if(!enabled||!p||destroyed)return;
-   if(reset)delete styles[selected];else{const next=cleanFormat({...styles[selected],...patch});if(Object.keys(next).length)styles[selected]=next;else delete styles[selected];}
+   if(selectedPart){const next={...(styles[selected]||{})},parts={...(next.parts||{})};if(reset)delete parts[selectedPart];else{const local=cleanFormat({...parts[selectedPart],...patch});if(Object.keys(local).length)parts[selectedPart]=local;else delete parts[selectedPart];}if(Object.keys(parts).length)next.parts=parts;else delete next.parts;if(Object.keys(next).length)styles[selected]=next;else delete styles[selected];}
+   else if(reset)delete styles[selected];else{const next={...cleanFormat({...styles[selected],...patch})};if(styles[selected]?.parts)next.parts=styles[selected].parts;if(Object.keys(next).length)styles[selected]=next;else delete styles[selected];}
    const text=p.textContent,offset=selectionOffset(p);p.innerHTML=originals.get(Number(selected))||'';replaceText(p,text);for(const [key,old]of Object.entries(originalInline.get(selected)||{}))if(old.value)p.style.setProperty(key,old.value,old.priority);else p.style.removeProperty(key);
    decorate();facilityEditor?.refreshStyles?.();if(document.activeElement===frame)restoreSelection(p,offset);syncToolbar();emit(Number(selected));size();
   };
   toolbar.querySelectorAll('button[data-format]').forEach(b=>{b.addEventListener('mousedown',e=>e.preventDefault());b.addEventListener('click',()=>{const key=b.dataset.format;if(key==='reset')applyFormat({},true);else if(['left','center','right'].includes(key))applyFormat({textAlign:key});else applyFormat({[key]:!(currentFormat()[key]===true)});});});
-  toolbar.querySelector('select').addEventListener('change',e=>applyFormat({fontFamily:e.target.value||null}));
+  toolbar.querySelector('select[aria-label="글꼴"]').addEventListener('change',e=>applyFormat({fontFamily:e.target.value||null}));
   const fontSizeInput=toolbar.querySelector('input');
   fontSizeInput.addEventListener('input',e=>{const value=Number(e.target.value);if(e.target.value!==''&&(!Number.isFinite(value)||value<6||value>96))return;applyFormat({fontSize:e.target.value===''?null:value});});
   fontSizeInput.addEventListener('change',e=>{const value=Number(e.target.value);if(e.target.value!==''&&(!Number.isFinite(value)||value<6||value>96)){syncToolbar();return;}applyFormat({fontSize:e.target.value===''?null:value});});
@@ -154,8 +179,9 @@
    if(!p||!p.hasAttribute('data-hwp-editable'))return;const prefix=range.cloneRange();prefix.selectNodeContents(p);prefix.setEnd(range.startContainer,range.startOffset);const through=range.cloneRange();through.selectNodeContents(p);through.setEnd(range.endContainer,range.endOffset);savedCaret={index:p.dataset.hwpP,start:prefix.toString().length,end:through.toString().length};
   }
   content.addEventListener('selectionchange',rememberCaret);
-  body.addEventListener('focusin',event=>{const p=event.target.closest('[data-hwp-format]');if(p){selected=p.dataset.hwpP;syncToolbar();}});
-  body.addEventListener('click',event=>{const p=event.target.closest('[data-hwp-format]');if(p){selected=p.dataset.hwpP;syncToolbar();}});
+  const selectTarget=event=>{const p=event.target.closest('[data-hwp-format]');if(p){const part=event.target.closest('[data-signature-part]');selectedPart=part?.dataset.signaturePart||(p.classList.contains('dfcfl-signature')?(selected===p.dataset.hwpP?selectedPart:'client'):null);selected=p.dataset.hwpP;syncToolbar();}};
+  body.addEventListener('focusin',selectTarget);body.addEventListener('click',selectTarget);
+  rangeSelect.addEventListener('change',()=>{selectedPart=rangeSelect.value||null;syncToolbar({refreshText:true});});
   function insertPlain(p,text,{restoreSaved=false}={}){
    if(!enabled||destroyed||!p?.hasAttribute('data-hwp-editable'))return false;
    if(p.hasAttribute('data-facility-cell')&&facilityEditor&&text==='\n'){const changed=facilityEditor.insertLineBreak(p,savedCaret?.index===p.dataset.hwpP?savedCaret:undefined);rememberCaret();syncToolbar({refreshText:true});return changed;}
@@ -238,11 +264,11 @@
     if(!enabled||destroyed)return;common.facilities=rows;for(let index=51;index<=55;index++){delete overrides[index];const p=content.querySelector('[data-hwp-p="'+index+'"]');if(p)lastCommitted.set(index,editingText(p));}
     options.onChange?.({type,commonPatch:{facilities:JSON.parse(JSON.stringify(rows))},overrides:{...overrides},styles:JSON.parse(JSON.stringify(styles))});size();
    }});
-  }syncToolbar();size();
-  return {destroy(){destroyed=true;cancelPending();facilityEditor?.destroy();observer.disconnect();host.classList.remove('dfcw-editing-layout');toolbar.remove();scroll.remove();},setEditable,changes,flushPending,styles:()=>JSON.parse(JSON.stringify(styles)),
+  }syncToolbar();size();const follow=followToolbar(host,toolbar);
+  return {destroy(){destroyed=true;cancelPending();facilityEditor?.destroy();follow.destroy();observer.disconnect();host.classList.remove('dfcw-editing-layout');toolbar.remove();scroll.remove();},setEditable,changes,flushPending,styles:()=>JSON.parse(JSON.stringify(styles)),
    html(){flushPending();const copy=content.documentElement.cloneNode(true);copy.querySelectorAll('[contenteditable]').forEach(p=>{p.removeAttribute('contenteditable');p.removeAttribute('role');p.removeAttribute('aria-readonly');});return '<!doctype html>'+copy.outerHTML;},frame,
-   update(values){if(values.common)common={...values.common};if(values.overrides)overrides={...values.overrides};if(values.styles)styles=cleanStyles(values.styles,validIndices);facilityEditor?.update(model.facilityRows(common,overrides));},
+   update(values){if(values.common)common={...values.common};if(values.overrides)overrides={...values.overrides};if(values.styles)styles=cleanStyles(values.styles,validIndices);const next=changes();for(const p of content.querySelectorAll('[data-hwp-p]')){const index=Number(p.dataset.hwpP);if(Object.prototype.hasOwnProperty.call(next,index)&&!p.contains(content.activeElement)&&!p.hasAttribute('data-facility-cell')){p.innerHTML=originals.get(index)||'';replaceText(p,next[index]);lastCommitted.set(index,editingText(p));}}facilityEditor?.update(model.facilityRows(common,overrides));decorate();syncToolbar();size();follow.update();},
   };
  }
- root.DF_CONTRACT_FORM_EDITOR={mount,_test:{replaceText,showText,retainAnchors,signatureColumns,cleanFormat,cleanStyles,formatParagraph}};
+ root.DF_CONTRACT_FORM_EDITOR={mount,_test:{replaceText,showText,retainAnchors,signatureColumns,cleanFormat,cleanStyles,formatParagraph,followToolbar}};
 })(window);
