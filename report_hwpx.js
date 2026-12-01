@@ -93,6 +93,35 @@
     if(expected&&before.some(function(key,i){return key&&key!==after[i];}))throw Error("이 접수번호에 연결된 채취기록이 바뀌었습니다. 목록을 새로고침한 뒤 다시 열어주세요.");
     return row;
   }
+  // This is an advisory check at an explicit save action only. It never
+  // marks old reports, changes dates, or alters reception/measurement records.
+  async function readReportReception(ctx,receipt){
+    requireReportContext(ctx);receipt=clean(receipt);
+    var guard=window.DF_REPORT_DATE_GUARD,dates=new Set();
+    if(!receipt||!guard)return {state:"unavailable",date:"",dates:[]};
+    try{
+      for(var from=0;;from+=500){
+        var result=await ctx.db.from("qpf_17_04_entries").select("id,measurement_no,sample_receipt_date,updated_at").eq("measurement_no",receipt).is("archived_at",null).range(from,from+499);
+        requireReportContext(ctx);if(result.error)throw result.error;
+        var rows=result.data||[];rows.forEach(function(row){if(String(row.measurement_no)!==receipt)return;var date=guard.cleanDate(row.sample_receipt_date);if(date)dates.add(date);});
+        if(rows.length<500)break;
+      }
+      var values=Array.from(dates).sort();return {state:values.length===1?"known":values.length?"ambiguous":"unavailable",date:values.length===1?values[0]:"",dates:values};
+    }catch(error){requireReportContext(ctx);diag("warn","접수일 비교 보류",clean(error.message||error));return {state:"unavailable",date:"",dates:[]};}
+  }
+  async function checkReportDateWarning(w,ctx){
+    if(state.wizard!==w)return false;
+    // Issued records are not retrospectively reclassified by this warning.
+    if(w.report&&w.report.status==="issued"||!clean(w.form.analysis_period))return true;
+    var guard=window.DF_REPORT_DATE_GUARD;if(!guard)return true;
+    var period=clean(w.form.analysis_period),receipt=sourceReceipt(w.source),reception=await readReportReception(ctx,receipt);
+    requireReportContext(ctx);if(state.wizard!==w)return false;
+    if(period!==clean(w.form.analysis_period)||receipt!==sourceReceipt(w.source))throw Error("작성 내용이 변경되었습니다. 다시 저장해주세요.");
+    if(reception.state!=="known")return true;
+    var checked=guard.validate(w.form,reception.date);if(checked.state!=="before_receipt")return true;
+    var accepted=window.confirm("분석기간을 확인해주세요.\n\n접수번호: "+receipt+"\n시료 접수일: "+reception.date+"\n분석 시작일: "+checked.start+"\n\n분석 시작일이 시료 접수일보다 빠릅니다.\n접수일 또는 분석기간을 수정하려면 취소를 눌러주세요.\n확인을 누르면 현재 입력값으로 계속 진행합니다.");
+    requireReportContext(ctx);return state.wizard===w&&accepted;
+  }
   function geometryApi(){var api=window.DF_REPORT_GEOMETRY;if(!api)throw Error("굴뚝 규격 연결 기능을 불러오지 못했습니다. 화면을 새로고침해주세요.");return api;}
   function samplingApi(){var api=window.DF_REPORT_SAMPLING;if(!api)throw Error("채취기록 연동 기능을 불러오지 못했습니다. 화면을 새로고침해주세요.");return api;}
   function geometryField(path){return path==='request.height'||path==='request.diameter';}
@@ -846,6 +875,7 @@
         if(changes.length||fieldChanges.length){recordLinkedChanges(w,changes,fieldChanges);w.reviewChanges=!!w.applied.size;return;}
         w.reviewChanges=false;
       }
+      if(!await checkReportDateWarning(w,ctx))return;
       var blob=generate?await generateHwpx(w.form):null;requireReportContext(ctx);if(state.wizard!==w)return;
       var report=await persistReport();if(!generate){w.applied.clear();window.alert("입력값을 저장했습니다. 기존 접수·LAB 원본은 변경하지 않았습니다.");renderWizard();return;}var file=await storeGeneratedFile(report,blob);downloadBlob(blob,file.file_name);state.wizard=null;var refreshWarning=await refreshStoredReportFiles(report.id,ctx);render();window.alert("원본 양식의 HWPX를 생성하고 웹에 v"+file.version_no+"으로 저장했습니다.\n다운로드한 파일은 한글에서 자유롭게 수정할 수 있습니다."+refreshWarning);}
     catch(error){window.alert((generate?"HWPX 생성·저장 실패":"입력값 저장 실패")+"\n\n"+migrationMessage(error));}
@@ -1047,6 +1077,6 @@
   };
   function init(){loadFilters();legacy=window.DF_REPORT_WRITER||{};
     if(referenceManager())referenceManager().configure({wizard:function(){return state.wizard;},database:database,currentUser:currentUser,needAction:needAction,persist:persistReport,render:renderWizard,download:downloadBlob,recovered:function(report){rememberReport(report);}});
-    if(templateManager())templateManager().configure({database:database,currentUser:currentUser,companies:sourceCompanies,downloadBlob:downloadBlob,onChanged:function(){render();}});window.DF_REPORT_WRITER=Object.assign({},legacy,{version:VERSION,navigation:navigation,openReports:openReports,healthHwpx:health,_hwpxTest:{folderHistory:{currentMonth:currentMonth,reset:resetFolderHistory,load:loadFolderPeriod,view:historyView,page:historyPage,data:historyData,render:renderCompanyFolder,open:openCompanyFolder,get:function(){return activeFolderHistory();}},folderLookup:folderLookup,loadData:loadData,refreshReportFiles:refreshReportFiles,syncCompanyBasics:syncCompanyBasics,loadCompanyBasics:loadCompanyBasics,findCompany:findCompany,companyGroups:companyGroups,mapTemplateValues:mapTemplateValues,unitIssues:unitIssues,onePageIssues:onePageIssues,setNamedCell:setNamedCell,replacePlaceholder:replacePlaceholder,generateHwpx:generateHwpx,embedCompanySeal:embedCompanySeal,currentDownloadBlob:currentDownloadBlob,compactResultTime:compactResultTime,formatMethod:formatMethod,withUnit:withUnit,resultUnit:resultUnit,reportStoragePath:reportStoragePath,completeReport:completeReport,reportCompletionIssues:reportCompletionIssues,invalidateCompletedReport:invalidateCompletedReport,persistReport:persistReport,state:state,applyCommonMethod:applyCommonMethod,applyCommonMethods:applyCommonMethods,updateResultField:updateResultField,openWizard:openWizard,renderWizard:renderWizard,reconnectTemplate:reconnectTemplate,archiveFile:archiveFile,nextVersion:nextVersion,uploadFileRecord:uploadFileRecord,storeGeneratedFile:storeGeneratedFile,prepareReportBlob:prepareReportBlob,createStandardizedVersion:createStandardizedVersion,latestBrandingCandidates:latestBrandingCandidates,applyReportBranding:applyReportBranding,saveWizard:saveWizard,uploadRevisions:uploadRevisions,openHwpxImagePreview:openHwpxImagePreview,renderCompanyFolder:renderCompanyFolder,bulkCandidates:bulkCandidates,bulkFileName:bulkFileName,downloadCompanyHwpx:downloadCompanyHwpx}});diag("info","HWPX 간편 성적서 모듈 준비 완료","시설별 원본 양식 자동 연결 · 셀 병합 보존 · 저장 파일 버전 유지");}
+    if(templateManager())templateManager().configure({database:database,currentUser:currentUser,companies:sourceCompanies,downloadBlob:downloadBlob,onChanged:function(){render();}});window.DF_REPORT_WRITER=Object.assign({},legacy,{version:VERSION,navigation:navigation,openReports:openReports,healthHwpx:health,_hwpxTest:{readReportReception:readReportReception,checkReportDateWarning:checkReportDateWarning,folderHistory:{currentMonth:currentMonth,reset:resetFolderHistory,load:loadFolderPeriod,view:historyView,page:historyPage,data:historyData,render:renderCompanyFolder,open:openCompanyFolder,get:function(){return activeFolderHistory();}},folderLookup:folderLookup,loadData:loadData,refreshReportFiles:refreshReportFiles,syncCompanyBasics:syncCompanyBasics,loadCompanyBasics:loadCompanyBasics,findCompany:findCompany,companyGroups:companyGroups,mapTemplateValues:mapTemplateValues,unitIssues:unitIssues,onePageIssues:onePageIssues,setNamedCell:setNamedCell,replacePlaceholder:replacePlaceholder,generateHwpx:generateHwpx,embedCompanySeal:embedCompanySeal,currentDownloadBlob:currentDownloadBlob,compactResultTime:compactResultTime,formatMethod:formatMethod,withUnit:withUnit,resultUnit:resultUnit,reportStoragePath:reportStoragePath,completeReport:completeReport,reportCompletionIssues:reportCompletionIssues,invalidateCompletedReport:invalidateCompletedReport,persistReport:persistReport,state:state,applyCommonMethod:applyCommonMethod,applyCommonMethods:applyCommonMethods,updateResultField:updateResultField,openWizard:openWizard,renderWizard:renderWizard,reconnectTemplate:reconnectTemplate,archiveFile:archiveFile,nextVersion:nextVersion,uploadFileRecord:uploadFileRecord,storeGeneratedFile:storeGeneratedFile,prepareReportBlob:prepareReportBlob,createStandardizedVersion:createStandardizedVersion,latestBrandingCandidates:latestBrandingCandidates,applyReportBranding:applyReportBranding,saveWizard:saveWizard,uploadRevisions:uploadRevisions,openHwpxImagePreview:openHwpxImagePreview,renderCompanyFolder:renderCompanyFolder,bulkCandidates:bulkCandidates,bulkFileName:bulkFileName,downloadCompanyHwpx:downloadCompanyHwpx}});diag("info","HWPX 간편 성적서 모듈 준비 완료","시설별 원본 양식 자동 연결 · 셀 병합 보존 · 저장 파일 버전 유지");}
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();
