@@ -477,7 +477,7 @@ function dfSignup(){dfLockApp();dfShowPane('dfCloudSignupPane')}
 function dfHide(){document.getElementById('dfCloudOverlay').hidden=true;dfUnlockApp()}
 function dfStatus(t,s=''){const b=document.getElementById('dfCloudStatus'),x=document.getElementById('dfCloudStatusText');if(x)x.textContent=t;if(b)b.className='df-cloud-status'+(s?' '+s:'')}
 function dfShowSession(){const box=document.getElementById('dfUserSession'),name=document.getElementById('dfUserSessionName');if(box)box.hidden=false;if(name)name.textContent=dfCloudProfile?.name||dfCloudUser?.email||'사용자'}
-function dfHideSession(){const box=document.getElementById('dfUserSession');if(box)box.hidden=true}
+function dfHideSession(){dfV71CloseCompanyFilePreview();const box=document.getElementById('dfUserSession');if(box)box.hidden=true}
 async function dfLoadActiveProfile(user){
   const p=await dfSupabase.from('profiles').select('*').eq('id',user.id).maybeSingle();
   if(p.error)throw p.error;
@@ -4137,8 +4137,11 @@ function dfV71SafeFileName(name){
 }
 async function dfV71ListCompanyDocuments(c){
   const companyId=await dfV71ResolveCompanyUuid(c);if(!companyId)return [];
-  const {data,error}=await dfSupabase.from('company_documents').select('*').eq('company_id',companyId).order('created_at',{ascending:false});
-  if(error)throw error;return data||[];
+  const client=dfSupabase,owner=dfCloudUser?.id;
+  const {data,error}=await client.from('company_documents').select('*').eq('company_id',companyId).order('created_at',{ascending:false});
+  if(error)throw error;
+  if(owner)DFCompanyDocumentUpload.recover({client,userId:owner,companyId,isCurrent:()=>dfSupabase===client&&dfCloudUser?.id===owner}).catch(()=>{});
+  return data||[];
 }
 async function dfV71RenderCompanyDocuments(c){
   const box=document.getElementById('companyDocList');if(!box)return;
@@ -4157,24 +4160,77 @@ async function dfV71RenderCompanyDocuments(c){
     box.innerHTML=`<div class="company-doc-empty">첨부문서 DB 준비가 필요합니다.<br><small>${companyEsc(e.message||e)}</small></div>`;
   }
 }
+function dfV71DocStatus(message){
+  const status=document.createElement('div');
+  status.className='company-doc-uploading';
+  status.setAttribute('role','status');
+  status.textContent=message;
+  document.getElementById('companyDocList')?.before(status);
+  return status;
+}
+const dfV71UploadsInProgress=new Set();
 async function dfV71UploadCompanyDocument(c,docType,file){
   if(!dfMenuRequire('company','upload'))return;
-  const box=document.getElementById('companyDocList');
-  if(!dfSupabase||!dfCloudUser){alert('온라인 DB 로그인 후 업로드할 수 있습니다.');return}
+  const client=dfSupabase,actor=dfCloudUser?.id,box=document.getElementById('companyDocList');
+  if(!client||!actor){alert('온라인 DB 로그인 후 업로드할 수 있습니다.');return;}
+  const isCurrent=()=>client===dfSupabase&&actor===dfCloudUser?.id;
+  const status=dfV71DocStatus('첨부문서를 준비하고 있습니다.');
+  let lock;
   try{
-    if(box)box.innerHTML='<div class="company-doc-uploading">파일 업로드 중...</div>';
-    const companyId=await dfV71ResolveCompanyUuid(c);if(!companyId)throw Error('업체의 온라인 DB ID를 찾지 못했습니다.');
-    const safe=dfV71SafeFileName(file.name),path=`${companyId}/${safe}`;
-    const up=await dfSupabase.storage.from(DF_V71_COMPANY_DOC_BUCKET).upload(path,file,{contentType:file.type||'application/octet-stream',upsert:false});
-    if(up.error)throw up.error;
-    const ins=await dfSupabase.from('company_documents').insert({company_id:companyId,doc_type:docType,file_name:file.name,storage_path:path,mime_type:file.type||'',file_size:file.size,uploaded_by:dfCloudUser.id}).select('*').single();
-    if(ins.error){await dfSupabase.storage.from(DF_V71_COMPANY_DOC_BUCKET).remove([path]);throw ins.error}
-    await dfV71RenderCompanyDocuments(c);
-  }catch(e){alert('파일 업로드 실패\n'+(e.message||e));await dfV71RenderCompanyDocuments(c)}
+    const companyId=await dfV71ResolveCompanyUuid(c);
+    if(!companyId)throw Error('업체의 온라인 DB ID를 찾지 못했습니다.');
+    if(!isCurrent())throw DFCompanyDocumentUpload.interrupted();
+    const key=JSON.stringify([actor,companyId,docType,file.name,file.size,file.lastModified]);
+    if(dfV71UploadsInProgress.has(key))return;
+    lock=key;dfV71UploadsInProgress.add(lock);
+    const path=companyId+'/'+dfV71SafeFileName(file.name);
+    const progress=bytes=>{
+      status.textContent=bytes===file.size?'업체 첨부문서 목록에 등록하고 있습니다.':
+        file.name+' 업로드 중 · '+Math.floor(100*bytes/Math.max(1,file.size))+'%';
+    };
+    progress(0);
+    await DFCompanyDocumentUpload.save({client,companyId,userId:actor,file,docType,path,isCurrent,progress});
+    if(isCurrent()&&box===document.getElementById('companyDocList'))await dfV71RenderCompanyDocuments(c);
+  }catch(error){
+    if(isCurrent()&&error?.name!=='AbortError'){
+      const message=DFCompanyDocumentUpload.isFileSizeError(error)?'저장소의 파일당 허용 크기를 초과했습니다.':(error?.message||String(error));
+      alert('파일 업로드 실패\n'+message);
+    }
+  }finally{
+    if(lock)dfV71UploadsInProgress.delete(lock);
+    status.remove();
+  }
+}
+let dfV71PreviewVersion=0,dfV71PreviewBlobUrl='';
+function dfV71ReleasePreview(){
+  dfV71PreviewVersion++;
+  if(dfV71PreviewBlobUrl){
+    URL.revokeObjectURL(dfV71PreviewBlobUrl);
+    dfV71PreviewBlobUrl='';
+  }
 }
 async function dfV71SignedCompanyDocUrl(d){
-  const {data,error}=await dfSupabase.storage.from(DF_V71_COMPANY_DOC_BUCKET).createSignedUrl(d.storage_path,3600);
-  if(error)throw error;return data.signedUrl;
+  dfV71ReleasePreview();
+  const currentVersion=dfV71PreviewVersion,client=dfSupabase,owner=dfCloudUser?.id;
+  if(!client||!owner)throw Error('온라인 DB에 로그인한 뒤 열어주세요.');
+  const isCurrent=()=>dfV71PreviewVersion===currentVersion&&dfSupabase===client&&dfCloudUser?.id===owner;
+  let status;
+  try{
+    const pdf=await DFCompanyDocumentUpload.readPdf(client,d,isCurrent,bytes=>{
+      if(!isCurrent())throw DFCompanyDocumentUpload.interrupted();
+      if(!status)status=dfV71DocStatus('');
+      status.textContent='신고증명서 불러오는 중 · '+Math.floor(100*bytes/d.file_size)+'%';
+    });
+    if(!isCurrent())throw DFCompanyDocumentUpload.interrupted();
+    if(pdf){
+      dfV71PreviewBlobUrl=URL.createObjectURL(pdf);
+      return dfV71PreviewBlobUrl;
+    }
+    const {data,error}=await client.storage.from(DF_V71_COMPANY_DOC_BUCKET).createSignedUrl(d.storage_path,3600);
+    if(!isCurrent())throw DFCompanyDocumentUpload.interrupted();
+    if(error)throw error;
+    return data.signedUrl;
+  }finally{status?.remove();}
 }
 async function dfV71PreviewCompanyDocument(d){
   if(!d)return;
@@ -4189,18 +4245,28 @@ async function dfV71PreviewCompanyDocument(d){
     else if(mime==='application/pdf'||name.endsWith('.pdf'))body.innerHTML=`<iframe src="${companyEsc(url)}#toolbar=1"></iframe>`;
     else body.innerHTML='<div class="company-file-preview-unsupported">이 파일 형식은 브라우저 안에서 바로 미리보기가 어렵습니다.<br>[새 창 열기]로 확인해주세요.</div>';
     modal.hidden=false;
-  }catch(e){alert('파일 열람 실패\n'+(e.message||e))}
+  }catch(e){if(e?.name!=='AbortError')alert('파일 열람 실패\n'+(e.message||e))}
 }
 async function dfV71DeleteCompanyDocument(c,d){
   if(!dfMenuRequire('company','delete'))return;
   if(!d||!confirm(`"${d.file_name}" 파일을 삭제할까요?`))return;
   try{
-    const del=await dfSupabase.from('company_documents').delete().eq('id',d.id);if(del.error)throw del.error;
-    const rm=await dfSupabase.storage.from(DF_V71_COMPANY_DOC_BUCKET).remove([d.storage_path]);if(rm.error)console.warn(rm.error);
-    await dfV71RenderCompanyDocuments(c);
+    const client=dfSupabase,owner=dfCloudUser?.id,box=document.getElementById('companyDocList');
+    if(!client||!owner)throw Error('온라인 DB에 로그인한 뒤 삭제해주세요.');
+    const paths=DFCompanyDocumentUpload.pathsFor(d);
+    const removed=await client.from('company_documents').delete().eq('id',d.id).eq('company_id',d.company_id).eq('storage_path',d.storage_path).select('id');
+    if(removed.error)throw removed.error;
+    if(!removed.data?.length)throw Error('삭제할 첨부문서와 권한을 확인한 뒤 목록을 다시 열어주세요.');
+    try{
+      if(client!==dfSupabase||owner!==dfCloudUser?.id)throw DFCompanyDocumentUpload.interrupted();
+      await DFCompanyDocumentUpload.removeDeleted({client,userId:owner,row:d,paths,isCurrent:()=>client===dfSupabase&&owner===dfCloudUser?.id});
+    }catch(error){throw Error('첨부 목록에서 삭제했지만 저장소 파일을 정리하지 못했습니다. '+(error.message||error));}
+    finally{if(client===dfSupabase&&owner===dfCloudUser?.id&&box===document.getElementById('companyDocList'))await dfV71RenderCompanyDocuments(c);}
   }catch(e){alert('파일 삭제 실패\n'+(e.message||e))}
 }
 function dfV71CloseCompanyFilePreview(){
+  dfV71ReleasePreview();
+  document.getElementById('companyFileOpenNew')?.removeAttribute('href');
   const m=document.getElementById('companyFilePreviewModal');if(!m)return;
   m.hidden=true;document.getElementById('companyFilePreviewBody').innerHTML='';
 }

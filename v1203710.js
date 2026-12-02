@@ -145,7 +145,7 @@
       await renderPage(state);
       window.DF_DIAG?.info('MOBILE-PDF-PREVIEW','모바일 PDF 직접 미리보기 완료',`${d.file_name||'PDF'} · ${state.pdf.numPages}페이지`);
     }catch(error){
-      if(state&&active!==state)return;
+      if(error?.name==='AbortError'||state&&active!==state)return;
       if(modalShown&&active)showFailure(active,error);
       else alert('파일 열람 실패\n'+(error?.message||error));
     }

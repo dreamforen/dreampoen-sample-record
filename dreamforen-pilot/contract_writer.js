@@ -409,7 +409,18 @@
  async function changeType(type){if(!TYPES[type]||state.busy||state.mode==='template'&&type==='ledger')return false;if(state.formType===type)return true;flushEditor();state.formType=type;state.editorSerial++;state.editor?.destroy?.();state.editor=null;renderMeta();if(type==='ledger')await showLedger();else await mountEditor();navigationChanged();return true;}
  function filename(type,ext){return root.DF_CONTRACT_WORKFLOW.filename(type,common().client_name,ext);}
  function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
- async function hwpBlob(type){context();const who=state.owner,client=state.client,values=clone(common()),overrides=clone(state.data.documents[type]||{}),styles=clone(state.data.styles[type]||{}),changes=model().buildChanges(type,values,overrides),blob=await root.DF_CONTRACT_ORIGINAL_HWP.generate(type,changes,{styles,...(type==='plan'?{facilityRows:model().facilityRows(values,overrides)}:{})});context(who,client);return blob;}
+ async function hwpBlob(type){
+  context();
+  const who=state.owner,client=state.client,values=clone(common());
+  const overrides=clone(state.data.documents[type]||{}),options={styles:clone(state.data.styles[type]||{})};
+  if(type==='plan'){
+   options.facilityRows=model().facilityRows(values,overrides);
+   options.pageBreaks=values.plan_page_breaks||{};
+  }
+  const changes=model().buildChanges(type,values,overrides);
+  const blob=await root.DF_CONTRACT_ORIGINAL_HWP.generate(type,changes,options);
+  context(who,client);return blob;
+ }
  async function downloadHwp(type){if(state.busy)return;flushEditor();const operation=busy(true);try{download(await hwpBlob(type),filename(type,'hwp'));setStatus('한글 파일을 만들었습니다.');}finally{busy(false,operation);}}
  async function downloadSet(){if(state.busy)return;if(!root.JSZip)throw Error('압축 구성요소를 불러오지 못했습니다.');flushEditor();const operation=busy(true);try{const zip=new root.JSZip();for(const type of ['contract','plan','notice'])zip.file(filename(type,'hwp'),await (await hwpBlob(type)).arrayBuffer());const who=state.owner,client=state.client,blob=await zip.generateAsync({type:'blob',compression:'DEFLATE'});context(who,client);download(blob,filename('set','zip'));setStatus('한글 3종을 만들었습니다.');}finally{busy(false,operation);}}
  function printCurrent(){if(state.busy||state.formType==='ledger')return;if(!state.editor?.html)throw Error('인쇄할 문서를 불러오는 중입니다.');context();flushEditor();const win=root.open('about:blank','_blank');if(!win)throw Error('인쇄 창을 열 수 없습니다. 팝업을 허용해주세요.');const html=state.editor.html();win.document.open();win.document.write(html);win.document.close();win.document.title=filename(state.formType,'pdf').replace(/\.pdf$/,'');const print=()=>{if(win.document.fonts?.ready)win.document.fonts.ready.then(()=>win.print());else win.print();};if(win.document.readyState==='complete')print();else win.addEventListener('load',print,{once:true});}

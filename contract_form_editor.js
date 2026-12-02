@@ -111,6 +111,12 @@
   const faces=[...new Set(['맑은 고딕','바탕','돋움','굴림','궁서','함초롬바탕','함초롬돋움','Arial','Times New Roman',...(native.fontOptions||native.fonts||[]).map(f=>typeof f==='string'?f:f.name||f.fontFamily||'')].filter(Boolean))];
   toolbar.innerHTML='<span class="dfcw-format-target">수정할 문단 선택</span><label>글꼴 <select aria-label="글꼴"><option value="">원본 글꼴</option>'+faces.map(f=>'<option value="'+enc(f)+'">'+enc(f)+'</option>').join('')+'</select></label><label>크기 <input type="number" min="6" max="96" step="0.5" placeholder="원본" aria-label="글자 크기"></label>'+[['bold','굵게'],['italic','기울임'],['underline','밑줄'],['left','왼쪽정렬'],['center','가운데정렬'],['right','오른쪽정렬'],['reset','원본서식']].map(([k,title])=>'<button type="button" data-format="'+k+'"'+(['bold','italic','underline'].includes(k)?' aria-pressed="false"':'')+'>'+title+'</button>').join('');
   const breakButton=document.createElement('button');breakButton.type='button';breakButton.textContent='줄바꿈';breakButton.hidden=!supportsBreaks;breakButton.setAttribute('aria-label','줄바꿈');breakButton.addEventListener('mousedown',event=>event.preventDefault());toolbar.append(breakButton);
+  let pageSelect=null,pageNumber=null,pageHint=null;
+  if(type==='plan'){
+   const panel=document.createElement('label');panel.className='dfcw-page-placement';
+   panel.innerHTML='<span>문단의 쪽 배치 <small data-plan-page-number></small></span><select data-plan-page-break aria-label="문단의 쪽 배치"><option value="">자동 배치</option><option value="flow">앞 문단에 이어 쓰기</option><option value="before">이 문단부터 새 쪽</option></select><small data-plan-page-hint></small>';
+   pageSelect=panel.querySelector('select');pageNumber=panel.querySelector('[data-plan-page-number]');pageHint=panel.querySelector('[data-plan-page-hint]');toolbar.append(panel);
+  }
   const spacingToggle=document.createElement('button');spacingToggle.type='button';spacingToggle.textContent='간격 조절';spacingToggle.setAttribute('aria-expanded','false');toolbar.append(spacingToggle);
   const spacingPanel=document.createElement('div');spacingPanel.className='dfcw-spacing-panel';spacingPanel.hidden=true;spacingPanel.setAttribute('role','group');spacingPanel.setAttribute('aria-label','문단 간격');
   const spacingFields=[['letterSpacing','자간 (%)',-30,50,1],['charWidth','장평 (%)',50,200,1],['lineHeight','줄 간격 (%)',80,300,5],['textIndent','들여쓰기 (pt)',-72,144,1],['marginLeft','왼쪽 여백 (pt)',0,144,1],['marginRight','오른쪽 여백 (pt)',0,144,1],['spaceBefore','문단 앞 (pt)',0,72,1],['spaceAfter','문단 뒤 (pt)',0,72,1]];
@@ -138,7 +144,21 @@
   for(const p of content.querySelectorAll('p[data-hwp-p]')){const info=byIndex.get(Number(p.dataset.hwpP));run.className='lang-ko charshape-'+(info?.charShapes?.[0]?.id||0);probe.className=p.className;const size=content.defaultView.getComputedStyle(run).fontSize;if(size)p.style.fontSize=size;}
   probe.remove();signatureColumns(content,type,common);
   const originalInline=new Map([...content.querySelectorAll('[data-hwp-p]')].map(p=>[p.dataset.hwpP,Object.fromEntries(['font-family','font-size','font-weight','font-style','text-decoration','text-align','letter-spacing','line-height','text-indent','padding-left','margin-left','margin-right','margin-top','margin-bottom','transform','transform-origin','width'].map(k=>[k,{value:p.style.getPropertyValue(k),priority:p.style.getPropertyPriority(k)}]))]));
-  const decorate=()=>{signatureColumns(content,type,common);for(const p of content.querySelectorAll('[data-hwp-p]')){formatParagraph(p,styles[p.dataset.hwpP]);for(const part of p.querySelectorAll(':scope>.dfcfl-sign-piece'))formatParagraph(part,styles[p.dataset.hwpP]?.parts?.[part.dataset.signaturePart]);if(p.hasAttribute('data-hwp-editable')&&!p.hasAttribute('data-facility-cell'))caretEnd(p);}root.DF_CONTRACT_FORM_LAYOUT?.apply(content,type,{native,common});};decorate();
+  // Reparenting the focused paragraph can fire focusout before the new sheet is ready.
+  let decorating=false;
+  const decorate=()=>{
+   if(decorating)return;
+   decorating=true;
+   try{
+    signatureColumns(content,type,common);
+    for(const p of content.querySelectorAll('[data-hwp-p]')){
+     formatParagraph(p,styles[p.dataset.hwpP]);
+     for(const part of p.querySelectorAll(':scope>.dfcfl-sign-piece'))formatParagraph(part,styles[p.dataset.hwpP]?.parts?.[part.dataset.signaturePart]);
+     if(p.hasAttribute('data-hwp-editable')&&!p.hasAttribute('data-facility-cell'))caretEnd(p);
+    }
+    root.DF_CONTRACT_FORM_LAYOUT?.apply(content,type,{native,common});
+   }finally{decorating=false;}
+  };decorate();
   const size=()=>{if(!destroyed&&frame.isConnected)frame.style.height=Math.ceil(body.getBoundingClientRect().height+12)+'px';};
   const observer=new ResizeObserver(size);observer.observe(body);content.fonts?.ready.then(()=>{if(!destroyed){decorate();size();}});body.querySelectorAll('img').forEach(img=>img.addEventListener('load',size));
   const editingText=p=>p.textContent.replace(/\r\n?/g,'\n');
@@ -148,6 +168,15 @@
    const p=selected&&content.querySelector('[data-hwp-p="'+selected+'"]'),f=currentFormat(),part=selectedPart&&p?.querySelector('[data-signature-part="'+selectedPart+'"]');toolbar.querySelector('.dfcw-format-target').textContent=(p?.getAttribute('aria-label')||'수정할 문단 선택')+(selectedPart?' · '+partLabel(selectedPart):'');
    rangePanel.hidden=!p?.classList.contains('dfcfl-signature');if(!rangePanel.hidden){const options=signatureParts(selected).filter(key=>p.querySelector('[data-signature-part="'+key+'"]'));rangeSelect.innerHTML='<option value="">문단 전체</option>'+options.map(key=>'<option value="'+key+'">'+partLabel(key)+'</option>').join('');rangeSelect.value=selectedPart||'';}
    toolbar.querySelectorAll('button,input,select,textarea').forEach(n=>{if(!facilityPanel.contains(n))n.disabled=!enabled||!p||!!composingParagraph;});
+   if(pageSelect){
+    const eligible=!!p&&root.DF_CONTRACT_FORM_LAYOUT?.canSetPlanPageBreak?.(selected);
+    const page=eligible?p.closest('[data-form-page]')?.dataset.formPage:null;
+    pageSelect.disabled=!enabled||!eligible||!!composingParagraph;
+    pageSelect.value=eligible?common.plan_page_breaks?.[selected]||'':'';
+    pageNumber.textContent=page?page+'쪽':'';
+    pageHint.textContent=eligible?(pageSelect.value==='flow'?'앞쪽에 공간이 있으면 앞 문단에 이어집니다.':''):'본문에서 조항 제목이나 문단을 선택하세요.';
+    pageHint.hidden=!pageHint.textContent;
+   }
    const canText=!!p?.hasAttribute('data-hwp-editable')&&!p.hasAttribute('data-hwp-break-only')&&!p.hasAttribute('data-facility-cell');
    textEditor.readOnly=!canText;textEditor.disabled=!enabled||!p||!!composingParagraph;
    textPanel.firstChild.textContent=p?.hasAttribute('data-hwp-break-only')?'자동 입력 내용 · 줄바꿈 조정':'선택한 문단 내용';
@@ -160,6 +189,19 @@
    for(const input of spacingPanel.querySelectorAll('input'))if(document.activeElement!==input)input.value=f[input.dataset.spacing]??'';
   };
   const setEditable=value=>{enabled=!!value;if(!enabled)cancelPending();content.querySelectorAll('[data-hwp-editable]').forEach(n=>{n.contentEditable=enabled?(n.hasAttribute('data-hwp-break-only')?'true':'plaintext-only'):'false';n.setAttribute('aria-readonly',String(!enabled));});facilityEditor?.setEditable(enabled);syncToolbar();};setEditable(enabled);
+  pageSelect?.addEventListener('change',()=>{
+   const rule=pageSelect.value,p=selected&&content.querySelector('[data-hwp-p="'+selected+'"]');
+   if(!enabled||destroyed||composingParagraph||!p||!root.DF_CONTRACT_FORM_LAYOUT?.canSetPlanPageBreak?.(selected)||!['','flow','before'].includes(rule))return;
+   flushPending();
+   const stored=common.plan_page_breaks||{};
+   if((stored[selected]||'')===rule)return;
+   const rules={...stored};
+   if(rule)rules[selected]=rule;else delete rules[selected];
+   common.plan_page_breaks=rules;
+   decorate();size();syncToolbar();
+   options.onChange?.({type,commonPatch:{plan_page_breaks:{...rules}}});
+   p.scrollIntoView?.({block:'nearest',inline:'nearest'});
+  });
   const emit=index=>options.onChange?.({type,index,text:overrides[index]??content.querySelector('[data-hwp-p="'+index+'"]')?.textContent??'',commonPatch:{},overrides:{...overrides},styles:JSON.parse(JSON.stringify(styles))});
   const applyFormat=(patch,reset=false)=>{
    flushPending();const p=selected&&content.querySelector('[data-hwp-p="'+selected+'"]');if(!enabled||!p||destroyed)return;
@@ -257,7 +299,7 @@
   body.addEventListener('compositionend',event=>{const p=event.target.closest('[data-hwp-editable]');if(!p||!enabled||destroyed)return;composingParagraph=null;explicitComposition=false;deferComposition(p);syncToolbar();});
   body.addEventListener('input',event=>{const p=event.target.closest('[data-hwp-editable]');if(!p||!enabled||destroyed)return;if(event.isComposing){composingParagraph=p;pendingParagraph=p;return;}if(composingParagraph&&explicitComposition){pendingParagraph=p;return;}if(composingParagraph||pendingParagraph===p){composingParagraph=null;deferComposition(p);return;}commitParagraph(p);});
   body.addEventListener('focusout',()=>{
-   if(destroyed)return;flushPending();const next=changes();for(const p of content.querySelectorAll('[data-hwp-p]')){const index=Number(p.dataset.hwpP);if(!Object.prototype.hasOwnProperty.call(next,index)||p.contains(content.activeElement))continue;p.innerHTML=originals.get(index)||'';replaceText(p,next[index]);lastCommitted.set(index,editingText(p));}decorate();size();
+   if(destroyed||decorating)return;flushPending();const next=changes();for(const p of content.querySelectorAll('[data-hwp-p]')){const index=Number(p.dataset.hwpP);if(!Object.prototype.hasOwnProperty.call(next,index)||p.contains(content.activeElement))continue;p.innerHTML=originals.get(index)||'';replaceText(p,next[index]);lastCommitted.set(index,editingText(p));}decorate();size();
   });
   if(type==='plan'&&root.DF_CONTRACT_FACILITY_EDITOR?.mount){
    facilityEditor=root.DF_CONTRACT_FACILITY_EDITOR.mount({document:content,panel:facilityPanel,rows:model.facilityRows(common,overrides),editable:enabled,replaceText,onSelect:({paragraph})=>{selected=paragraph===null?null:String(paragraph);syncToolbar();},layout:()=>{decorate();size();},onChange:rows=>{

@@ -171,9 +171,10 @@
     if(all.length>=65535)fail('문서에 등록 가능한 글자모양 수를 초과했습니다.');di.addedChars.push({tag:21,level:source.level,payload:bytes});di.changed=true;return all.length;
   }
   function clonePara(di,id,patch){
-    if(patch.textAlign===undefined&&patch.lineHeight===undefined&&!Object.keys(PARA_DISTANCES).some(key=>patch[key]!==undefined))return id;
+    if(patch.keepWithNext===undefined&&patch.textAlign===undefined&&patch.lineHeight===undefined&&!Object.keys(PARA_DISTANCES).some(key=>patch[key]!==undefined))return id;
     const source=di.paraRecords[id]||di.addedParas[id-di.paraRecords.length];if(!source)fail('원본 문단모양 참조를 찾지 못했습니다.');
     const bytes=copy(source.payload),v=view(bytes);let property=v.getUint32(0,true);
+    if(patch.keepWithNext!==undefined)property=patch.keepWithNext?property|(1<<17):property&~(1<<17);
     if(patch.textAlign!==undefined)property=((property&~28)|(ALIGNMENTS[patch.textAlign]<<2))>>>0;
     for(const [key,offset]of Object.entries(PARA_DISTANCES))if(patch[key]!==undefined)v.setInt32(offset,Math.round(patch[key]*200),true);
     if(patch.lineHeight!==undefined){property&=~3;v.setInt32(24,patch.lineHeight,true);if(bytes.length>=54){v.setUint32(46,v.getUint32(46,true)&~31,true);v.setUint32(50,patch.lineHeight,true);}}
@@ -308,6 +309,44 @@
     }
     return extra*5;
   }
+  // Indices correspond to the top-level body paragraphs of the SHA-pinned plan.
+  // Apply before facility row cloning so all references still use the template indices.
+  function paginatePlan(doc,breaks){
+    const first=106,last=166;
+    if(!breaks||typeof breaks!=='object'||Array.isArray(breaks))fail('과업수행계획서의 쪽 나눔 설정을 확인해주세요.');
+    for(const [id,rule]of Object.entries(breaks)){
+      const index=Number(id);
+      if(!Number.isInteger(index)||id!==String(index)||index<first||index>last||!['flow','before'].includes(rule))fail('쪽 나눔을 적용할 본문 문단을 확인해주세요.');
+    }
+    const body=doc.paragraphs.slice(first,last+1),section=doc.sections.find(s=>s.name===body[0]?.section);
+    if(body.length!==last-first+1||!section||body.some(p=>p.section!==section.name||p.level!==0))fail('과업수행계획서의 본문 범위를 확인해주세요.');
+    const keep=new Set();
+    for(let i=0;i<body.length-1;i++){
+      if(!/^\s*(?:제\s*\d+\s*조(?=\s|\(|$)|[ⅠⅡⅢ]\s*\.)/.test(body[i].text))continue;
+      let next=i+1;
+      while(next<body.length&&!body[next].text.trim())next++;
+      if(next===body.length||body.slice(i+1,next+1).some(p=>breaks[p.index]==='before'))continue;
+      for(let j=i;j<next;j++)keep.add(body[j].index);
+    }
+    let reflow=false;
+    for(const p of body){
+      const rule=breaks[p.index],rec=section.records[p.headerRecord],header=copy(rec.replacement||rec.payload),v=view(header);
+      if(keep.has(p.index)){
+        const paraId=v.getUint16(8,true),newId=clonePara(doc.docInfo,paraId,{keepWithNext:true});
+        if(newId!==paraId){v.setUint16(8,newId,true);reflow=true;}
+      }
+      if(rule){
+        // PARA_HEADER split type bit 2 is a native page break before this paragraph.
+        header[11]=rule==='before'?header[11]|4:header[11]&~4;
+        reflow=true;
+      }
+      if(!reflow)continue;
+      // Later saved line positions depend on earlier page breaks and paragraph heights.
+      v.setUint16(16,0,true);rec.replacement=header;
+      for(const id of p.lineRecords)section.records[id].remove=true;
+    }
+    return reflow;
+  }
   // HWP's summary property-set stream is part of its fixed file structure.
   // Keep it readable by strict consumers, while removing specimen metadata.
   function refreshSummary(doc,type){
@@ -347,6 +386,10 @@
     let facilityRows=null;if(options.facilityRows!==undefined){if(typeKey(type)!=='plan')fail('시설 행은 과업수행계획서에서만 추가할 수 있습니다.');facilityRows=facilityRowsOption(options.facilityRows);for(let i=0;i<5;i++){const p=doc.paragraphs[51+i],section=doc.sections.find(s=>s.name===p.section),result=setParagraph(section,p,facilityRows[0][i]);if(result!==null){changed=true;expected.set(51+i,result?result+'\r':'');}}}
     const signatureStyles=signaturePatches(type,styles),flat=patch=>{const {parts,...rest}=patch||{};return rest;};
     for(const [index,patch]of Object.entries(styles)){if(!/^\d+$/.test(index)||!doc.paragraphs[Number(index)])fail('글꼴을 적용할 문단 위치를 찾지 못했습니다: '+index);if(!patch||typeof patch!=='object'||Array.isArray(patch))fail('문서 서식을 확인해주세요.');changed=formatParagraph(doc,doc.paragraphs[Number(index)],flat(patch))||changed;}
+    if(options.pageBreaks!==undefined){
+      if(typeKey(type)!=='plan')fail('이 문서에서는 쪽 나눔을 설정할 수 없습니다.');
+      changed=paginatePlan(doc,options.pageBreaks)||changed;
+    }
     const signatures=expandSignatures(doc,signatureStyles);if(signatures)changed=true;
     const addedParagraphs=facilityRows?expandPlanFacilities(doc,facilityRows):0;if(addedParagraphs)changed=true;
     if(!changed)return new Blob([src.bytes],{type:MIME});

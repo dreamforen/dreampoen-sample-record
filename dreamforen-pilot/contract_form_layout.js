@@ -32,6 +32,10 @@ function stylesheet(doc){
  body.dfcfl-layout .dfcfl-page{position:relative;width:595.28pt;height:841.88pt;box-sizing:border-box;background:#fff;margin:0 0 16px;box-shadow:0 1px 5px #132c2426;break-after:page;page-break-after:always}
  body.dfcfl-layout .dfcfl-page:last-child{margin-bottom:0;break-after:auto;page-break-after:auto}
  body.dfcfl-layout .dfcfl-positioned{position:absolute!important;box-sizing:border-box;margin:0!important}
+ /* A single exceptionally long editable paragraph remains one real text node.
+    In normal flow it can fragment across printed pages instead of being clipped. */
+ body.dfcfl-layout .dfcfl-long-page{height:auto;min-height:841.88pt;padding-top:var(--dfcfl-long-top);padding-bottom:73.7pt}
+ body.dfcfl-layout .dfcfl-long-page>.dfcfl-long-block{position:relative!important;top:auto!important}
  body.dfcfl-layout .dfcfl-block>p{margin-top:0!important;margin-bottom:0!important}
  body.dfcfl-layout .dfcfl-notice .GShapeObjectControl{padding:0!important;overflow:visible}
  body.dfcfl-layout .dfcfl-notice .GShapeObjectControl>p{margin-top:0!important;margin-bottom:0!important}
@@ -157,7 +161,8 @@ const planSlots=(()=>{
 })();
 function resetPlanParagraphFlow(data){
  const old=data.paragraphFlow;if(!old)return;
- for(const [node,placement]of old.placements){placement.parent.append(node);node.style.top=placement.top;if(placement.hidden!==undefined)node.hidden=placement.hidden;}
+ for(const sheet of old.longPages||[]){sheet.classList.remove('dfcfl-long-page');sheet.style.removeProperty('--dfcfl-long-top');sheet.querySelector('.dfcfl-long-block')?.classList.remove('dfcfl-long-block');}
+ for(const [node,placement]of old.placements){if(node.parentElement!==placement.parent)placement.parent.append(node);node.style.top=placement.top;if(placement.hidden!==undefined)node.hidden=placement.hidden;}
  for(const sheet of old.pages)sheet.remove();data.paragraphFlow=null;
  if(old.removedSheets?.length)data.host.append(data.sheets[0],data.sheets[1],...data.chunks.map(chunk=>chunk.sheet),...data.sheets.slice(2));
  const pages=[...data.host.querySelectorAll(':scope>.dfcfl-page')];pages.forEach((sheet,i)=>{sheet.dataset.formPage=String(i+1);sheet.setAttribute('aria-label',(i+1)+'쪽');});
@@ -173,71 +178,163 @@ function paragraphHeight(node,slot){
  const line=rawLine&&Number.isFinite(Number(rawLine))?font*Number(rawLine):Math.min(slot,19.2);
  return Math.max(slot,font*(Number(rawLine)||1.6))+((paragraph.textContent.match(/\n/g)||[]).length*line);
 }
-function planFlowInfo(node){
+function canSetPlanPageBreak(index){
+ return Number.isInteger(Number(index))&&Object.hasOwn(PLAN.paragraphs,index)&&Number(index)>=106;
+}
+function planFlowInfo(node,breaks){
  const index=node.dataset.layoutParagraph;
  const paragraphs=[...node.querySelectorAll('p[data-hwp-p]')];
  const edited=paragraphs.some(p=>p.textContent.includes('\n')||['font-size','font-family','line-height','letter-spacing','text-indent','margin-left','margin-right','margin-top','margin-bottom'].some(key=>p.style.getPropertyPriority(key)==='important'));
- if(index!==undefined){const slot=planSlots.get(index)||19.2,height=edited?paragraphHeight(node,slot):slot;return {node,height,growth:edited?Math.max(0,height-slot):0};}
+ if(index!==undefined){
+  const clause=canSetPlanPageBreak(index),slot=planSlots.get(index)||19.2;
+  const text=paragraphs[0]?.textContent||'';
+  const blank=!text.trim()&&!text.includes('\n');
+  const height=(edited||clause)&&!blank?paragraphHeight(node,slot):slot;
+  const heading=/^\s*(?:제\s*\d+\s*조|[ⅠⅡⅢ]\.)/.test(text);
+  const boundary=clause&&Object.hasOwn(breaks,index)?breaks[index]:null;
+  return {node,height,growth:edited?Math.max(0,height-slot):0,blank,heading,
+   boundary:boundary==='before'||boundary==='flow'?boundary:null};
+ }
  const native=PLAN.tables[Number(node.dataset.hwpTable)],base=ptLength(node.style.height)||native?.height||0;
  const measured=node.getBoundingClientRect?.().height*.75;
  const facility=node.hasAttribute('data-facility-continuation-table')||node.dataset.hwpTable==='1';
  const height=measured>0?Math.max(base,measured):base;
  return {node,height,growth:edited&&!facility?Math.max(0,height-base):0};
 }
-function continuousPlanBody(doc,data,infos,result){
+function paginatePlan(doc,data,infos,result,startSheet){
+ const sourcePages=[...data.host.querySelectorAll(':scope>.dfcfl-page')];
+ const pool=sourcePages.slice(startSheet),placements=new Map(),extraPages=[],longPages=[],used=new Set();
+ const byNode=new Map(infos.map(info=>[info.node,info]));
+ const remember=node=>placements.set(node,{parent:node.parentElement,top:node.style.top,hidden:node.hidden});
+ function newSheet(before){
+  const sheet=page(doc,0,'plan');sheet.dataset.paragraphContinuationPage='1';
+  data.host.insertBefore(sheet,before);extraPages.push(sheet);return sheet;
+ }
+ // Keep the original cover and, for a single facility, the fixed tables on sheet two.
+ for(const sheet of sourcePages.slice(0,startSheet)){
+  let target=sheet,delta=0,offset=0;
+  const children=[...sheet.children].filter(n=>byNode.has(n)).sort((a,b)=>ptLength(a.style.top)-ptLength(b.style.top));
+  const needsFlow=children.some(node=>byNode.get(node).growth>.1);
+  for(const node of children){
+   remember(node);
+   if(!needsFlow)continue;
+   const info=byNode.get(node);let y=ptLength(node.style.top)+delta+offset;
+   if(y+info.height>PLAN_FLOW_BOTTOM&&y>PLAN_FLOW_TOP+.1){
+    target=newSheet(target.nextSibling);offset+=PLAN_FLOW_TOP-y;y=PLAN_FLOW_TOP;
+   }
+   if(target!==sheet)target.append(node);
+   node.style.top=px(y);delta+=info.growth;
+  }
+ }
  const facilityOrder=new Map([[data.facility,0],...data.chunks.filter(chunk=>chunk.table).map((chunk,i)=>[chunk.table,i+1])]);
  const native=node=>node.dataset.layoutParagraph!==undefined?PLAN.paragraphs[node.dataset.layoutParagraph]:PLAN.tables[Number(node.dataset.hwpTable)]||PLAN.tables[1];
  const key=node=>node.dataset.layoutParagraph!==undefined?Number(node.dataset.layoutParagraph):facilityOrder.has(node)?45.1+facilityOrder.get(node)/1000:(PLAN.tables[Number(node.dataset.hwpTable)]?.owner??999)+.1;
- const body=infos.filter(info=>key(info.node)>=30).sort((a,b)=>key(a.node)-key(b.node));
- const pool=[...data.host.querySelectorAll(':scope>.dfcfl-page')].slice(1),placements=new Map(),extraPages=[],used=new Set([data.sheets[0]]);
+ const body=infos.filter(({node})=>!placements.has(node)).sort((a,b)=>key(a.node)-key(b.node));
+ const capacity=PLAN_FLOW_BOTTOM-PLAN_FLOW_TOP,readOrder=new Map();
  let pageIndex=0,target=pool[0],y=PLAN_FLOW_TOP,previous=null;
- const advance=()=>{pageIndex++;target=pool[pageIndex];if(!target){target=page(doc,0,'plan');target.dataset.paragraphContinuationPage='1';data.host.append(target);pool.push(target);extraPages.push(target);}y=PLAN_FLOW_TOP;};
+ // Releasing the first clause's boundary can use space after the preceding
+ // fixed native tables; it must not change their placement.
+ if(startSheet===2&&body[0]?.boundary==='flow'){
+  const prior=target.previousElementSibling;
+  if(prior){
+   const fixedNodes=[...prior.children].filter(n=>byNode.has(n));
+   y=Math.max(PLAN_FLOW_TOP,...fixedNodes.map(n=>ptLength(n.style.top)+byNode.get(n).height));
+   pool.unshift(prior);target=prior;used.add(prior);readOrder.set(prior,fixedNodes);
+  }
+ }
+ function advance(){
+  pageIndex++;target=pool[pageIndex];
+  if(!target){target=newSheet(null);pool.push(target);}
+  y=PLAN_FLOW_TOP;
+ }
  for(let i=0;i<body.length;i++){
-  const info=body[i],node=info.node,record=native(node),paragraph=node.querySelector('p[data-hwp-p]'),empty=!!paragraph&&!paragraph.textContent.trim();
-  placements.set(node,{parent:node.parentElement,top:node.style.top,hidden:node.hidden});
-  let height=empty?Math.min(info.height,19.2):info.height,gap=0;
-  if(previous){const before=native(previous.node),base=previous.node.dataset.layoutParagraph!==undefined?(planSlots.get(previous.node.dataset.layoutParagraph)||19.2):(PLAN.tables[Number(previous.node.dataset.hwpTable)]||PLAN.tables[1]).height;
+  const info=body[i],node=info.node,record=native(node),height=info.blank?Math.min(info.height,19.2):info.height;
+  remember(node);
+  let gap=i===0?Math.max(0,record.y-PLAN_FLOW_TOP):0;
+  if(previous&&info.boundary!=='flow'){
+   const before=native(previous.node),base=previous.node.dataset.layoutParagraph!==undefined?(planSlots.get(previous.node.dataset.layoutParagraph)||19.2):(PLAN.tables[Number(previous.node.dataset.hwpTable)]||PLAN.tables[1]).height;
    gap=record.page===before.page?Math.max(0,record.y-before.y-base):Math.max(0,record.y-PLAN_FLOW_TOP);
    if(facilityOrder.has(node)&&facilityOrder.get(node)>0)gap=0;
   }
   let keep=height;
-  if(node.dataset.layoutParagraph==='57'){for(let j=i+1;j<body.length&&key(body[j].node)<=60.1;j++)keep+=body[j].height;}
-  else if(paragraph&&/^\s*(?:제\s*\d+조|[ⅠⅡⅢ]\.?)\s/.test(paragraph.textContent)){for(let j=i+1;j<body.length;j++){keep+=body[j].height;const next=body[j].node.querySelector('p[data-hwp-p]');if(!next||next.textContent.trim())break;}}
-  if(y+gap+Math.min(keep,PLAN_FLOW_BOTTOM-PLAN_FLOW_TOP)>PLAN_FLOW_BOTTOM&&y>PLAN_FLOW_TOP+.1){advance();gap=0;}
-  if(empty&&y===PLAN_FLOW_TOP){node.hidden=true;target.append(node);node.style.top=px(y);previous=info;continue;}
-  node.hidden=false;target.append(node);node.style.top=px(y+gap);y+=gap+height;used.add(target);previous=info;
- }
- const removedSheets=[];for(const sheet of pool)if(!used.has(sheet)){sheet.remove();if(!extraPages.includes(sheet))removedSheets.push(sheet);}
- const pages=[...data.host.querySelectorAll(':scope>.dfcfl-page')];pages.forEach((sheet,i)=>{sheet.dataset.formPage=String(i+1);sheet.setAttribute('aria-label',(i+1)+'쪽');});
- data.paragraphFlow={placements,pages:extraPages,removedSheets,infos,mode:'continuous'};result.pageCount=pages.length;return result;
-}
-function reflowPlanParagraphs(doc,result){
- const data=planStates.get(doc);if(!data)return result;
- const old=data.paragraphFlow,blocks=old?[...old.placements.keys()]:[...data.host.querySelectorAll(':scope>.dfcfl-page')].flatMap(sheet=>[...sheet.children].filter(node=>node.classList.contains('dfcfl-positioned'))),infos=blocks.map(planFlowInfo);
- const previous=old?new Map(old.infos.map(info=>[info.node,info])):null;
- const same=old&&old.infos.length===infos.length&&infos.every(info=>{const before=previous.get(info.node);return before&&Math.abs(before.height-info.height)<.1&&Math.abs(before.growth-info.growth)<.1;});
- if(same){result.pageCount=data.host.querySelectorAll(':scope>.dfcfl-page').length;return result;}
- resetPlanParagraphFlow(data);
- const facilityCount=Math.max(0,planRows(data.facility).length-1)+data.chunks.reduce((sum,chunk)=>sum+Math.max(0,planRows(chunk.table).length-1),0);
- if(facilityCount>1)return continuousPlanBody(doc,data,infos,result);
- if(!infos.some(info=>info.growth>.1)){result.pageCount=data.host.querySelectorAll(':scope>.dfcfl-page').length;return result;}
- const pages=[...data.host.querySelectorAll(':scope>.dfcfl-page')],placements=new Map(),extraPages=[];
- for(const sheet of pages){
-  const children=[...sheet.children].filter(node=>node.classList.contains('dfcfl-positioned')).sort((a,b)=>ptLength(a.style.top)-ptLength(b.style.top));
-  let target=sheet,delta=0,offset=0;
-  for(const node of children){
-   placements.set(node,{parent:sheet,top:node.style.top});
-   const info=infos.find(item=>item.node===node)||planFlowInfo(node),original=ptLength(node.style.top);let y=original+delta+offset;
-   if(y+info.height>PLAN_FLOW_BOTTOM&&y>PLAN_FLOW_TOP+.1){
-    const next=page(doc,0,'plan');next.dataset.paragraphContinuationPage='1';data.host.insertBefore(next,target.nextSibling);extraPages.push(next);target=next;offset+=PLAN_FLOW_TOP-y;y=PLAN_FLOW_TOP;
+  if(node.dataset.layoutParagraph==='57'){
+   for(let j=i+1;j<body.length&&key(body[j].node)<=60.1;j++)keep+=body[j].height;
+  }else if(info.heading){
+   for(let j=i+1;j<body.length;j++){
+    const next=body[j];if(next.boundary==='before')break;
+    keep+=next.height;if(!next.blank)break;
    }
-   if(target!==sheet)target.append(node);node.style.top=px(y);delta+=info.growth;
+  }
+  const long=height>capacity&&!info.blank&&canSetPlanPageBreak(node.dataset.layoutParagraph);
+  // When a heading precedes one exceptionally long paragraph, keep its first
+  // lines on this sheet; the flowing paragraph supplies the rest at print time.
+  const followsHeading=long&&previous?.heading&&info.boundary!=='before'&&y<PLAN_FLOW_BOTTOM-19.2;
+  if(used.has(target)&&(info.boundary==='before'||(!followsHeading&&y+gap+Math.min(keep,capacity)>PLAN_FLOW_BOTTOM+.1))){
+   advance();gap=0;
+  }
+  node.hidden=info.blank&&y===PLAN_FLOW_TOP;
+  if(node.parentElement!==target)target.append(node);
+  if(!readOrder.has(target))readOrder.set(target,[]);
+  readOrder.get(target).push(node);
+  node.style.top=px(y+gap);
+  if(!node.hidden){
+   if(long){
+    target.classList.add('dfcfl-long-page');target.style.setProperty('--dfcfl-long-top',px(y+gap));
+    node.classList.add('dfcfl-long-block');longPages.push(target);
+   }
+   y+=gap+height;used.add(target);
+  }
+  previous=info;
+ }
+ // Keep keyboard navigation, assistive reading and print text in source order.
+ // Nodes already in place are left attached, including the current editing target.
+ for(const [sheet,nodes]of readOrder){
+  let next=sheet.firstElementChild;
+  for(const node of nodes){
+   if(node!==next)sheet.insertBefore(node,next);
+   next=node.nextElementSibling;
   }
  }
- const all=[...data.host.querySelectorAll(':scope>.dfcfl-page')];all.forEach((sheet,i)=>{sheet.dataset.formPage=String(i+1);sheet.setAttribute('aria-label',(i+1)+'쪽');});
- result.pageCount=all.length;data.paragraphFlow={placements,pages:extraPages,infos};return result;
+ const removedSheets=[];
+ for(const sheet of pool)if(!used.has(sheet)){sheet.remove();if(!extraPages.includes(sheet))removedSheets.push(sheet);}
+ const pages=[...data.host.querySelectorAll(':scope>.dfcfl-page')];
+ pages.forEach((sheet,i)=>{sheet.dataset.formPage=String(i+1);sheet.setAttribute('aria-label',(i+1)+'쪽');});
+ data.paragraphFlow={placements,pages:extraPages,removedSheets,longPages,infos,startSheet};
+ result.pageCount=pages.length;return result;
 }
-function reflowPlan(doc,result){return reflowPlanParagraphs(doc,reflowPlanFacilities(doc,result));}
+function reflowPlanParagraphs(doc,result,common){
+ const data=planStates.get(doc);if(!data)return result;
+ const breaks=common?.plan_page_breaks||{};
+ const old=data.paragraphFlow,blocks=old?[...old.placements.keys()]:[...data.host.querySelectorAll(':scope>.dfcfl-page')].flatMap(sheet=>[...sheet.children].filter(node=>node.classList.contains('dfcfl-positioned')));
+ const infos=blocks.map(node=>planFlowInfo(node,breaks));
+ const facilityCount=Math.max(0,planRows(data.facility).length-1)+data.chunks.reduce((sum,chunk)=>sum+Math.max(0,planRows(chunk.table).length-1),0);
+ const startSheet=facilityCount>1||data.chunks.length?1:2;
+ const previous=old?new Map(old.infos.map(info=>[info.node,info])):null;
+ const same=old&&old.startSheet===startSheet&&old.infos.length===infos.length&&infos.every(info=>{
+  const before=previous.get(info.node);
+  return before&&info.boundary===before.boundary&&info.blank===before.blank&&info.heading===before.heading
+   &&Math.abs(before.height-info.height)<.1&&Math.abs(before.growth-info.growth)<.1;
+ });
+ if(same)return result;
+ resetPlanParagraphFlow(data);
+ return paginatePlan(doc,data,infos,result,startSheet);
+}
+function reflowPlan(doc,result,common){
+ const data=planStates.get(doc);if(!data||data.reflowing)return result;
+ const active=doc.hasFocus()&&doc.activeElement?.closest('[data-hwp-editable][contenteditable]');
+ const selection=active&&doc.getSelection();
+ const saved=selection&&active.contains(selection.anchorNode)&&active.contains(selection.focusNode)
+  ?[selection.anchorNode,selection.anchorOffset,selection.focusNode,selection.focusOffset]:null;
+ data.reflowing=true;
+ try{
+  const updated=reflowPlanParagraphs(doc,reflowPlanFacilities(doc,result),common);
+  if(saved&&active.isConnected&&saved[0].isConnected&&saved[2].isConnected){
+   if(doc.activeElement!==active)active.focus({preventScroll:true});
+   if(selection.anchorNode!==saved[0]||selection.anchorOffset!==saved[1]||selection.focusNode!==saved[2]||selection.focusOffset!==saved[3])selection.setBaseAndExtent(...saved);
+  }
+  return updated;
+ }finally{data.reflowing=false;}
+}
 
 function markSignatureAnchors(doc){
  const p=doc.querySelector('[data-hwp-p="46"]');if(!p||p.querySelector('[data-signature-segment]'))return;
@@ -324,10 +421,10 @@ function signatureColumns(doc,type){
 }
 function apply(doc,type,context={}){
  prepare(doc,type);if(type==='contract'){signatureColumns(doc,type);return {pageCount:1};}if(!['plan','notice'].includes(type))return {pageCount:1};
- nativeText(doc,type);const old=state.get(doc);if(old?.type===type)return type==='plan'?reflowPlan(doc,old.result):old.result;
- stylesheet(doc);doc.body.classList.add('dfcfl-layout');const result=type==='notice'?notice(doc):plan(doc);state.set(doc,{type,result});return type==='plan'?reflowPlan(doc,result):result;
+ nativeText(doc,type);const old=state.get(doc);if(old?.type===type)return type==='plan'?reflowPlan(doc,old.result,context.common):old.result;
+ stylesheet(doc);doc.body.classList.add('dfcfl-layout');const result=type==='notice'?notice(doc):plan(doc);state.set(doc,{type,result});return type==='plan'?reflowPlan(doc,result,context.common):result;
 }
-root.DF_CONTRACT_FORM_LAYOUT=Object.freeze({version:'453',signatureRanges,resetPlanFacilities,signatureColumns,legacyNoticeIds:Object.freeze(Object.fromEntries(noticeMap.map((n,i)=>[i,n]))),prepare,apply,geometry:type=>type==='notice'?NOTICE:type==='plan'?PLAN:null});
+root.DF_CONTRACT_FORM_LAYOUT=Object.freeze({version:'462',canSetPlanPageBreak,signatureRanges,resetPlanFacilities,signatureColumns,legacyNoticeIds:Object.freeze(Object.fromEntries(noticeMap.map((n,i)=>[i,n]))),prepare,apply,geometry:type=>type==='notice'?NOTICE:type==='plan'?PLAN:null});
 if(typeof module!=='undefined'&&module.exports)module.exports=root.DF_CONTRACT_FORM_LAYOUT;
 })(typeof window!=='undefined'?window:globalThis);
 

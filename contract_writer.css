@@ -139,4 +139,8 @@
 #dfcdPage .dfcw-formatbar .dfcw-format-range{display:grid;grid-template-columns:minmax(0,1fr);width:100%;gap:4px;font-size:12px}
 #dfcdPage .dfcw-format-range[hidden]{display:none!important}
 #dfcdPage .dfcw-format-range select{width:100%;max-width:none}
+#dfcdPage .dfcw-formatbar .dfcw-page-placement{display:grid;gap:4px;width:100%;padding:8px 0;border-block:1px solid #d7e1e8;font-size:12px}
+#dfcdPage .dfcw-page-placement>span{display:flex;justify-content:space-between;align-items:center;color:#294d63;font-weight:600}
+#dfcdPage .dfcw-page-placement small{color:#546c7b;font-size:11px;line-height:1.45;font-weight:400}
+#dfcdPage .dfcw-page-placement select{box-sizing:border-box;width:100%;max-width:none}
 @media print{#dfcdPage .dfcw-formatbar.dfcw-follow-tools{transform:none!important}}
