@@ -32,10 +32,9 @@ function stylesheet(doc){
  body.dfcfl-layout .dfcfl-page{position:relative;width:595.28pt;height:841.88pt;box-sizing:border-box;background:#fff;margin:0 0 16px;box-shadow:0 1px 5px #132c2426;break-after:page;page-break-after:always}
  body.dfcfl-layout .dfcfl-page:last-child{margin-bottom:0;break-after:auto;page-break-after:auto}
  body.dfcfl-layout .dfcfl-positioned{position:absolute!important;box-sizing:border-box;margin:0!important}
- /* A single exceptionally long editable paragraph remains one real text node.
-    In normal flow it can fragment across printed pages instead of being clipped. */
- body.dfcfl-layout .dfcfl-long-page{height:auto;min-height:841.88pt;padding-top:var(--dfcfl-long-top);padding-bottom:73.7pt}
- body.dfcfl-layout .dfcfl-long-page>.dfcfl-long-block{position:relative!important;top:auto!important}
+ body.dfcfl-layout .dfcfl-block>p[data-hwp-continuation]{text-indent:0!important;margin-top:0!important}
+ body.dfcfl-layout .dfcfl-block>p[data-hwp-has-next]{margin-bottom:0!important}
+ body.dfcfl-layout .dfcfl-block>p[data-hwp-soft-end]{text-align-last:justify}
  body.dfcfl-layout .dfcfl-block>p{margin-top:0!important;margin-bottom:0!important}
  body.dfcfl-layout .dfcfl-notice .GShapeObjectControl{padding:0!important;overflow:visible}
  body.dfcfl-layout .dfcfl-notice .GShapeObjectControl>p{margin-top:0!important;margin-bottom:0!important}
@@ -104,7 +103,12 @@ function plan(doc){
 // across A4 sheets. Native paragraph identities occur only on their first row.
 function planRows(table){return table?.tBodies?.[0]?[...table.tBodies[0].rows]:[];}
 function resetPlanFacilities(doc){
- const data=planStates.get(doc);if(!data)return false;
+ const data=planStates.get(doc);if(!data||data.resetting)return false;
+ data.resetting=true;
+ try{return restorePlanFacilities(doc,data);}
+ finally{data.resetting=false;}
+}
+function restorePlanFacilities(doc,data){
  resetPlanParagraphFlow(data);
  const body=data.facility?.tBodies?.[0];if(!body)return false;
  for(const chunk of data.chunks)for(const row of planRows(chunk.table).slice(1))body.append(row);
@@ -159,9 +163,124 @@ const planSlots=(()=>{
  }
  return result;
 })();
+// A split only changes the live view. Native paragraph IDs, text and style runs
+// still describe one paragraph when saving, copying or applying a format.
+function appendFragment(left,right){
+ // extractContents clones the style spans bisected by the range. Join the
+ // seam back recursively so repeat layout does not accumulate empty runs.
+ const a=left.lastChild,b=right.firstChild;
+ if(a&&b){
+  if(a.nodeType===3&&b.nodeType===3){a.appendData(b.data);b.remove();}
+  else if(a.nodeName==='SPAN'&&b.nodeName==='SPAN'&&a.cloneNode(false).isEqualNode(b.cloneNode(false))){
+   appendFragment(a,b);b.remove();
+  }
+ }
+ left.append(...right.childNodes);
+}
+function joinPlanFragments(doc){
+ const data=planStates.get(doc),parts=data?.fragments;
+ if(!parts?.length||data.joining)return false;
+ data.fragments=[];data.fragmentLayoutDirty=true;data.joining=true;
+ try{
+ for(const {source,wrapper,paragraph,bottom} of parts){
+  appendFragment(source,paragraph);
+  if(bottom)source.style.setProperty('margin-bottom',bottom.value,bottom.priority);
+  source.removeAttribute('data-hwp-fragment-start');
+  source.removeAttribute('data-hwp-has-next');
+  source.removeAttribute('data-hwp-soft-end');
+  wrapper.remove();
+ }
+ return true;
+ }finally{data.joining=false;}
+}
+function textGeometry(p){
+ const doc=p.ownerDocument,walker=doc.createTreeWalker(p,4),entries=[];
+ let n,total=0;
+ while((n=walker.nextNode()))if(n.length){total+=n.length;entries.push({node:n,end:total});}
+ const range=doc.createRange();
+ function point(offset){
+  let lo=0,hi=entries.length-1;
+  while(lo<hi){const mid=(lo+hi)>>1;if(entries[mid].end<=offset)lo=mid+1;else hi=mid;}
+  const entry=entries[lo];return [entry.node,offset-entry.end+entry.node.length];
+ }
+ function glyph(offset){
+  const [node,index]=point(offset);
+  range.setStart(node,index);range.setEnd(node,index+1);return range.getBoundingClientRect();
+ }
+ return {total,point,glyph};
+}
+// Find the first character on the first physical line that does not fit.
+// Looking at live glyph rectangles preserves Korean word wrapping, mixed
+// font runs, whitespace, blank lines and the original UTF-16 text offsets.
+function firstOverflowLine(p,available){
+ const text=textGeometry(p);
+ if(!text.total||!p.getBoundingClientRect().height)return null;
+ const box=p.getBoundingClientRect(),style=p.ownerDocument.defaultView.getComputedStyle(p);
+ const linePx=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2;
+ const limit=box.top+available/.75;
+ let lo=0,hi=text.total;
+ while(lo<hi){
+  const mid=Math.floor((lo+hi)/2),rect=text.glyph(mid);
+  // Account for the trailing half-leading in the containing line box.
+  const bottom=rect.bottom+Math.max(0,(linePx-rect.height)/2);
+  if(bottom<=limit+.35)lo=mid+1;else hi=mid;
+ }
+ function lineStart(offset){
+  const target=text.glyph(offset),middle=(target.top+target.bottom)/2;
+  let start=0,end=offset;
+  while(start<end){
+   const mid=Math.floor((start+end)/2),r=text.glyph(mid);
+   if(r.bottom<=middle&&r.top<target.top-.5)start=mid+1;else end=mid;
+  }
+  const value=p.textContent;
+  if(start>0&&/[\uDC00-\uDFFF]/.test(value[start])&&/[\uD800-\uDBFF]/.test(value[start-1]))start--;
+  return start;
+ }
+ const terminalCaret=lo===text.total&&p.textContent.endsWith('\n')&&p.querySelector('br[data-hwp-caret-end]');
+ let offset=terminalCaret?text.total:lineStart(Math.min(lo,text.total-1));
+ if(!offset)return {offset:0};
+ // Inline runs can have different fonts, leading or baseline shifts. Check
+ // the proposed prefix with the real page width and paragraph styles.
+ const wrapper=p.parentElement.cloneNode(false),probe=p.cloneNode(false);
+ wrapper.removeAttribute('id');wrapper.removeAttribute('data-layout-paragraph');wrapper.removeAttribute('data-layout-continuation');
+ wrapper.style.visibility='hidden';wrapper.style.pointerEvents='none';wrapper.setAttribute('aria-hidden','true');
+ probe.removeAttribute('contenteditable');probe.removeAttribute('id');probe.dataset.hwpHasNext='1';probe.style.setProperty('margin-bottom','0','important');
+ wrapper.append(probe);p.parentElement.after(wrapper);
+ try{
+  const range=p.ownerDocument.createRange();
+  while(offset){
+   const point=text.point(offset);
+   range.selectNodeContents(p);range.setEnd(...point);probe.replaceChildren(range.cloneContents());
+   if(wrapper.getBoundingClientRect().height*.75<=available+.1)return {offset,point};
+   offset=lineStart(offset-1);
+  }
+  return {offset:0};
+ }finally{wrapper.remove();}
+}
+function splitPlanParagraph(data,wrapper,source,cut){
+ const p=wrapper.firstElementChild,doc=p.ownerDocument;
+ const offset=Number(p.dataset.hwpFragmentStart||0),index=source.dataset.hwpP;
+ const bottom=p===source&&p.style.getPropertyValue('margin-bottom')?
+  {value:p.style.getPropertyValue('margin-bottom'),priority:p.style.getPropertyPriority('margin-bottom')}:null;
+ const tail=wrapper.cloneNode(false);tail.removeAttribute('data-layout-paragraph');
+ tail.dataset.layoutContinuation=index;tail.hidden=false;
+ const next=p.cloneNode(false);next.removeAttribute('data-hwp-p');next.removeAttribute('id');
+ // First-line indent and paragraph-before spacing belong only to the first
+ // piece, including when the user explicitly set an inline paragraph style.
+ next.style.setProperty('text-indent','0','important');
+ next.style.setProperty('margin-top','0','important');
+ next.removeAttribute('data-hwp-has-next');next.removeAttribute('data-hwp-soft-end');
+ next.dataset.hwpContinuation=index;next.dataset.hwpFragmentStart=String(offset+cut.offset);
+ const range=doc.createRange();range.selectNodeContents(p);range.setStart(...cut.point);
+ next.append(range.extractContents());tail.append(next);
+ p.dataset.hwpFragmentStart=String(offset);p.dataset.hwpHasNext='1';if(p.style.getPropertyValue('margin-bottom'))p.style.setProperty('margin-bottom','0','important');
+ if(p.ownerDocument.defaultView.getComputedStyle(p).textAlign==='justify'&&!p.textContent.includes('\n'))p.dataset.hwpSoftEnd='1';
+ data.fragments.push({source,wrapper:tail,paragraph:next,bottom});
+ return tail;
+}
 function resetPlanParagraphFlow(data){
  const old=data.paragraphFlow;if(!old)return;
- for(const sheet of old.longPages||[]){sheet.classList.remove('dfcfl-long-page');sheet.style.removeProperty('--dfcfl-long-top');sheet.querySelector('.dfcfl-long-block')?.classList.remove('dfcfl-long-block');}
+ joinPlanFragments(data.host.ownerDocument);
  for(const [node,placement]of old.placements){if(node.parentElement!==placement.parent)placement.parent.append(node);node.style.top=placement.top;if(placement.hidden!==undefined)node.hidden=placement.hidden;}
  for(const sheet of old.pages)sheet.remove();data.paragraphFlow=null;
  if(old.removedSheets?.length)data.host.append(data.sheets[0],data.sheets[1],...data.chunks.map(chunk=>chunk.sheet),...data.sheets.slice(2));
@@ -203,7 +322,7 @@ function planFlowInfo(node,breaks){
 }
 function paginatePlan(doc,data,infos,result,startSheet){
  const sourcePages=[...data.host.querySelectorAll(':scope>.dfcfl-page')];
- const pool=sourcePages.slice(startSheet),placements=new Map(),extraPages=[],longPages=[],used=new Set();
+ const pool=sourcePages.slice(startSheet),placements=new Map(),extraPages=[],used=new Set();
  const byNode=new Map(infos.map(info=>[info.node,info]));
  const remember=node=>placements.set(node,{parent:node.parentElement,top:node.style.top,hidden:node.hidden});
  function newSheet(before){
@@ -247,6 +366,12 @@ function paginatePlan(doc,data,infos,result,startSheet){
   if(!target){target=newSheet(null);pool.push(target);}
   y=PLAN_FLOW_TOP;
  }
+ function place(node,top){
+  if(node.parentElement!==target)target.append(node);
+  if(!readOrder.has(target))readOrder.set(target,[]);
+  readOrder.get(target).push(node);node.style.top=px(top);
+ }
+ data.fragments=[];
  for(let i=0;i<body.length;i++){
   const info=body[i],node=info.node,record=native(node),height=info.blank?Math.min(info.height,19.2):info.height;
   remember(node);
@@ -262,27 +387,35 @@ function paginatePlan(doc,data,infos,result,startSheet){
   }else if(info.heading){
    for(let j=i+1;j<body.length;j++){
     const next=body[j];if(next.boundary==='before')break;
-    keep+=next.height;if(!next.blank)break;
+    if(next.blank){keep+=next.height;continue;}
+    const p=next.node.firstElementChild;
+    const firstLine=canSetPlanPageBreak(next.node.dataset.layoutParagraph)&&p
+     ?parseFloat(doc.defaultView.getComputedStyle(p).lineHeight)*.75:0;
+    keep+=firstLine>0?Math.min(next.height,firstLine):next.height;break;
    }
   }
-  const long=height>capacity&&!info.blank&&canSetPlanPageBreak(node.dataset.layoutParagraph);
-  // When a heading precedes one exceptionally long paragraph, keep its first
-  // lines on this sheet; the flowing paragraph supplies the rest at print time.
-  const followsHeading=long&&previous?.heading&&info.boundary!=='before'&&y<PLAN_FLOW_BOTTOM-19.2;
-  if(used.has(target)&&(info.boundary==='before'||(!followsHeading&&y+gap+Math.min(keep,capacity)>PLAN_FLOW_BOTTOM+.1))){
+  const source=node.firstElementChild;
+  const splittable=canSetPlanPageBreak(node.dataset.layoutParagraph)&&!info.blank&&source;
+  if(used.has(target)&&(info.boundary==='before'||((!splittable||info.heading)&&y+gap+Math.min(keep,capacity)>PLAN_FLOW_BOTTOM+.1))){
    advance();gap=0;
   }
   node.hidden=info.blank&&y===PLAN_FLOW_TOP;
-  if(node.parentElement!==target)target.append(node);
-  if(!readOrder.has(target))readOrder.set(target,[]);
-  readOrder.get(target).push(node);
-  node.style.top=px(y+gap);
+  let piece=node,top=y+gap;
+  place(piece,top);
   if(!node.hidden){
-   if(long){
-    target.classList.add('dfcfl-long-page');target.style.setProperty('--dfcfl-long-top',px(y+gap));
-    node.classList.add('dfcfl-long-block');longPages.push(target);
+   let pieceHeight=height;
+   while(splittable&&top+pieceHeight>PLAN_FLOW_BOTTOM+.1){
+    const cut=firstOverflowLine(piece.firstElementChild,Math.max(0,PLAN_FLOW_BOTTOM-top));
+    if(!cut)break;
+    if(!cut.offset){
+     if(!used.has(target))break; // A single line can itself exceed the usable height.
+     readOrder.get(target).pop();advance();top=y;place(piece,top);continue;
+    }
+    const rest=splitPlanParagraph(data,piece,source,cut);
+    used.add(target);advance();piece=rest;top=y;place(piece,top);
+    pieceHeight=piece.getBoundingClientRect().height*.75;
    }
-   y+=gap+height;used.add(target);
+   y=top+pieceHeight;used.add(target);
   }
   previous=info;
  }
@@ -299,28 +432,33 @@ function paginatePlan(doc,data,infos,result,startSheet){
  for(const sheet of pool)if(!used.has(sheet)){sheet.remove();if(!extraPages.includes(sheet))removedSheets.push(sheet);}
  const pages=[...data.host.querySelectorAll(':scope>.dfcfl-page')];
  pages.forEach((sheet,i)=>{sheet.dataset.formPage=String(i+1);sheet.setAttribute('aria-label',(i+1)+'쪽');});
- data.paragraphFlow={placements,pages:extraPages,removedSheets,longPages,infos,startSheet};
+ data.paragraphFlow={placements,pages:extraPages,removedSheets,infos,startSheet};
  result.pageCount=pages.length;return result;
 }
 function reflowPlanParagraphs(doc,result,common){
  const data=planStates.get(doc);if(!data)return result;
+ joinPlanFragments(doc);
  const breaks=common?.plan_page_breaks||{};
  const old=data.paragraphFlow,blocks=old?[...old.placements.keys()]:[...data.host.querySelectorAll(':scope>.dfcfl-page')].flatMap(sheet=>[...sheet.children].filter(node=>node.classList.contains('dfcfl-positioned')));
  const infos=blocks.map(node=>planFlowInfo(node,breaks));
  const facilityCount=Math.max(0,planRows(data.facility).length-1)+data.chunks.reduce((sum,chunk)=>sum+Math.max(0,planRows(chunk.table).length-1),0);
  const startSheet=facilityCount>1||data.chunks.length?1:2;
  const previous=old?new Map(old.infos.map(info=>[info.node,info])):null;
- const same=old&&old.startSheet===startSheet&&old.infos.length===infos.length&&infos.every(info=>{
+ const same=!data.fragmentLayoutDirty&&old&&old.startSheet===startSheet&&old.infos.length===infos.length&&infos.every(info=>{
   const before=previous.get(info.node);
   return before&&info.boundary===before.boundary&&info.blank===before.blank&&info.heading===before.heading
    &&Math.abs(before.height-info.height)<.1&&Math.abs(before.growth-info.growth)<.1;
  });
  if(same)return result;
  resetPlanParagraphFlow(data);
+ data.fragmentLayoutDirty=false;
  return paginatePlan(doc,data,infos,result,startSheet);
 }
+function isPlanReflowing(doc){
+ const data=planStates.get(doc);return !!(data&&(data.reflowing||data.joining||data.resetting));
+}
 function reflowPlan(doc,result,common){
- const data=planStates.get(doc);if(!data||data.reflowing)return result;
+ const data=planStates.get(doc);if(!data||isPlanReflowing(doc))return result;
  const active=doc.hasFocus()&&doc.activeElement?.closest('[data-hwp-editable][contenteditable]');
  const selection=active&&doc.getSelection();
  const saved=selection&&active.contains(selection.anchorNode)&&active.contains(selection.focusNode)
@@ -424,7 +562,7 @@ function apply(doc,type,context={}){
  nativeText(doc,type);const old=state.get(doc);if(old?.type===type)return type==='plan'?reflowPlan(doc,old.result,context.common):old.result;
  stylesheet(doc);doc.body.classList.add('dfcfl-layout');const result=type==='notice'?notice(doc):plan(doc);state.set(doc,{type,result});return type==='plan'?reflowPlan(doc,result,context.common):result;
 }
-root.DF_CONTRACT_FORM_LAYOUT=Object.freeze({version:'462',canSetPlanPageBreak,signatureRanges,resetPlanFacilities,signatureColumns,legacyNoticeIds:Object.freeze(Object.fromEntries(noticeMap.map((n,i)=>[i,n]))),prepare,apply,geometry:type=>type==='notice'?NOTICE:type==='plan'?PLAN:null});
+root.DF_CONTRACT_FORM_LAYOUT=Object.freeze({version:'463',joinPlanFragments,isPlanReflowing,canSetPlanPageBreak,signatureRanges,resetPlanFacilities,signatureColumns,legacyNoticeIds:Object.freeze(Object.fromEntries(noticeMap.map((n,i)=>[i,n]))),prepare,apply,geometry:type=>type==='notice'?NOTICE:type==='plan'?PLAN:null});
 if(typeof module!=='undefined'&&module.exports)module.exports=root.DF_CONTRACT_FORM_LAYOUT;
 })(typeof window!=='undefined'?window:globalThis);
 
