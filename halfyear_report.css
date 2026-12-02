@@ -238,3 +238,31 @@
 #dfHalfYearReportApp .hy2-facility-head { padding:11px 12px; }
 #dfHalfYearReportApp .hy2-facility-head h4 { font-size:14px; }
 }
+
+@media screen {
+#dfHalfYearReportApp .hy2-facility-identity { flex:1; }
+#dfHalfYearReportApp .hy2-facility-head h4 { word-break:keep-all; }
+#dfHalfYearReportApp .hy2-facility-order { display:flex; align-items:center; gap:4px; flex:none; padding-left:14px; border-left:1px solid #becfc3; }
+#dfHalfYearReportApp .hy2-facility-order label { flex-direction:row; align-items:center; gap:6px; color:#495f50; white-space:nowrap; }
+#dfHalfYearReportApp .hy2-facility-order input { width:4.2em; min-height:32px; padding:3px 4px; font-variant-numeric:tabular-nums; text-align:center; }
+#dfHalfYearReportApp .hy2-facility-order button { display:grid; place-items:center; height:32px; min-width:32px; padding:0 9px; border:1px solid #b4c7b9; border-radius:5px; background:white; color:#315b43; font:inherit; font-size:12px; font-weight:600; cursor:pointer; }
+#dfHalfYearReportApp .hy2-order-steps { display:flex; margin-left:4px; }
+#dfHalfYearReportApp .hy2-order-steps button { font-family:Arial,sans-serif; font-size:18px; padding:0 5px; }
+#dfHalfYearReportApp .hy2-order-steps button:first-child { border-radius:5px 0 0 5px; }
+#dfHalfYearReportApp .hy2-order-steps button:last-child { margin-left:-1px; border-radius:0 5px 5px 0; }
+#dfHalfYearReportApp .hy2-facility-order button:enabled:hover { background:#e0ebe4; border-color:#7e9e8a; }
+#dfHalfYearReportApp .hy2-facility-order button:focus-visible,
+#dfHalfYearReportApp .hy2-facility-order input:focus-visible { position:relative; z-index:1; outline:2px solid #376f53; outline-offset:2px; }
+#dfHalfYearReportApp .hy2-facility-order button:disabled { background:#eff3f0; color:#829087; cursor:default; }
+#dfHalfYearReportApp .hy2-order-status { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+}
+@media screen and (max-width:720px) {
+#dfHalfYearReportApp .hy2-facility-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; }
+#dfHalfYearReportApp .hy2-facility-order { grid-column:1/-1; justify-self:start; padding:0; border:0; }
+#dfHalfYearReportApp .hy2-facility-order button,
+#dfHalfYearReportApp .hy2-facility-order input { height:44px; min-width:44px; }
+}
+@media print {
+#dfHalfYearReportApp .hy2-facility-order,
+#dfHalfYearReportApp .hy2-order-status { display:none; }
+}

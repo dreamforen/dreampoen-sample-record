@@ -100,10 +100,11 @@
   function field(key,label,data,type){return '<label>'+label+'<input data-hy2-field="'+key+'" type="'+(type||'text')+'"'+(key==='submitter'?' autocomplete="off"':'')+' value="'+esc(data[key])+'"></label>';}
   function editorHTML(){
     var c=state.current,b=c.built||{data:{},issues:[]},data=b.data||{},rows=data.measurements||[],done=c.record&&c.record.status==='complete',issues=generationIssues(c);
+    var orderCount=rows.length>1&&!done&&allowed(c.record?'update':'create')?rows.length:0;
     return retiredNotice(c.record)+'<div class="hy2-editor-title"><div>'+button('← 업체 목록','company-list')+'<h2>'+esc(companyName(c.company,c.companyName))+' <span>'+c.year+'년 '+(c.half===1?'상반기':'하반기')+'</span></h2></div><div class="hy2-actions">'+button('초안 저장','save')+button(done?'작성완료 해제':'작성완료','complete',false,!c.record)+(c.record?button('보고서 삭제','delete'):'')+'</div></div>'+
       (done?'<div class="hy2-notice">작성완료된 보고서입니다. 수정하려면 작성완료를 해제해주세요.</div>':'')+
       '<section class="hy2-panel"><div class="hy2-section-title"><h3>업체 기본정보</h3></div><div class="hy2-grid">'+field('company_name','업체명',data)+field('representative','대표자',data)+field('manager','환경기술인',data)+field('phone','전화번호',data)+field('address','사업장 주소',data)+field('business_class','사업장 종별',data)+field('authority','관할 지자체',data)+field('submitter','제출인',data)+field('submit_date','제출일',data,'date')+'</div></section>'+
-      '<section class="hy2-panel"><div class="hy2-section-title"><h3>시설별 측정결과</h3><span>완료 성적서 기준</span></div><div class="hy2-facility-list">'+rows.map(measurementHTML).join('')+'</div>'+(!rows.length?'<div class="hy2-empty">집계할 완료 성적서가 없습니다.</div>':'')+'<div class="hy2-section-foot">'+button('시설 설정을 업체현황에 반영','save-profile',false,!rows.length)+'</div></section>'+
+      '<section class="hy2-panel"><div class="hy2-section-title"><h3>시설별 측정결과</h3><span>완료 성적서 기준</span></div><div class="hy2-facility-list">'+rows.map(function(row,index){return measurementHTML(row,index,orderCount);}).join('')+'</div>'+(orderCount?'<span class="hy2-order-status" data-hy2-order-status role="status"></span>':'')+(!rows.length?'<div class="hy2-empty">집계할 완료 성적서가 없습니다.</div>':'')+'<div class="hy2-section-foot">'+button('시설 설정을 업체현황에 반영','save-profile',false,!rows.length)+'</div></section>'+
       '<section class="hy2-panel hy2-generate-panel"><div class="hy2-section-title"><h3>파일생성</h3><span id="hy2ReadyLabel">'+(issues.length?'입력 확인 필요':'생성 가능')+'</span></div><div class="hy2-generate-controls"><label>양식 선택<select id="hy2Template"'+(done?' disabled':'')+'><option value="">양식을 선택하세요</option>'+templates().map(function(t){return '<option value="'+esc(t.id)+'"'+(s(t.id)===selectedTemplate(c)?' selected':'')+'>'+esc(t.title||t.label||t.id)+'</option>';}).join('')+'</select></label>'+button('파일생성','generate',true,!!issues.length||done)+'</div><div id="hy2Issues" class="hy2-generation-status">'+(issues.length?issuesHTML(issues):'<p class="hy2-success">선택한 양식으로 통합 HWPX를 생성합니다.</p>')+'</div></section>'+
       '<section class="hy2-panel"><div class="hy2-section-title"><h3>수정파일보관</h3><span>생성파일 · 수정본</span></div><div id="hy2FileList"></div><details class="hy2-upload-details"><summary>수정본 업로드</summary><div class="hy2-drop" id="hy2FinalDrop" tabindex="0" role="button">수정한 HWPX 또는 PDF 끌어놓기 <span>또는 파일 선택 · 최대 50MB</span><input id="hy2FinalInput" type="file" accept=".hwpx,.pdf" multiple hidden></div></details></section>';
   }
@@ -126,21 +127,82 @@
     var reportId=s(r.report_id),source=s(x.source_item)||s(x.item),aria=(source||String(resultIndex+1))+' 반기보고서 항목 표기명',overrides=manual.result_daily_flows||{},value=Object.prototype.hasOwnProperty.call(overrides,String(resultIndex))?s(overrides[resultIndex]):'',basis=s((manual.result_flow_bases||{})[resultIndex]),attrs=' data-hy2-report="'+esc(reportId)+'" data-hy2-result-index="'+resultIndex+'"';
     return '<article class="hy2-result-item"><label><span>항목 표기</span><input type="text" maxlength="100" autocomplete="off" spellcheck="false" aria-label="'+esc(aria)+'" data-hy2-result-item'+attrs+' value="'+esc(x.item)+'"></label><small>원 성적서: '+esc(source)+' · <b data-hy2-result-value-output'+attrs+'>'+esc(resultValueLabel(r,x))+'</b> '+esc(x.unit)+'</small><div class="hy2-result-controls"><label><span>유량 기준</span><select aria-label="'+esc(source)+' 유량 기준" data-hy2-result-basis'+attrs+'><option value=""'+(!basis?' selected':'')+'>'+esc(autoBasisLabel(x))+'</option><option value="before"'+(basis==='before'?' selected':'')+'>산소보정 전</option><option value="after"'+(basis==='after'?' selected':'')+'>산소보정 후</option></select></label><label class="hy2-result-flow"><span>일일유량 (S㎥/일)</span><input inputmode="decimal" aria-label="'+esc(source)+' 일일유량" data-hy2-result-flow'+attrs+' value="'+esc(value)+'" placeholder="'+esc(dailyFlowLabel(x.auto_daily_flow===undefined?r.daily_flow:x.auto_daily_flow))+'"></label></div><div class="hy2-result-summary"><div class="hy2-result-final-label">적용 유량<span data-hy2-result-auto'+attrs+'>'+esc(resultBasisLabel(x))+'</span></div><strong data-hy2-result-flow-output'+attrs+'>'+esc(resultFlowLabel(r,x))+'</strong></div></article>';
   }
-  function measurementHTML(r,index){
+  function orderControlsHTML(position,total,titleId){
+    if(!total)return '';
+    var labelId=titleId+'Order';
+    return '<div class="hy2-facility-order" role="group" aria-labelledby="'+titleId+' '+labelId+'">'+
+      '<label><span id="'+labelId+'">순번</span><input type="number" inputmode="numeric" min="1" max="'+total+'" step="1" required aria-label="이동할 순번" value="'+position+'" data-hy2-order-target></label>'+
+      '<button type="button" data-hy2-order="move" aria-label="입력한 순번으로 이동">이동</button>'+
+      '<div class="hy2-order-steps"><button type="button" data-hy2-order="up" aria-label="한 칸 위로 이동" title="한 칸 위로 이동"'+(position===1?' disabled':'')+'>↑</button>'+
+      '<button type="button" data-hy2-order="down" aria-label="한 칸 아래로 이동" title="한 칸 아래로 이동"'+(position===total?' disabled':'')+'>↓</button></div></div>';
+  }
+  function measurementHTML(r,index,orderCount){
     var fid=s(r.facility_id),reportId=s(r.report_id),manual=state.current.manual.measurements&&state.current.manual.measurements[reportId]||{},basis=s(manual.flow_basis||r.flow_basis)||'before',unit=s(manual.flow_unit||r.flow_unit)||'S㎥/분';
     var resultHTML=(r.results||[]).map(function(x,resultIndex){return resultCardHTML(r,x,resultIndex,manual);}).join('');
     var body='<tr class="hy2-measurement-controls" data-hy2-measurement="'+esc(reportId)+'"><td><label>보고서 시설 표기명<textarea rows="2" aria-label="보고서 시설 표기명" data-hy2-facility="'+esc(fid)+'" data-hy2-report="'+esc(reportId)+'" data-hy2-key="facility_name">'+esc(r.facility_name)+'</textarea></label><small>'+esc(r.receipt_no)+'</small></td><td>'+esc(r.measurement_date)+'</td><td><input aria-label="하루 가동시간" data-hy2-facility="'+esc(fid)+'" data-hy2-key="operating_hours" type="number" min="0" max="24" step="any" value="'+esc(r.operating_hours)+'"></td><td><select aria-label="시설 종별" data-hy2-facility="'+esc(fid)+'" data-hy2-key="facility_class"><option value="">확인 필요</option>'+[1,2,3,4,5].map(function(n){return '<option value="'+n+'"'+(s(r.facility_class).replace(/종$/,'')===String(n)?' selected':'')+'>'+n+'종</option>';}).join('')+['설치면제','면제'].map(function(v){return '<option value="'+v+'"'+(s(r.facility_class)===v?' selected':'')+'>'+v+'</option>';}).join('')+'</select></td><td><select aria-label="공통 유량 기준" data-hy2-facility="'+esc(fid)+'" data-hy2-report="'+esc(reportId)+'" data-hy2-key="flow_basis"><option value="before"'+(basis==='before'?' selected':'')+'>산소보정 전</option><option value="after"'+(basis==='after'?' selected':'')+'>산소보정 후</option></select><div class="hy2-flow"><input aria-label="공통 표준유량" data-hy2-facility="'+esc(fid)+'" data-hy2-report="'+esc(reportId)+'" data-hy2-key="flow_value" value="'+esc(r.flow_value)+'"><select aria-label="공통 표준유량 단위" data-hy2-facility="'+esc(fid)+'" data-hy2-report="'+esc(reportId)+'" data-hy2-key="flow_unit">'+['S㎥/분','S㎥/시간','S㎥/일'].map(function(u){return '<option'+(unit===u?' selected':'')+'>'+u+'</option>';}).join('')+'</select></div></td><td><strong data-hy2-daily-flow>'+esc(dailyFlowLabel(r.daily_flow))+'</strong></td></tr><tr class="hy2-measurement-results" data-hy2-results-row="'+esc(reportId)+'"><td colspan="6"><div class="hy2-result-grid">'+resultHTML+'</div></td></tr>';
     var number=String((Number.isInteger(index)?index:0)+1).padStart(2,'0'),titleId='hy2FacilityTitle'+number;
-    return '<section class="hy2-facility-block" data-hy2-facility-block="'+esc(reportId)+'" aria-labelledby="'+titleId+'"><header class="hy2-facility-head"><div class="hy2-facility-identity"><span class="hy2-facility-number">'+number+'</span><div><h4 id="'+titleId+'" data-hy2-facility-heading data-hy2-report="'+esc(reportId)+'">'+esc(s(r.facility_name)||'시설명 확인 필요')+'</h4><p>접수번호 <b>'+esc(r.receipt_no)+'</b></p></div></div><span class="hy2-facility-count">'+(r.results||[]).length+'개 항목</span></header><div class="hy2-scroll"><table class="hy2-table measurements"><thead><tr><th>보고서 시설 표기명</th><th>측정일</th><th>가동시간<br>(시간/일)</th><th>시설 종별</th><th>공통 유량 설정</th><th>공통 일일유량<br>(S㎥/일)</th></tr></thead><tbody>'+body+'</tbody></table></div></section>';
+    return '<section class="hy2-facility-block" data-hy2-facility-block="'+esc(reportId)+'" aria-labelledby="'+titleId+'"><header class="hy2-facility-head"><div class="hy2-facility-identity"><span class="hy2-facility-number">'+number+'</span><div><h4 id="'+titleId+'" data-hy2-facility-heading data-hy2-report="'+esc(reportId)+'">'+esc(s(r.facility_name)||'시설명 확인 필요')+'</h4><p>접수번호 <b>'+esc(r.receipt_no)+'</b></p></div></div><span class="hy2-facility-count">'+(r.results||[]).length+'개 항목</span>'+orderControlsHTML(index+1,orderCount,titleId)+'</header><div class="hy2-scroll"><table class="hy2-table measurements"><thead><tr><th>보고서 시설 표기명</th><th>측정일</th><th>가동시간<br>(시간/일)</th><th>시설 종별</th><th>공통 유량 설정</th><th>공통 일일유량<br>(S㎥/일)</th></tr></thead><tbody>'+body+'</tbody></table></div></section>';
   }
   function issuesHTML(issues){return issues&&issues.length?'<ul class="hy2-issues">'+issues.map(function(x){return '<li>'+esc(typeof x==='string'?x:x.message||x.code||JSON.stringify(x))+'</li>';}).join('')+'</ul>':'<p class="hy2-success">필수값과 단위 연결을 확인했습니다.</p>';}
-  function bind(){var host=root();host.querySelectorAll('[data-hy2-action]').forEach(function(b){b.onclick=function(event){if(b.dataset.hy2Action==='company-list'){event.preventDefault();event.stopPropagation();}action(b.dataset.hy2Action);};});bindFolderRows();if(by('hy2Year'))by('hy2Year').onchange=function(e){state.year=Number(e.target.value);remember();refresh();};if(by('hy2Half'))by('hy2Half').onchange=function(e){state.half=Number(e.target.value);remember();refresh();};if(by('hy2Filter')){by('hy2Filter').value=state.filter;by('hy2Filter').onchange=function(e){state.filter=e.target.value;remember();refreshFolderRows();};}if(by('hy2Search')){var search=by('hy2Search'),composing=false;search.addEventListener('compositionstart',function(){composing=true;});search.addEventListener('compositionend',function(e){composing=false;state.query=e.target.value;remember();refreshFolderRows();});search.oninput=function(e){state.query=e.target.value;remember();if(!composing&&!e.isComposing)refreshFolderRows();};}
+  function bind(){var host=root();host.querySelectorAll('[data-hy2-action]').forEach(function(b){b.onclick=function(event){if(b.dataset.hy2Action==='company-list'){event.preventDefault();event.stopPropagation();}action(b.dataset.hy2Action);};});bindFolderRows();bindFacilityOrder(host);if(by('hy2Year'))by('hy2Year').onchange=function(e){state.year=Number(e.target.value);remember();refresh();};if(by('hy2Half'))by('hy2Half').onchange=function(e){state.half=Number(e.target.value);remember();refresh();};if(by('hy2Filter')){by('hy2Filter').value=state.filter;by('hy2Filter').onchange=function(e){state.filter=e.target.value;remember();refreshFolderRows();};}if(by('hy2Search')){var search=by('hy2Search'),composing=false;search.addEventListener('compositionstart',function(){composing=true;});search.addEventListener('compositionend',function(e){composing=false;state.query=e.target.value;remember();refreshFolderRows();});search.oninput=function(e){state.query=e.target.value;remember();if(!composing&&!e.isComposing)refreshFolderRows();};}
     host.querySelectorAll('[data-hy2-field]').forEach(function(el){el.oninput=el.onchange=function(){state.current.manual[el.dataset.hy2Field]=el.value;if(el.dataset.hy2Field==='submitter')state.current.manual.submitter_mode='manual';state.current.dirty=true;refreshBuild();updateDerivedView();};});host.querySelectorAll('[data-hy2-facility]').forEach(function(el){el.oninput=el.onchange=function(){var c=state.current,key=el.dataset.hy2Report||el.dataset.hy2Facility,scope=el.dataset.hy2Report?'measurements':'facilities';c.manual[scope]=c.manual[scope]||{};c.manual[scope][key]=c.manual[scope][key]||{};var patch=c.manual[scope][key],field=el.dataset.hy2Key;patch[field]=el.value;if(field==='flow_value'&&!patch.flow_unit)patch.flow_unit=el.parentElement.querySelector('select').value;if((field==='flow_value'||field==='flow_unit')&&!s(patch.flow_basis)){var commonBasis=el.closest('td').querySelector('[data-hy2-key="flow_basis"]');if(commonBasis)patch.flow_basis=commonBasis.value;}if(field==='flow_basis'){delete patch.flow_value;delete patch.flow_unit;}c.dirty=true;refreshBuild();updateDerivedView();};});
     host.querySelectorAll('[data-hy2-result-item]').forEach(function(el){var composing=false;function commit(e){if(composing||e&&e.isComposing)return;var c=state.current,reportId=el.dataset.hy2Report,resultIndex=Number(el.dataset.hy2ResultIndex);if(!c||!reportId||!Number.isInteger(resultIndex)||resultIndex<0)return;var index=String(resultIndex);c.manual.measurements=c.manual.measurements||{};c.manual.measurements[reportId]=c.manual.measurements[reportId]||{};var patch=c.manual.measurements[reportId];patch.result_items=patch.result_items&&typeof patch.result_items==='object'?patch.result_items:{};patch.result_items[index]=el.value;c.dirty=true;refreshBuild();updateDerivedView();}el.addEventListener('compositionstart',function(){composing=true;});el.addEventListener('compositionend',function(e){composing=false;commit(e);});el.addEventListener('input',commit);el.addEventListener('change',commit);});
     if(by('hy2Template'))by('hy2Template').onchange=function(e){try{selectTemplate(e.target.value);}catch(error){notice(textError(error),true);}};
     host.querySelectorAll('[data-hy2-result-basis]').forEach(function(el){el.onchange=function(){var c=state.current,reportId=el.dataset.hy2Report,index=el.dataset.hy2ResultIndex;if(!c||!reportId||!['','before','after'].includes(el.value))return;c.manual.measurements=c.manual.measurements||{};c.manual.measurements[reportId]=c.manual.measurements[reportId]||{};var patch=c.manual.measurements[reportId];patch.result_flow_bases=patch.result_flow_bases||{};if(el.value==='')delete patch.result_flow_bases[index];else patch.result_flow_bases[index]=el.value;c.dirty=true;refreshBuild();updateDerivedView();};});
     host.querySelectorAll('[data-hy2-result-flow]').forEach(function(el){el.oninput=el.onchange=function(){var c=state.current,reportId=el.dataset.hy2Report,index=el.dataset.hy2ResultIndex;if(!c||!reportId)return;c.manual.measurements=c.manual.measurements||{};c.manual.measurements[reportId]=c.manual.measurements[reportId]||{};var patch=c.manual.measurements[reportId];patch.result_daily_flows=patch.result_daily_flows||{};if(s(el.value)==='')delete patch.result_daily_flows[index];else patch.result_daily_flows[index]=el.value;c.dirty=true;refreshBuild();updateDerivedView();};});
     bindDrop(by('hy2FinalDrop'),by('hy2FinalInput'),uploadFinal);if(state.current&&state.current.record&&state.current.record.status==='complete'){host.querySelectorAll('[data-hy2-field],[data-hy2-facility],[data-hy2-result-item],[data-hy2-result-flow],[data-hy2-result-basis],#hy2Template,#hy2FinalInput').forEach(function(el){el.disabled=true;});host.querySelectorAll('[data-hy2-action="save"],[data-hy2-action="generate"],[data-hy2-action="save-profile"]').forEach(function(el){el.disabled=true;});}}
+  function bindFacilityOrder(host){
+    var list=host.querySelector('.hy2-facility-list');
+    if(!list||!list.querySelector('[data-hy2-order]'))return;
+    function move(control,direction){
+      var c=state.current;
+      if(!c||state.busy||c.record&&c.record.status==='complete'||!allowed(c.record?'update':'create'))return;
+      var card=control.closest('[data-hy2-facility-block]'),cards=Array.from(list.children),from=cards.indexOf(card);
+      if(from<0)return;
+      var target=card.querySelector('[data-hy2-order-target]'),to=target.valueAsNumber-1;
+      if(direction==='up')to=from-1;
+      if(direction==='down')to=from+1;
+      if(!Number.isInteger(to)||to<0||to>=cards.length){
+        if(direction==='move'){
+          target.setCustomValidity('1부터 '+cards.length+'까지의 순번을 입력해주세요.');
+          target.reportValidity();
+        }
+        return;
+      }
+      target.setCustomValidity('');
+      if(to===from)return;
+      list.insertBefore(card,to<from?cards[to]:cards[to].nextElementSibling);
+      var ordered=Array.from(list.children);
+      c.manual.measurement_order=ordered.map(function(el){return el.dataset.hy2FacilityBlock;});
+      c.dirty=true;
+      refreshBuild();
+      ordered.forEach(function(el,index){
+        el.querySelector('.hy2-facility-number').textContent=String(index+1).padStart(2,'0');
+        var input=el.querySelector('[data-hy2-order-target]');
+        input.value=String(index+1);
+        input.setCustomValidity('');
+        el.querySelector('[data-hy2-order="up"]').disabled=index===0;
+        el.querySelector('[data-hy2-order="down"]').disabled=index===ordered.length-1;
+      });
+      var focus=control.disabled?card.querySelector('.hy2-order-steps button:not(:disabled)'):control;
+      focus.focus({preventScroll:true});
+      card.querySelector('.hy2-facility-head').scrollIntoView({block:'nearest',inline:'nearest'});
+      host.querySelector('[data-hy2-order-status]').textContent=card.querySelector('h4').textContent+' 시설을 '+(to+1)+'번째로 이동했습니다.';
+    }
+    list.addEventListener('click',function(event){
+      var button=event.target.closest('[data-hy2-order]');
+      if(button&&!button.disabled)move(button,button.dataset.hy2Order);
+    });
+    list.addEventListener('input',function(event){
+      if(event.target.matches('[data-hy2-order-target]'))event.target.setCustomValidity('');
+    });
+    list.addEventListener('keydown',function(event){
+      if(event.key==='Enter'&&!event.isComposing&&event.target.matches('[data-hy2-order-target]')){
+        event.preventDefault();
+        move(event.target,'move');
+      }
+    });
+  }
   function updateDerivedView(){
     var host=root(),c=state.current;if(!host||!c||!c.built)return;var built=c.built,rows=built.data.measurements||[],active=document.activeElement,byReport=new Map(),byFacility=new Map();
     rows.forEach(function(row){var rid=s(row.report_id),fid=s(row.facility_id);if(!byReport.has(rid))byReport.set(rid,row);if(!byFacility.has(fid))byFacility.set(fid,row);});

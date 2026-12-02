@@ -354,7 +354,18 @@
       sources.push({ id: text(report.id), receipt_no: receipt, updated_at: text(report.updated_at),
         completed_at: text(report.form_data?.completion_snapshot?.confirmed_at), facility_id: facilityId });
     }
-    data.measurements.sort((a, b) => a.measurement_date.localeCompare(b.measurement_date) || a.facility_name.localeCompare(b.facility_name, 'ko') || a.receipt_no.localeCompare(b.receipt_no, 'ko', { numeric: true }));
+    const rank = new Map();
+    if (Array.isArray(manual.measurement_order)) {
+      for (const id of manual.measurement_order) {
+        if (typeof id === 'string' && id && !rank.has(id)) rank.set(id, rank.size);
+      }
+    }
+    // A facility can appear on multiple receipts. Each card follows its own source report.
+    data.measurements.sort((a, b) =>
+      (rank.get(a.report_id) ?? rank.size) - (rank.get(b.report_id) ?? rank.size)
+      || a.measurement_date.localeCompare(b.measurement_date)
+      || a.facility_name.localeCompare(b.facility_name, 'ko')
+      || a.receipt_no.localeCompare(b.receipt_no, 'ko', { numeric: true }));
     if (!data.measurements.length) issues.push('선택한 반기에 작성완료된 성적서가 없습니다.');
     for (const m of data.measurements) if (!m.facility_name) issues.push(`${m.receipt_no}: 보고서에 표시할 시설명을 입력해주세요.`);
     for (const [key, label] of [['company_name', '업체명'], ['representative', '대표자'], ['address', '주소'], ['phone', '연락처'], ['manager', '담당자'], ['authority', '지자체']])
