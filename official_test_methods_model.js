@@ -2,6 +2,7 @@
 (function (global) {
   'use strict';
   const CATEGORY='official_test_method',BUCKET='quality-documents',TABLE='quality_documents';
+  const CATALOG='official_test_method_catalog',CATALOG_ID='386fbd8e-2172-4432-bbc4-c878707e3131';
   const MAX_FILE_SIZE=50*1024*1024,MAX_BODY_SIZE=1024*1024,MAX_HISTORY=100;
   const DOMAINS=Object.freeze(['대기','수질','폐기물','악취','실내공기질','소음·진동','공통','기타']);
   const TYPES=Object.freeze({pdf:'application/pdf',hwp:'application/x-hwp',hwpx:'application/hwp+zip',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',txt:'text/plain',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg'});
@@ -10,6 +11,43 @@
   const bytes=value=>new TextEncoder().encode(value).length;
   function failure(message,code){const error=new Error(message);if(code)error.code=code;return error;}
   function field(value,label,max,trim=true){const out=trim?text(value).trim():text(value);if(out.length>max)throw failure(label+'의 길이를 확인해주세요.','VALIDATION');return out;}
+  function defaultCatalog(){
+    return {revision:'',nodes:[
+      {id:'general',parentId:'',name:'총칙'},
+      {id:'inorganic',parentId:'',name:'무기물'},
+      {id:'volatile-organic',parentId:'',name:'휘발성유기화합물'}
+    ]};
+  }
+  function categoryName(value){
+    const name=field(value,'분류명',80);
+    if(!name)throw failure('분류명을 입력해주세요.','VALIDATION');
+    return name;
+  }
+  function validateNodes(nodes){
+    if(!Array.isArray(nodes))throw failure('분류 목차를 확인할 수 없습니다.','CATALOG');
+    const parents=new Map(),siblings=new Map();
+    for(const node of nodes){
+      if(!node||typeof node.id!=='string'||!node.id||typeof node.parentId!=='string'||typeof node.name!=='string'||parents.has(node.id))throw failure('분류 목차를 확인할 수 없습니다.','CATALOG');
+      const name=categoryName(node.name).normalize('NFKC').toLowerCase();
+      if(!siblings.has(node.parentId))siblings.set(node.parentId,new Set());
+      const names=siblings.get(node.parentId);
+      if(names.has(name))throw failure('같은 위치에 동일한 분류명이 있습니다.','VALIDATION');
+      names.add(name);parents.set(node.id,node.parentId);
+    }
+    for(const id of parents.keys()){
+      let depth=0,current=id;
+      while(current){
+        if(!parents.has(current))throw failure('상위 분류를 찾을 수 없습니다.','CATALOG');
+        if(++depth>3)throw failure('분류는 대·중·소분류까지 만들 수 있습니다.','VALIDATION');
+        current=parents.get(current);
+      }
+    }
+    return nodes;
+  }
+  function nextUpdate(prior){
+    const previous=Date.parse(prior);
+    return new Date(Number.isFinite(previous)?Math.max(Date.now(),previous+1):Date.now()).toISOString();
+  }
   function isoDate(value){
     const date=text(value).trim();if(!date)return '';
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)throw failure('시행일을 올바른 날짜로 입력해주세요.','VALIDATION');
@@ -42,11 +80,13 @@
       return {...copy(item),file_name:field(item.file_name,'이전 파일명',512),storage_path:field(item.storage_path,'이전 파일 경로',1200),mime_type:field(item.mime_type,'파일 형식',150),file_size:Number(item.file_size)||0,version:field(item.version,'이전 개정번호',80),replaced_at:field(item.replaced_at,'이전 파일 보관일',80)};
     });
   }
+  function documentMetadata(row){
+    try{const parsed=JSON.parse(text(row?.content));return parsed&&parsed.kind===CATEGORY&&parsed.schema===1?parsed:null;}catch(_){return null;}
+  }
   function decode(row){
-    assertRow(row);let metadata=null;
-    try{const parsed=JSON.parse(text(row.content));if(parsed&&parsed.kind===CATEGORY&&parsed.schema===1)metadata=parsed;}catch(_){}
+    assertRow(row);const metadata=documentMetadata(row);
     const data=metadata||{};
-    return {...row,title:text(row.title),docNo:text(row.doc_no),version:text(row.version||'0'),status:text(row.status||'active'),domain:DOMAINS.includes(data.domain)?data.domain:'대기',effectiveDate:text(data.effectiveDate),sourceUrl:text(data.sourceUrl),body:metadata?text(data.body):text(row.content),note:text(data.note),history:historyItems(data.history)};
+    return {...row,title:text(row.title),docNo:text(row.doc_no),version:text(row.version||'0'),status:text(row.status||'active'),domain:DOMAINS.includes(data.domain)?data.domain:'대기',effectiveDate:text(data.effectiveDate),sourceUrl:text(data.sourceUrl),body:metadata?text(data.body):text(row.content),note:text(data.note),history:historyItems(data.history),categoryId:text(data.categoryId)};
   }
   function validateFile(file){
     if(!file||typeof file.name!=='string'||!file.name.trim()||file.name.length>512||/[\x00-\x1f]/.test(file.name))throw failure('업로드할 파일을 선택해주세요.','FILE_VALIDATION');
@@ -85,6 +125,57 @@
     function active(token){if(!same(token))throw failure('로그인이 변경되어 작업을 중단했습니다. 현재 계정에서 다시 열어주세요.','SESSION_CHANGED');return token;}
     function permit(token,action){active(token);if(can(action)!==true)throw failure('공정시험법 '+({view:'조회',create:'등록',update:'수정',delete:'삭제',upload:'파일 업로드'}[action]||action)+' 권한이 없습니다.','PERMISSION');}
     async function request(token,query){active(token);const response=await query;active(token);if(response?.error)throw response.error;if(!response||!Object.hasOwn(response,'data'))throw failure('서버 응답을 확인할 수 없습니다.','RESPONSE');return response.data;}
+    function readCatalogRow(row){
+      if(!row)return defaultCatalog();
+      if(row.category!==CATALOG||row.id!==CATALOG_ID||!row.updated_at)throw failure('분류 목차 응답을 확인할 수 없습니다.','CATALOG');
+      let parsed;try{parsed=JSON.parse(row.content);}catch(_){}
+      if(parsed?.kind!==CATALOG||parsed.schema!==1)throw failure('분류 목차 형식을 확인할 수 없습니다.','CATALOG');
+      return {revision:row.updated_at,nodes:validateNodes(parsed.nodes)};
+    }
+    async function loadCatalog(token){
+      permit(token,'view');
+      const row=await request(token,token.client.from(TABLE).select('id,category,content,updated_at').eq('id',CATALOG_ID).eq('category',CATALOG).maybeSingle());
+      permit(token,'view');
+      return readCatalogRow(row);
+    }
+    function catalog(){return loadCatalog(capture());}
+    async function changeCategory(snapshot,id,parentId,name){
+      const token=capture(),action=id?'update':'create';
+      permit(token,action);const newName=categoryName(name),latest=await loadCatalog(token);
+      const conflict=()=>failure('다른 곳에서 목차가 변경되었습니다. 새로고침 후 다시 시도해주세요.','CONFLICT');
+      if(!snapshot||snapshot.revision!==latest.revision)throw conflict();
+      const nodes=latest.nodes.slice();
+      if(id){
+        const index=nodes.findIndex(node=>node.id===id);
+        if(index<0)throw conflict();
+        if(nodes[index].name===newName)return latest;
+        nodes[index]={...nodes[index],name:newName};
+      }else{
+        nodes.push({id:global.crypto.randomUUID(),parentId:text(parentId),name:newName});
+      }
+      validateNodes(nodes);
+      const content=JSON.stringify({kind:CATALOG,schema:1,nodes});
+      const patch={content,updated_by:token.userId,updated_at:nextUpdate(latest.revision)};
+      permit(token,action);
+      const table=token.client.from(TABLE);
+      const query=latest.revision
+        ?table.update(patch).eq('id',CATALOG_ID).eq('category',CATALOG).eq('updated_at',latest.revision)
+        :table.insert({...patch,id:CATALOG_ID,category:CATALOG,title:'공정시험법 분류 목차',created_by:token.userId});
+      let saved;try{saved=await request(token,query.select('id,category,content,updated_at').maybeSingle());}
+      catch(error){if(error.code==='23505')throw conflict();throw error;}
+      permit(token,action);
+      if(!saved)throw conflict();
+      if(saved.content!==content)throw failure('저장된 분류 목차를 확인해주세요.','RESPONSE');
+      return readCatalogRow(saved);
+    }
+    function addCategory(snapshot,parentId,name){return changeCategory(snapshot,'',parentId,name);}
+    function renameCategory(snapshot,id,name){
+      if(!id)throw failure('이름을 바꿀 분류를 선택해주세요.','VALIDATION');
+      return changeCategory(snapshot,id,'',name);
+    }
+    function requireCategory(tree,id){
+      if(id&&!tree?.nodes.some(node=>node.id===id))throw failure('저장할 분류를 찾을 수 없습니다. 목차를 새로고침해주세요.','CONFLICT');
+    }
     async function current(token,row,optimistic){
       assertRow(row);let query=token.client.from(TABLE).select('*').eq('id',row.id).eq('category',CATEGORY);
       if(optimistic){if(!text(row.updated_at))throw failure('최신 문서를 다시 열고 수정해주세요.','CONFLICT');query=query.eq('updated_at',row.updated_at);}
@@ -108,24 +199,28 @@
     async function list(){
       const token=capture();permit(token,'view');const rows=[];
       for(let offset=0;offset<10000;offset+=500){
-        const batch=await request(token,token.client.from(TABLE).select('*').eq('category',CATEGORY).order('updated_at',{ascending:false}).range(offset,offset+499));
+        const batch=await request(token,token.client.from(TABLE).select('*').eq('category',CATEGORY).order('updated_at',{ascending:false}).order('id',{ascending:true}).range(offset,offset+499));
         permit(token,'view');
         if(!Array.isArray(batch)||batch.some(row=>row?.category!==CATEGORY))throw failure('공정시험법 목록 응답을 확인할 수 없습니다.','RESPONSE');
         rows.push(...batch);if(batch.length<500)return rows;
       }
       throw failure('등록 문서가 많아 전체 목록을 확인하지 못했습니다. 관리자에게 문의해주세요.','LIST_LIMIT');
     }
-    async function save({row=null,values,file=null}={}){
+    function save(input){return persistDocument(input);}
+    async function persistDocument({row=null,values,file=null}={},knownCatalog=null){
       const token=capture(),action=row?'update':'create';permit(token,action);if(file)permit(token,'upload');
       const normalized=normalize(values),info=file?validateFile(file):null;
       const prior=row?await current(token,row,true):null;
+      const metadata=documentMetadata(prior)||{};
+      const categoryId=text(values?.categoryId??metadata.categoryId);
+      if(categoryId&&categoryId!==metadata.categoryId)requireCategory(knownCatalog||await loadCatalog(token),categoryId);
       const history=prior?decode(prior).history:[];
       if(file&&prior?.storage_path){
         if(!ownedPath(prior.storage_path))throw failure('현재 파일의 보관 경로를 확인해주세요.','FILE_PATH');
         if(history.length>=MAX_HISTORY)throw failure('이전 파일 이력이 100건에 도달했습니다. 새 문서로 등록해주세요.','HISTORY_LIMIT');
         history.push({file_name:text(prior.file_name),storage_path:prior.storage_path,mime_type:text(prior.mime_type),file_size:Number(prior.file_size)||0,version:text(prior.version),replaced_at:new Date().toISOString()});
       }
-      const payload={category:CATEGORY,title:normalized.title,doc_no:normalized.docNo,version:normalized.version,status:normalized.status,content:JSON.stringify({kind:CATEGORY,schema:1,domain:normalized.domain,effectiveDate:normalized.effectiveDate,sourceUrl:normalized.sourceUrl,body:normalized.body,note:normalized.note,history}),updated_by:token.userId,updated_at:new Date().toISOString()};
+      const payload={category:CATEGORY,title:normalized.title,doc_no:normalized.docNo,version:normalized.version,status:normalized.status,content:JSON.stringify({...metadata,kind:CATEGORY,schema:1,domain:normalized.domain,effectiveDate:normalized.effectiveDate,sourceUrl:normalized.sourceUrl,body:normalized.body,note:normalized.note,history,categoryId}),updated_by:token.userId,updated_at:nextUpdate(prior?.updated_at)};
       if(bytes(payload.content)>2*MAX_BODY_SIZE)throw failure('문서 정보의 크기를 줄여주세요.','VALIDATION');
       if(!prior)Object.assign(payload,{created_by:token.userId,file_name:null,storage_path:null,mime_type:null,file_size:0});
       let uploaded='';
@@ -149,6 +244,26 @@
         throw error;
       }
     }
+    async function updateDocument(row,{title,categoryId}={}){
+      const token=capture();permit(token,'update');
+      const prior=await current(token,row,true);
+      const name=field(title??prior.title,'문서명',300);
+      if(!name)throw failure('문서명을 입력해주세요.','VALIDATION');
+      const metadata=documentMetadata(prior),oldCategory=text(metadata?.categoryId);
+      const target=text(categoryId??oldCategory);
+      const patch={title:name,updated_by:token.userId,updated_at:nextUpdate(prior.updated_at)};
+      if(target!==oldCategory){
+        if(target)requireCategory(await loadCatalog(token),target);
+        const content=metadata||{kind:CATEGORY,schema:1,body:text(prior.content)};
+        patch.content=JSON.stringify({...content,categoryId:target});
+      }else if(name===prior.title)return prior;
+      permit(token,'update');
+      const saved=await request(token,token.client.from(TABLE).update(patch).eq('id',prior.id).eq('category',CATEGORY).eq('updated_at',prior.updated_at).select('*').maybeSingle());
+      if(!saved)throw failure('다른 곳에서 문서가 변경되었습니다. 새로고침 후 다시 저장해주세요.','CONFLICT');
+      assertRow(saved);
+      if(saved.id!==prior.id||saved.title!==name||saved.content!==(patch.content??prior.content))throw failure('저장된 문서 내용을 확인해주세요.','RESPONSE');
+      return saved;
+    }
     async function remove(row){
       const token=capture();permit(token,'delete');const prior=await current(token,row,true),history=decode(prior).history;
       const paths=[prior.storage_path,...history.map(item=>item.storage_path)].filter(Boolean);
@@ -169,7 +284,7 @@
       permit(token,'view');
       if(!data||typeof data.arrayBuffer!=='function')throw failure('파일을 읽을 수 없습니다.','RESPONSE');return data;
     }
-    async function uploadPdfs(files,{onProgress}={}){
+    async function uploadPdfs(files,{onProgress,categoryId=''}={}){
       const token=capture();permit(token,'create');permit(token,'upload');
       const entries=Array.from(files||[]);
       if(!entries.length||entries.length>200)throw failure('PDF 파일을 1개부터 200개까지 선택해주세요.','FILE_VALIDATION');
@@ -180,10 +295,12 @@
         const header=await pdfHeader(entry);active(token);
         if(!header.includes('%PDF-'))throw failure('PDF 형식을 확인해주세요: '+entry.name,'FILE_VALIDATION');
       }
+      const target=text(categoryId),tree=target?await loadCatalog(token):null;
+      requireCategory(tree,target);
       const result={saved:[],failed:[],warnings:[],stopped:false};
       for(let i=0;i<entries.length;i++){
         const entry=entries[i];
-        try{permit(token,'create');permit(token,'upload');result.saved.push(await save({values:pdfValues(entry),file:entry}));}
+        try{permit(token,'create');permit(token,'upload');result.saved.push(await persistDocument({values:{...pdfValues(entry),categoryId:target},file:entry},tree));}
         catch(error){result.failed.push({name:entry.name,error});if(error.cleanupWarning)result.warnings.push(error.cleanupWarning);if(['SESSION','SESSION_CHANGED','PERMISSION'].includes(error.code))result.stopped=true;}
         if(typeof onProgress==='function')onProgress({done:i+1,total:entries.length,name:entry.name});
         if(result.stopped)break;
@@ -205,9 +322,9 @@
       }
       return result;
     }
-    return Object.freeze({list,save,remove,file,uploadPdfs,removeAll});
+    return Object.freeze({list,catalog,addCategory,renameCategory,updateDocument,save,remove,file,uploadPdfs,removeAll});
   }
-  const api=Object.freeze({CATEGORY,BUCKET,MAX_FILE_SIZE,DOMAINS,decode,normalize,validateFile,validatePdf,pdfValues,repository});
+  const api=Object.freeze({CATEGORY,BUCKET,MAX_FILE_SIZE,DOMAINS,defaultCatalog,decode,normalize,validateFile,validatePdf,pdfValues,repository});
   global.DFOfficialTestMethodModel=api;
   if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
