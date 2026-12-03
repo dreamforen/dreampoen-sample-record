@@ -11,6 +11,7 @@
   var FOLDER_TABLE="qpf_form_folders";
   var PAGE_SIZE=24;
   var SCHEDULE_SYNC_FROM="2026-09-17";
+  var DEFAULT_PEOPLE={receiver_person:"배해성",analysis_manager:"배해성",technical_manager:"하준명"};
   var FIELD_DEFS=[
     {key:"measurement_no",label:"측정<br>번호",weight:28},
     {key:"measurement_date",label:"측정일",weight:23,type:"date"},
@@ -32,7 +33,7 @@
     view:"folders",
     year:new Date().getFullYear(),
     rows:[],
-    signature:{id:null,writer:"",technical_manager:"",_dirty:false,_loadedUpdatedAt:""},
+    signature:ledgerSignature(),
     page:0,
     query:"",
     missingDispatchOnly:false,
@@ -99,8 +100,22 @@
     var data=row&&row.measurement_data||{};
     return data.deleted===true||data._deleted===true;
   }
+  function ledgerSignature(saved){
+    return {
+      id:saved?saved.id:null,
+      writer:saved?saved.writer||"":"",
+      technical_manager:saved?saved.technical_manager||"":DEFAULT_PEOPLE.technical_manager,
+      _dirty:false,
+      _loadedUpdatedAt:saved?saved.updated_at||"":""
+    };
+  }
   function rowHasData(row){
-    return FIELDS.some(function(key){return text(row&&row[key])!=="";});
+    if(!row)return false;
+    var manualDraft=row.source_type==="manual"&&(row._new||rowPosition(row));
+    return FIELDS.some(function(key){
+      var value=text(row[key]);
+      return value!==""&&(!manualDraft||value!==DEFAULT_PEOPLE[key]);
+    });
   }
   function makeRow(seed){
     var row={
@@ -115,6 +130,7 @@
       sort_order:Date.now()
     };
     FIELDS.forEach(function(key){row[key]="";});
+    if(!seed||!seed.id)Object.assign(row,DEFAULT_PEOPLE);
     Object.assign(row,seed||{});
     return row;
   }
@@ -540,7 +556,7 @@
     if(state.view==="ledger"){
       if(!confirmDiscard())return;
       state.rows=[];
-      state.signature={id:null,writer:"",technical_manager:"",_dirty:false,_loadedUpdatedAt:""};
+      state.signature=ledgerSignature();
       openFolderList();
       return;
     }
@@ -831,14 +847,7 @@
       if(options.background&&hasDirty())return false;
       if(results[1].error)throw results[1].error;
       state.rows=sortRowsNewestFirst((results[0]||[]).map(hydrateRow));
-      var signature=results[1].data||{};
-      state.signature={
-        id:signature.id||null,
-        writer:signature.writer||"",
-        technical_manager:signature.technical_manager||"",
-        _dirty:false,
-        _loadedUpdatedAt:signature.updated_at||""
-      };
+      state.signature=ledgerSignature(results[1].data);
       state.page=options.preservePosition?state.page:0;
       state.selectedKey=options.preservePosition?state.selectedKey:"";
       renderLedger();
@@ -852,7 +861,7 @@
       diagnostic("error","대장 불러오기 실패",error&&error.message||error);
       if(!options.background){
         state.rows=[];
-        state.signature={id:null,writer:"",technical_manager:"",_dirty:false,_loadedUpdatedAt:""};
+        state.signature=ledgerSignature();
         renderLedger();
       }
       return false;
@@ -1310,9 +1319,9 @@
       facility:repository&&repository.facility_name||"",
       measurement_items:repositoryItems(repository),
       handover_person:"",
-      receiver_person:"",
-      analysis_manager:"",
-      technical_manager:"",
+      receiver_person:DEFAULT_PEOPLE.receiver_person,
+      analysis_manager:DEFAULT_PEOPLE.analysis_manager,
+      technical_manager:DEFAULT_PEOPLE.technical_manager,
       dispatch_date:null,
       note:"일정완료 자동생성",
       sort_order:Date.parse(date)||Date.now(),

@@ -4730,7 +4730,8 @@ const scheduleState={
 function scheduleIso(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function scheduleDateObj(iso){const [y,m,d]=String(iso).split('-').map(Number);return new Date(y,m-1,d)}
 function scheduleItems(){
-  return (companyState.db?.Schedules||[]).filter(s=>!s.Deleted).filter(s=>s.Completed||dfV68ScheduleIsCurrent(s));
+  const sites=window.DFScheduleCompanyIdentity?.prepare();
+  return (companyState.db?.Schedules||[]).filter(s=>!s.Deleted&&(s.Completed||dfV68ScheduleIsCurrent(s,sites)));
 }
 function scheduleMonthItems(){
   return scheduleItems().filter(s=>{
@@ -5504,7 +5505,7 @@ document.addEventListener('DOMContentLoaded',bindSampleSmartPick);
 // ==========================================================
 // v49 일정등록
 // ==========================================================
-function scheduleAddCompanies(){if(window.DFScheduleCompanySearch)return window.DFScheduleCompanySearch.companies();return (companyState.db?.Companies||[]).filter(c=>c.Active!==false&&dfV68CompanyIsCurrent(c))}
+function scheduleAddCompanies(){return window.DFScheduleCompanySearch?.companies()||[];}
 function scheduleAddFillCompanies(){
   window.DFScheduleCompanySearch?.bind();window.DFScheduleCompanySearch?.refresh(true);
 }
@@ -6554,14 +6555,11 @@ function dfV68CompanyIsCurrent(c){
   return (dfV68ActiveContractData.company_names||[]).some(x=>DFContractSites.name(x)===n);
 }
 
-function dfV68ScheduleIsCurrent(s){
-  const identity=window.DFScheduleCompanyIdentity;
-  const names=(s?.Companies&&s.Companies.length)?s.Companies:[s?.Company].filter(Boolean);
-  if(!names.length&&!identity?.ids(s).length)return true;
-  const match=identity?.resolve(s);
-  if(match?.companies.length)return match.companies.some(dfV68CompanyIsCurrent);
-  // Keep unresolved schedules visible for correction, without assigning them to a site.
-  return true;
+function dfV68ScheduleIsCurrent(s,sites=window.DFScheduleCompanyIdentity){
+  const match=sites?.resolve(s);
+  // Keep unresolved older schedules available for correction.
+  if(!match?.companies.length)return true;
+  return match.companies.some(c=>c.Active!==false&&c.active!==false);
 }
 
 async function dfV68RefreshCurrentContractCompaniesOnline(){
@@ -7976,7 +7974,8 @@ scheduleAddSave=async function(){
   const type=$('#scheduleAddType')?.value||'측정출장',status=$('#scheduleAddStatus')?.value||'planned';
   const c=scheduleAddCompany(),companyName=$('#scheduleAddCompany')?.value.trim()||'';
   const multi=window.dfV1208ScheduleCompanies?.()||[];
-  const companyNames=multi.length?multi.map(x=>x.name):(companyName?[companyName]:[]);
+  if(!multi.length&&companyName&&!c)return alert('검색 결과에서 업체를 선택해주세요. 같은 이름이면 주소를 확인해주세요.');
+  const companyNames=multi.length?multi.map(x=>x.name):(c?[c.Name]:[]);
   const companyIds=multi.length?multi.map(x=>x.id).filter(Boolean):(c?[c.Id]:[]);
   if(type==='측정출장'&&!companyNames.length)return alert('측정출장은 업체를 한 곳 이상 추가해주세요.');
   const editing=dfV1101ScheduleEditId?scheduleItems().find(x=>String(x.Id)===String(dfV1101ScheduleEditId)):null;
@@ -8761,9 +8760,9 @@ document.addEventListener('DOMContentLoaded',()=>{
     const selected=(companyState?.db?.Schedules||[]).find(s=>String(s.Id)===String(scheduleState.selectedId));
     const ok=await baseStatusSave.apply(this,arguments);
     if(ok&&/측정/.test(String(selected?.Type||''))){
-      const matches=(typeof dfV75SourceCompanies==='function'?dfV75SourceCompanies():companyState.db?.Companies||[]).filter(c=>linked(selected,c));
+      const match=window.DFScheduleCompanyIdentity?.resolve(selected),matches=match?.companies||[];
       window.DF_DIAG?.info('SCHEDULE-COMPANY-BRIDGE',selected.Completed?'완료일정 업체현황 반영 완료':'일정완료 취소 업체현황 반영 완료',`${selected.Date} / ${(selected.Companies||[selected.Company]).join(' / ')} / 연결업체 ${matches.length}개`);
-      if(matches.length!==1)window.DF_DIAG?.warn('SCHEDULE-COMPANY-MATCH',matches.length?'동일 일정이 여러 업체에 연결됨':'일정 업체를 찾지 못함',`${selected.Date} / ${selected.Company||''} / companyIds ${(selected.CompanyIds||[]).join(',')}`);
+      if(!matches.length||match.unresolvedIds.length||match.unresolvedNames.length)window.DF_DIAG?.warn('SCHEDULE-COMPANY-MATCH','일부 일정 업체를 찾지 못함',`${selected.Date} / ${selected.Company||''} / companyIds ${(selected.CompanyIds||[]).join(',')}`);
       companyRender?.();dfHomeRenderProgress?.();
     }
     return ok;
@@ -8802,7 +8801,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   function addCurrent(){
     const input=document.getElementById('scheduleAddCompany'),hidden=document.getElementById('scheduleAddCompanyId');
-    const selected=scheduleAddCompany();if(!selected)return alert('검색 결과에서 현재 계약업체를 선택해주세요. 같은 이름이면 주소를 확인해주세요.');
+    const selected=scheduleAddCompany();if(!selected)return alert('검색 결과에서 업체를 선택해주세요. 같은 이름이면 주소를 확인해주세요.');
     const name=String(selected.Name||'').trim(),id=String(selected.Id||'').trim();
     const key=id||smartPickNorm(name);if(!picked.some(x=>(x.id||smartPickNorm(x.name))===key))picked.push({id,name});
     if(input)input.value='';if(hidden)hidden.value='';drawPicked();input?.focus();
