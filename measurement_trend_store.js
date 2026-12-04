@@ -85,9 +85,9 @@
     });
     return form;
   }
-  function create({client, userId, isCurrent, can} = {}) {
+  function create({client, userId, isCurrent, can, isIncluded = company => !!companyGroup(company)} = {}) {
     const owner = text(userId);
-    if (!client || typeof client.from !== 'function' || !owner || typeof isCurrent !== 'function' || typeof can !== 'function')
+    if (!client || typeof client.from !== 'function' || !owner || typeof isCurrent !== 'function' || typeof can !== 'function' || typeof isIncluded !== 'function')
       throw failure('온라인 로그인과 조회 권한을 확인해주세요.', 'DF_TREND_CONTEXT');
     function guard() {
       if (isCurrent() === false) throw failure('로그인이 변경되었습니다. 측정 추이를 다시 열어주세요.', 'DF_TREND_SESSION');
@@ -106,7 +106,6 @@
       guard();
       if (!object(company) || company.ContractOnly) throw failure('업체를 먼저 저장한 뒤 측정 추이를 열어주세요.', 'DF_TREND_COMPANY');
       const expectedGroup = companyGroup(company);
-      if (text(company.Name || company.name) && !expectedGroup) throw failure('성적서 추이 조회 대상 업체가 아닙니다.', 'DF_TREND_COMPANY');
       const online = unique([company.OnlineId, company.online_id]);
       const original = unique([company.Id, company.OnlineId, company.id, company.online_id, company.legacy_id]);
       if (!original.length || online.some(id => !UUID.test(id)) || online.length > 1 && online.some(id => id.toLowerCase() !== online[0].toLowerCase()))
@@ -120,14 +119,20 @@
         if (!row && UUID.test(key)) row = await request(query().eq('id', key).maybeSingle(), '업체 연결 확인');
       }
       guard();
-      if (!object(row) || !UUID.test(text(row.id))) throw failure('저장된 업체 연결을 확인할 수 없습니다.', 'DF_TREND_COMPANY');
+      if (!object(row) || !UUID.test(text(row.id)) || !text(row.name)) throw failure('저장된 업체 연결을 확인할 수 없습니다.', 'DF_TREND_COMPANY');
       const actualGroup = companyGroup(row);
-      if (!actualGroup || expectedGroup && expectedGroup !== actualGroup)
-        throw failure('현재 업체명이 추이 조회 대상과 일치하지 않습니다. 목록을 새로고침해주세요.', 'DF_TREND_COMPANY');
+      const inputName = text(company.Name || company.name);
+      if (inputName && (expectedGroup !== actualGroup || !actualGroup && normalizedName(inputName) !== normalizedName(row.name)))
+        throw failure('현재 업체명이 선택한 사업장과 일치하지 않습니다. 목록을 새로고침해주세요.', 'DF_TREND_COMPANY');
       const canonical = text(row.id), legacy = text(row.legacy_id);
       const matches = id => id === legacy || UUID.test(id) && id.toLowerCase() === canonical.toLowerCase();
       if (!original.every(matches)) throw failure('선택한 업체의 연결 정보가 일치하지 않습니다. 다시 열어주세요.', 'DF_TREND_COMPANY');
-      return {aliases:unique([canonical, legacy, ...original]), name:text(row.name)};
+      return {aliases:unique([canonical, legacy, ...original]), name:text(row.name),
+        company:{Id:legacy || canonical, OnlineId:canonical, Name:text(row.name)}};
+    }
+    function requireIncluded(company) {
+      guard();
+      if (isIncluded(company) !== true) throw failure('추이 조회 대상에서 제외된 업체입니다. 대상 관리를 확인해주세요.', 'DF_TREND_COMPANY');
     }
     function allowed(row, includeSaved) {
       return object(row) && text(row.id) && row.archived_at == null &&
@@ -167,21 +172,49 @@
       }
       guard();return rows;
     }
-    async function listCompanies() {
+    async function listCompanies({all = false, includeIds = []} = {}) {
       guard();
-      const rows = await pages(() => client.from('companies').select('id,legacy_id,name,address,biz_no,active')
-        .or(directoryFilter)
-        .order('name', {ascending:true}).order('id', {ascending:true}), '업체 목록 조회');
+      const added = new Set((Array.isArray(includeIds) ? includeIds : []).map(id=>text(id).toLowerCase()).filter(id=>UUID.test(id)));
+      const basic = 'id,legacy_id,name,address,biz_no,active';
+      async function readDirectory(fields) {
+        const read = scope => pages(() => scope(client.from('companies').select(fields))
+          .order('name', {ascending:true}).order('id', {ascending:true}), '업체 목록 조회');
+        const rows = await read(query=>all ? query : query.or(directoryFilter));
+        if (all) return rows;
+        const ids = [...added];
+        for (let offset = 0; offset < ids.length; offset += 50) {
+          const batch = ids.slice(offset, offset+50);
+          rows.push(...await read(query=>query.in('id',batch)));
+        }
+        return rows;
+      }
+      let optional = ['environment_manager','representative'], rows;
+      for (;;) {
+        try {
+          rows = await readDirectory([basic,...optional].join(','));
+          break;
+        } catch (error) {
+          if (!optional.length || !['42703','PGRST204'].includes(error?.code) || [401,403].includes(error?.status)) throw error;
+          const remaining = optional.filter(key => !error.message.includes(key));
+          optional = remaining.length < optional.length ? remaining : [];
+        }
+      }
       guard();
       const byId = new Map();
       for (const row of rows) {
-        if (!object(row) || !UUID.test(text(row.id)) || !companyGroup(row) ||
+        if (!object(row) || !UUID.test(text(row.id)) || !text(row.name) || !all && !companyGroup(row) && !added.has(text(row.id).toLowerCase()) ||
           ['legacy_id','name','address','biz_no'].some(key => row[key] != null && typeof row[key] !== 'string')) continue;
         const id = text(row.id);
         byId.set(id, {Id:text(row.legacy_id) || id, OnlineId:id, Name:text(row.name),
-          Address:text(row.address), BizNo:text(row.biz_no), Active:row.active});
+          Address:text(row.address), BizNo:text(row.biz_no), Active:row.active,
+          EnvironmentManager:typeof row.environment_manager === 'string' ? text(row.environment_manager) : '',
+          Representative:typeof row.representative === 'string' ? text(row.representative) : ''});
       }
       guard();return [...byId.values()];
+    }
+    async function listFacilities(company) {
+      const verified = await resolveCompany(company);
+      return selectedFacilities(verified.company.OnlineId);
     }
     async function selectedFacilities(companyId) {
       guard();
@@ -235,13 +268,17 @@
     async function load({company, from, to, includeSaved = false, onFacilities} = {}) {
       guard();
       const range = boundaries(from, to), verified = await resolveCompany(company);
+      requireIncluded(verified.company);
       const companyIdAliases = verified.aliases, aliasSet = new Set(companyIdAliases);
       const facilities = await selectedFacilities(companyIdAliases[0]);
-      guard();
-      if (typeof onFacilities === 'function') onFacilities(facilities);
+      requireIncluded(verified.company);
+      if (typeof onFacilities === 'function') {
+        onFacilities(facilities);
+        requireIncluded(verified.company);
+      }
       const direct = pages(() => scope(client.from('measurement_reports').select(SELECT).in('company_id', companyIdAliases), range, includeSaved), '성적서 측정값 조회');
       const [normal, older] = await Promise.allSettled([direct, legacyRows(verified, range, includeSaved)]);
-      guard();
+      requireIncluded(verified.company);
       if (normal.status === 'rejected') throw normal.reason;
       const rows = normal.value.filter(row => allowed(row, includeSaved) && aliasSet.has(text(row.company_id)));
       const verifiedLegacy = new Set();
@@ -287,11 +324,12 @@
           (row.form_data.completion_snapshot?.form || row.form_data).sampling?.date);
         return (!range.from && !range.to) || !!measured && (!range.from || measured >= range.from) && (!range.to || measured <= range.to);
       });
+      requireIncluded(verified.company);
       return {reports:values, companyIdAliases, facilities, warning};
     }
-    return Object.freeze({load, listCompanies});
+    return Object.freeze({load, listCompanies, listFacilities});
   }
-  const api = Object.freeze({version:'473', create, date, companyGroups, companyGroup});
+  const api = Object.freeze({version:'475', create, date, companyGroups, companyGroup});
   global.DFMeasurementTrendStore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
