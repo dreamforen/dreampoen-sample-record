@@ -146,7 +146,7 @@
       if(row.category!==CATALOG||row.id!==CATALOG_ID||!row.updated_at)throw failure('분류 목차 응답을 확인할 수 없습니다.','CATALOG');
       let parsed;try{parsed=JSON.parse(row.content);}catch(_){}
       if(parsed?.kind!==CATALOG||parsed.schema!==1)throw failure('분류 목차 형식을 확인할 수 없습니다.','CATALOG');
-      return {revision:row.updated_at,nodes:validateNodes(parsed.nodes)};
+      return {revision:row.updated_at,nodes:validateNodes(parsed.nodes),...(parsed.hideEmptyUnfiled===true?{hideEmptyUnfiled:true}:{})};
     }
     async function loadCatalog(token){
       permit(token,'view');
@@ -155,35 +155,49 @@
       return readCatalogRow(row);
     }
     function catalog(){return loadCatalog(capture());}
-    async function changeCategories(snapshot,id,parentId,values){
-      const token=capture(),action=id?'update':'create';
-      permit(token,action);const names=values.map(categoryName),latest=await loadCatalog(token);
-      const conflict=()=>failure('다른 곳에서 목차가 변경되었습니다. 새로고침 후 다시 시도해주세요.','CONFLICT');
-      if(!snapshot||snapshot.revision!==latest.revision)throw conflict();
-      const nodes=latest.nodes.slice();
-      if(id){
-        const newName=names[0];
-        const index=nodes.findIndex(node=>node.id===id);
-        if(index<0)throw conflict();
-        if(nodes[index].name===newName)return latest;
-        nodes[index]={...nodes[index],name:newName};
-      }else{
-        for(const name of names)nodes.push({id:global.crypto.randomUUID(),parentId:text(parentId),name});
-      }
+    function catalogConflict(){return failure('다른 곳에서 목차가 변경되었습니다. 새로고침 후 다시 시도해주세요.','CONFLICT');}
+    async function saveCatalog(token,action,latest,nodes,hideEmptyUnfiled){
       validateNodes(nodes);
-      const content=JSON.stringify({kind:CATALOG,schema:1,nodes});
+      const content=JSON.stringify({kind:CATALOG,schema:1,nodes,...(hideEmptyUnfiled?{hideEmptyUnfiled:true}:{})});
       const patch={content,updated_by:token.userId,updated_at:nextUpdate(latest.revision)};
-      permit(token,action);
+      permit(token,action);permit(token,'view');
       const table=token.client.from(TABLE);
       const query=latest.revision
         ?table.update(patch).eq('id',CATALOG_ID).eq('category',CATALOG).eq('updated_at',latest.revision)
         :table.insert({...patch,id:CATALOG_ID,category:CATALOG,title:'공정시험법 분류 목차',created_by:token.userId});
       let saved;try{saved=await request(token,query.select('id,category,content,updated_at').maybeSingle());}
-      catch(error){if(error.code==='23505')throw conflict();throw error;}
+      catch(error){if(error.code==='23505')throw catalogConflict();throw error;}
       permit(token,action);
-      if(!saved)throw conflict();
+      if(!saved)throw catalogConflict();
       if(saved.content!==content)throw failure('저장된 분류 목차를 확인해주세요.','RESPONSE');
       return readCatalogRow(saved);
+    }
+    async function changeCategories(snapshot,id,parentId,values){
+      const token=capture(),action=id?'update':'create';
+      permit(token,action);const names=values.map(categoryName),latest=await loadCatalog(token);
+      if(!snapshot||snapshot.revision!==latest.revision)throw catalogConflict();
+      const nodes=latest.nodes.slice();
+      if(id){
+        const newName=names[0];
+        const index=nodes.findIndex(node=>node.id===id);
+        if(index<0)throw catalogConflict();
+        if(nodes[index].name===newName)return latest;
+        nodes[index]={...nodes[index],name:newName};
+      }else{
+        for(const name of names)nodes.push({id:global.crypto.randomUUID(),parentId:text(parentId),name});
+      }
+      return saveCatalog(token,action,latest,nodes,latest.hideEmptyUnfiled);
+    }
+    async function removeEmptyUnfiled(snapshot){
+      const token=capture();permit(token,'delete');
+      const latest=await loadCatalog(token);
+      if(!snapshot||!latest.hideEmptyUnfiled&&snapshot.revision!==latest.revision)throw catalogConflict();
+      const ids=new Set(latest.nodes.map(node=>node.id));
+      const rows=await list();
+      permit(token,'delete');
+      if(rows.some(row=>!ids.has(text(documentMetadata(row)?.categoryId))))throw failure('미분류에 문서가 있습니다. 다른 분류로 옮긴 뒤 삭제해주세요.','NOT_EMPTY');
+      if(latest.hideEmptyUnfiled)return latest;
+      return saveCatalog(token,'delete',latest,latest.nodes,true);
     }
     function addCategory(snapshot,parentId,name){return changeCategories(snapshot,'',parentId,[name]);}
     async function addCategories(snapshot,parentId,input){
@@ -345,7 +359,7 @@
       }
       return result;
     }
-    return Object.freeze({list,catalog,addCategory,addCategories,renameCategory,updateDocument,save,remove,file,uploadPdfs,removeAll});
+    return Object.freeze({list,catalog,addCategory,addCategories,renameCategory,removeEmptyUnfiled,updateDocument,save,remove,file,uploadPdfs,removeAll});
   }
   const api=Object.freeze({CATEGORY,BUCKET,MAX_FILE_SIZE,DOMAINS,defaultCatalog,planCategories,decode,normalize,validateFile,validatePdf,pdfValues,repository});
   global.DFOfficialTestMethodModel=api;

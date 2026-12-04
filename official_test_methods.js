@@ -42,8 +42,10 @@
    if(id!==UNFILED)for(const node of path(id))counts.set(node.id,(counts.get(node.id)||0)+1);
   }
   counts.set(ALL,S.rows.length);counts.set(UNFILED,(docs.get(UNFILED)||[]).length);
-  return {nodes,children,docs,counts,path,location,ordered};
+  const showUnfiled=S.catalog.hideEmptyUnfiled!==true||docs.has(UNFILED);
+  return {nodes,children,docs,counts,path,location,ordered,showUnfiled};
  }
+ function hasFolder(id,T){return id===ALL|| (id===UNFILED?T.showUnfiled:T.nodes.has(id));}
  function folderName(id,T){return id===ALL?'전체 목차':id===UNFILED?'미분류':T.nodes.get(id)?.name||'미분류';}
  function fullPath(id,T){return T.path(id).map(n=>n.name).join(' › ')||folderName(id,T);}
  function filtered(T=tree()){
@@ -52,7 +54,7 @@
  }
  function reveal(id,T){for(const node of T.path(id))S.expanded.add(node.id);if(id===UNFILED)S.expanded.add(id);}
  function chooseFolder(id,T=tree()){
-  if(id!==ALL&&id!==UNFILED&&!T.nodes.has(id))return;
+  if(!hasFolder(id,T))id=ALL;
   S.folder=id;S.selected='';S.query='';reveal(id,T);renderList(T);renderReader(T);remember();
  }
  function chooseDocument(id,T=tree()){
@@ -146,6 +148,7 @@
    if(b.hasAttribute('data-otm-back')){if(!discard())return;const navigate=global.DF_NAVIGATION_GUARD?.navigate||global.v62ShowOnly;if(navigate&&navigate('quality',{replace:true})!==false)close();}
    else if(b.hasAttribute('data-otm-refresh')){if(!S.busy)refresh();}
    else if(b.hasAttribute('data-otm-delete-all'))removeAll();
+   else if(b.hasAttribute('data-otm-delete-unfiled'))removeEmptyUnfiled();
    else if(b.dataset.otmToggle){const id=b.dataset.otmToggle;if(S.expanded.has(id))S.expanded.delete(id);else S.expanded.add(id);renderList();$('dfOtmList').querySelector('[data-otm-toggle="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});remember();}
    else if(b.dataset.otmFolder)chooseFolder(b.dataset.otmFolder);
    else if(b.hasAttribute('data-otm-folder-picker'))pick();
@@ -183,7 +186,7 @@
   input.disabled=blocked||!writable;pick.disabled=blocked||!writable;
   const all=host.querySelector('[data-otm-delete-all]');all.hidden=!can('delete');all.disabled=blocked||!S.rows.length;
   host.querySelector('[data-otm-refresh]').disabled=S.loading||S.busy;
-  for(const [selector,permission] of [['[data-otm-delete]','delete'],['[data-otm-add]','create'],['[data-otm-rename],[data-otm-edit]','update']]){
+  for(const [selector,permission] of [['[data-otm-delete],[data-otm-delete-unfiled]','delete'],['[data-otm-add]','create'],['[data-otm-rename],[data-otm-edit]','update']]){
    for(const el of host.querySelectorAll(selector)){el.hidden=!can(permission);el.disabled=blocked||el.hidden;}
   }
  }
@@ -207,7 +210,7 @@
   if(S.query){
    const q=S.query.toLocaleLowerCase('ko');
    const folders=[...T.nodes.values()].filter(n=>fullPath(n.id,T).toLocaleLowerCase('ko').includes(q));
-   if('미분류'.includes(q))folders.push({id:UNFILED,name:'미분류'});
+   if(T.showUnfiled&&'미분류'.includes(q))folders.push({id:UNFILED,name:'미분류'});
    const rows=filtered(T);$('dfOtmCount').textContent='검색 '+(rows.length+folders.length)+'건';
    list.innerHTML=folders.map(n=>searchResult('data-otm-folder',n.id,n.name,fullPath(n.parentId||ALL,T),'folder',T.path(n.id).length)).join('')+
     rows.map(row=>searchResult('data-otm-id',row.id,row.title||row.file_name,fullPath(T.location(row),T),'doc')).join('')||'<p class="df-otm-empty">검색 결과가 없습니다.</p>';
@@ -215,10 +218,10 @@
    $('dfOtmCount').textContent='문서 '+S.rows.length+'건';
    const active=S.folder===ALL&&!S.selected;
    list.innerHTML=`<div class="df-otm-branch ${active?'selected':''}" style="--depth:0"><span class="df-otm-toggle" aria-hidden="true"></span><button type="button" data-otm-folder="all" class="df-otm-folder ${active?'selected':''}" aria-current="${active}">${icon('folder')}<span class="df-otm-label">전체 목차</span><span class="df-otm-count">${S.rows.length}</span></button></div>`+
-    (T.children.get(ALL)||[]).map(n=>treeBranch(n.id,0,T)).join('')+treeBranch(UNFILED,0,T);
+    (T.children.get(ALL)||[]).map(n=>treeBranch(n.id,0,T)).join('')+(T.showUnfiled?treeBranch(UNFILED,0,T):'');
   }
   const destination=uploadDestination(T)||UNFILED,path=fullPath(destination,T);
-  $('dfOtmUploadTarget').textContent='업로드 위치 · '+folderName(destination,T);$('dfOtmUploadTarget').title=path;
+  $('dfOtmUploadTarget').textContent='업로드 위치 · '+(destination===UNFILED&&!T.showUnfiled?'분류 미지정':folderName(destination,T));$('dfOtmUploadTarget').title=path;
   $('dfOtmUpload').title=path+'에 PDF 업로드 · 여러 파일 선택 또는 끌어놓기 · 파일당 50MB 이하';
   $('dfOtmFiles').setAttribute('aria-label',path+'에 업로드할 PDF 파일 선택');updateActions();
  }
@@ -227,18 +230,21 @@
   const id=S.folder,name=folderName(id,T),children=T.children.get(id)||[],rows=T.docs.get(id)||[],depth=T.path(id).length;
   const kind=['대분류','중분류','소분류'][depth];
   const actions=(id!==UNFILED&&kind&&can('create')?`<button type="button" class="company-btn secondary" data-otm-add>+ ${kind} 추가</button>`:'')+
-   (T.nodes.has(id)&&can('update')?'<button type="button" class="company-btn secondary" data-otm-rename>분류명 수정</button>':'');
+   (T.nodes.has(id)&&can('update')?'<button type="button" class="company-btn secondary" data-otm-rename>분류명 수정</button>':'')+
+   (id===UNFILED&&!rows.length&&can('delete')?'<button type="button" class="company-btn secondary danger" data-otm-delete-unfiled>미분류 삭제</button>':'');
   function child(key){
    return `<button type="button" class="df-otm-overview-row" data-otm-folder="${esc(key)}" ${dropAttributes(key)}>${icon('folder')}<span class="df-otm-label">${esc(folderName(key,T))}</span><span class="df-otm-count">문서 ${T.counts.get(key)||0}건</span></button>`;
   }
   function doc(row){
    return `<button type="button" class="df-otm-overview-row" data-otm-id="${esc(row.id)}">${icon('doc')}<span class="df-otm-label">${esc(row.title||row.file_name)}</span>${row.doc_no?'<span class="df-otm-count">'+esc(row.doc_no)+'</span>':''}</button>`;
   }
-  const contents=children.map(n=>child(n.id)).join('')+(id===ALL?child(UNFILED):'')+rows.map(doc).join('');
+  const contents=children.map(n=>child(n.id)).join('')+(id===ALL&&T.showUnfiled?child(UNFILED):'')+rows.map(doc).join('');
   let empty='이 분류에 등록된 문서가 없습니다.';
   if(id===UNFILED)empty='분류할 문서가 없습니다.';
   const placement=id!==ALL&&can('create')&&can('upload')?`<button type="button" class="df-otm-folder-picker" data-otm-folder-picker ${dropAttributes(id)}>이 분류에 PDF 끌어놓기 또는 파일 선택 <span>여러 파일 가능</span></button>`:'';
-  return `<section class="df-otm-overview"><div class="df-otm-overview-head"><h2>${esc(name)}</h2><div class="df-otm-actions">${actions}</div></div>${placement}<div class="df-otm-overview-list">${contents||'<p class="df-otm-empty">'+empty+'</p>'}</div></section>`;
+  const help=id===UNFILED&&rows.length&&can('delete')?
+   '<p class="df-otm-form-context">'+(S.catalog.hideEmptyUnfiled?'문서를 모두 분류하면 미분류가 목차에서 사라집니다.':'문서를 모두 다른 분류로 옮기면 미분류를 삭제할 수 있습니다.')+'</p>':'';
+  return `<section class="df-otm-overview"><div class="df-otm-overview-head"><h2>${esc(name)}</h2><div class="df-otm-actions">${actions}</div></div>${help}${placement}<div class="df-otm-overview-list">${contents||'<p class="df-otm-empty">'+empty+'</p>'}</div></section>`;
  }
  function previewCategoryBatch(edit){
   const plan=M().planCategories(edit.catalog,edit.id,$('dfOtmName').value);
@@ -437,7 +443,7 @@
     if(!valid(t))return false;
     S.catalog=catalog;S.rows=rows;S.ready=true;
     const T=tree(),row=selected();
-    if(row){S.folder=T.location(row);reveal(S.folder,T);}else if(S.selected||S.folder!==UNFILED&&!T.nodes.has(S.folder)){S.selected='';S.folder=ALL;}
+    if(row){S.folder=T.location(row);reveal(S.folder,T);}else if(S.selected||!hasFolder(S.folder,T)){S.selected='';S.folder=ALL;}
     renderList(T);renderReader(T);say('');return true;
    }catch(error){if(valid(t))say(error.message||'공정시험법을 불러오지 못했습니다.',true);return false;}
    finally{if(valid(t)){S.loading=false;updateActions();}if(S.flight===flight)S.flight=null;}
@@ -484,6 +490,25 @@
   }catch(error){if(valid(t))say([error.message,error.cleanupWarning].filter(Boolean).join(' '),true);}
   finally{if(valid(t)){S.busy=false;updateActions();}}
  }
+ async function removeEmptyUnfiled(){
+  if(!S.ready||S.loading||S.busy||S.folder!==UNFILED||selected()||!can('delete')||tree().counts.get(UNFILED))return;
+  if(!global.confirm('빈 미분류를 공정시험법 목차에서 삭제할까요?'))return;
+  const t=ticket();
+  S.busy=true;updateActions();
+  try{
+   const catalog=await repo().removeEmptyUnfiled(S.catalog);
+   if(!valid(t))return;
+   S.catalog=catalog;S.expanded.delete(UNFILED);
+   const T=tree();
+   if(S.folder===UNFILED)chooseFolder(ALL,T);
+   else{renderList(T);renderReader(T);remember();}
+   say('빈 미분류를 목차에서 삭제했습니다.');
+  }catch(error){
+   if(!valid(t))return;
+   if(error.code==='NOT_EMPTY'||error.code==='CONFLICT')await refresh();
+   if(valid(t))say(error.message||'미분류를 삭제하지 못했습니다.',true);
+  }finally{if(valid(t)){S.busy=false;updateActions();}}
+ }
  async function removeAll(){
   if(!S.ready||S.loading||S.busy||!can('delete')||!S.rows.length)return;
   const rows=S.rows.slice();if(!global.confirm(`공정시험법 전체 ${rows.length}개와 보관된 파일을 삭제할까요?\n검색 조건과 관계없이 전체 공정시험법이 대상입니다. 다른 품질문서는 삭제하지 않습니다.\n삭제 후 되돌릴 수 없습니다.`))return;
@@ -516,8 +541,8 @@
   canLeave:discard,
   async restore(value){
    const state=value?.data||value||{};await open();if(!S.ready)return;
-   const T=tree();S.selected=clean(state.selected);S.folder=T.nodes.has(state.folder)||state.folder===UNFILED?state.folder:ALL;
-   S.expanded=new Set((Array.isArray(state.expanded)?state.expanded:[]).filter(id=>id===UNFILED||T.nodes.has(id)));
+   const T=tree();S.selected=clean(state.selected);S.folder=hasFolder(state.folder,T)?state.folder:ALL;
+   S.expanded=new Set((Array.isArray(state.expanded)?state.expanded:[]).filter(id=>id!==ALL&&hasFolder(id,T)));
    const row=selected();if(row){S.folder=T.location(row);reveal(S.folder,T);}else S.selected='';
    S.query=clean(state.query);S.tab=['body','file','history'].includes(state.tab)?state.tab:'file';S.font=Math.max(12,Math.min(24,Number(state.font)||16));
    renderList(T);renderReader(T);
