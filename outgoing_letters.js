@@ -6,7 +6,7 @@
   const table='contract_outgoing_letters',settings='contract_outgoing_letter_settings',pageSize=20;
   const clean=v=>String(v??'').trim(),lower=v=>clean(v).normalize('NFKC').toLowerCase();
   const today=()=>new Date(Date.now()+32400000).toISOString().slice(0,10);
-  const kinds={notice:'일반 공문',payment:'내용증명 · 대금 지급 요청'},states={draft:'임시저장',ready:'작성완료',sent:'발송완료'};
+  const states={draft:'임시저장',ready:'작성완료',sent:'발송완료'};
   const templates={
     notice:{body:'1. 귀 기관의 무궁한 발전을 기원합니다.\n\n2. [안내 또는 요청 내용을 작성하세요.]\n  가. \n  나. \n  다. '},
     payment:{subject:'용역대금 지급 요청 (내용증명)',body:[
@@ -68,9 +68,10 @@
     const pages=Math.max(1,Math.ceil(list.length/pageSize));page=Math.max(0,Math.min(pages-1,page));
     function row(r){
       const id=esc(r.id),subject=esc(r.subject||(r.status==='draft'?'제목 없음 · 이어 쓰기':'제목 없음'));
-      return '<tr><td>'+esc(r.document_no||'–')+'</td><td class="df-letter-subject">'+
-        '<button type="button" class="df-letter-title-link" data-letter-edit="'+id+'">'+subject+'</button>'+
-        '<small>'+esc(kinds[r.template_kind]||'공문')+'</small></td><td>'+esc(r.recipient||'–')+'</td><td>'+esc(r.issue_date||'–')+
+      const number=esc(r.document_no||'–'),recipient=esc(r.recipient||'–');
+      return '<tr><td><span class="df-letter-number" title="'+number+'">'+number+'</span></td><td class="df-letter-subject">'+
+        '<button type="button" class="df-letter-title-link" data-letter-edit="'+id+'" title="'+subject+'">'+subject+'</button></td>'+
+        '<td><span class="df-letter-recipient" title="'+recipient+'">'+recipient+'</span></td><td>'+esc(r.issue_date||'–')+
         '</td><td><span class="df-sales-status '+(r.status==='draft'?'draft':'issued')+'">'+esc(states[r.status]||'저장')+'</span></td>'+
         '<td class="df-letter-row-actions">'+
         '<button type="button" class="company-btn secondary" data-letter-preview="'+id+'">미리보기 · PDF</button></td></tr>';

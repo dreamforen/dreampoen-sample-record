@@ -9,14 +9,20 @@
 .df-letter-all-state{display:inline-flex;align-items:center;padding:0 8px;height:34px;box-sizing:border-box;color:#4b6679;font-size:12px;white-space:nowrap;background:#edf3f7;border:1px solid #d9e5ec;border-radius:6px}
 .df-letter-list-actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
 #dfViewSalesLetters .df-letter-list-actions .company-btn{width:auto;min-width:0;min-height:34px;height:34px;margin:0;padding:5px 9px;white-space:nowrap;font-size:12px;flex:none}
-.df-letter-list{max-width:100%;overflow:auto;border:1px solid #d4e0ea;border-radius:9px;background:#fff}
-#dfViewSalesLetters .df-letter-table{min-width:735px}
-.df-letter-table .df-letter-subject{text-align:left;min-width:185px}
-.df-letter-subject small{display:block;margin-top:3px;color:#597489}
-.df-letter-title-link{display:inline;text-align:left;border:0;background:none;padding:0;color:#1e587a;font:inherit;font-weight:700;cursor:pointer;overflow-wrap:anywhere}
+.df-letter-list{container-type:inline-size;max-width:100%;overflow:auto;border:1px solid #d4e0ea;border-radius:9px;background:#fff}
+#dfOutgoingList .df-letter-table{table-layout:auto;min-width:40rem}
+#dfOutgoingList :is(th,td){padding:5px 6px;white-space:nowrap}
+/* Fit the four short columns to their contents and give the remaining width to the text. */
+#dfOutgoingList th:first-child,#dfOutgoingList th:nth-child(n+4){width:1%}
+#dfOutgoingList .df-letter-subject{text-align:left}
+#dfOutgoingList :is(.df-letter-number,.df-letter-title-link,.df-letter-recipient){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.df-letter-number{max-width:12rem}
+/* Split the space after the metadata columns 60/40 even when both text values are very long. */
+.df-letter-recipient{max-width:clamp(13.5rem,calc(40cqi - 200px),40rem)}
+.df-letter-title-link{max-width:clamp(21rem,calc(60cqi - 300px),54rem);text-align:left;border:0;background:none;padding:0;color:#1e587a;font:inherit;font-weight:700;cursor:pointer}
 .df-letter-title-link:hover,.df-letter-title-link:focus-visible{text-decoration:underline}
-.df-letter-row-actions{white-space:nowrap}
-.df-letter-row-actions button{padding:5px 7px}
+#dfOutgoingList .df-sales-status{padding:2px 6px;font-size:11px}
+#dfOutgoingList .df-letter-row-actions .company-btn{width:auto;min-width:0;height:26px;min-height:26px;margin:0;padding:2px 6px;font-size:11px;line-height:1.2}
 .df-letter-empty{padding:16px;text-align:center;color:#526b7e}
 .df-letter-list-status{display:flex;align-items:center;gap:10px;margin:7px 0;color:#526b7e;font-size:12px}
 .df-letter-pager{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:12px}
