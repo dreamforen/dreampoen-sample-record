@@ -411,3 +411,52 @@ dialog#dfMeasurementTrend{box-sizing:border-box;width:min(1200px,96vw);height:mi
 #dfMeasurementTrendOutput button{padding:6px 12px;min-height:32px;border:1px solid #b9cddd;border-radius:5px;color:#315773;background:white;font:inherit;cursor:pointer}#dfMeasurementTrendOutput button:disabled{opacity:.45;cursor:default}
 #dfMeasurementTrendOutput p{font-size:12px;line-height:1.4;margin:6px 16px;color:#4b687a}#mtOutputFrame{flex:1;min-height:0;width:100%;border:0;background:#e7ecf0}
 @media(max-width:650px){#dfMeasurementTrendOutput header{padding:9px}#dfMeasurementTrendOutput header div{margin-left:auto}#dfMeasurementTrendOutput h2{font-size:16px}}
+
+/* Keep per-measurement fields compact beside the note and its save button. */
+#dfMeasurementTrend .mt-meta-input {
+  box-sizing:border-box;width:100%;min-width:64px;max-width:100px;height:30px;
+  border:1px solid #bdced8;border-radius:5px;background:#fff;color:inherit;
+  font:inherit;font-variant-numeric:tabular-nums;padding:4px 7px;
+}
+#dfMeasurementTrend .mt-meta-input:focus-visible,
+#mtPeriodEntry :is(input,select,button):focus-visible {
+  outline:2px solid #337ca2;outline-offset:1px;
+}
+#dfMeasurementTrend #mtAddPeriod {border-color:#9bb7c6;color:#245771;}
+#mtPeriodEntry {
+  box-sizing:border-box;width:min(660px,94vw);max-height:90dvh;
+  margin:auto;padding:0;border:1px solid #bacbd7;border-radius:12px;
+  box-shadow:0 16px 64px #19384c33;overflow:auto;
+  color:#243f50;background:white;font:inherit;
+}
+#mtPeriodEntry::backdrop {background:#152e404f;}
+#mtPeriodEntry .mt-period-head {
+  display:flex;align-items:center;justify-content:space-between;gap:14px;padding:17px 20px;
+  border-bottom:1px solid #dce5eb;background:#f5f8fa;
+}
+#mtPeriodEntry h2 {margin:0;font-size:20px;color:#21465a;}
+#mtPeriodEntry .mt-period-head p {margin:4px 0 0;font-size:13px;color:#516f80;overflow-wrap:anywhere;}
+#mtPeriodEntry .mt-period-content {min-width:0;border:0;margin:0;padding:18px 20px;}
+#mtPeriodEntry :is(input,select,button) {box-sizing:border-box;font:inherit;border:1px solid #b7cad3;border-radius:5px;color:inherit;background:white;}
+#mtPeriodEntry :is(input,select) {width:100%;min-width:0;height:35px;padding:4px 8px;}
+#mtPeriodEntry button {min-height:34px;padding:5px 11px;font-size:13px;cursor:pointer;white-space:nowrap;}
+#mtPeriodEntry button:disabled {opacity:.48;cursor:default;}
+#mtPeriodEntry label {display:grid;gap:5px;min-width:0;font-size:13px;color:#3f5d6e;}
+#mtPeriodEntry .mt-period-fields {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,.6fr);gap:10px;}
+#mtPeriodEntry .mt-period-rows {border-block:1px solid #dce5eb;margin:16px 0;}
+#mtPeriodEntry .mt-period-row {
+  display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr) auto;
+  align-items:end;gap:8px;padding:12px 0;
+}
+#mtPeriodEntry .mt-period-row + .mt-period-row {border-top:1px solid #e4ebef;}
+#mtPeriodEntry .mt-period-actions {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+#mtPeriodEntry .mt-primary {background:#286380;border-color:#286380;color:white;min-width:68px;}
+#mtPeriodMessage {margin:0;padding:0 20px 14px;font-size:13px;color:#38596a;}
+#mtPeriodMessage:empty {display:none;}
+#mtPeriodMessage.mt-error {color:#97352a;}
+@media(max-width:550px) {
+  #mtPeriodEntry .mt-period-head,#mtPeriodEntry .mt-period-content {padding:12px 14px;}
+  #mtPeriodEntry .mt-period-fields,#mtPeriodEntry .mt-period-row {grid-template-columns:repeat(2,minmax(0,1fr));}
+  #mtPeriodEntry .mt-period-fields label:first-child {grid-column:1/-1;}
+  #mtPeriodEntry [data-mt-period-remove] {justify-self:end;}
+}
