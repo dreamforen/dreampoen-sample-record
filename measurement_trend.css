@@ -1,29 +1,81 @@
 /* Styles only for the facility trend board and viewer. */
-#dfMeasurementTrendApp .mt-board{color:#26465e;padding:18px 4px;font-family:inherit;font-size:14px;line-height:1.5;}
-#dfMeasurementTrendApp .mt-board-head{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:18px;}
-#dfMeasurementTrendApp .mt-board-head h1{margin:0;font-size:25px;color:#183e5c;}
-#dfMeasurementTrendApp .mt-board-head p{margin:5px 0 0;font-size:13px;color:#6a8296;}
-#dfMeasurementTrendApp button{font:inherit;color:#315773;border:1px solid #b9cddd;border-radius:6px;background:white;padding:7px 14px;cursor:pointer;white-space:nowrap;}
-#dfMeasurementTrendApp button:disabled{opacity:.45;cursor:default;}
-#dfMeasurementTrendApp :focus-visible{outline:3px solid #428ab7;outline-offset:2px;}
-#dfMeasurementTrendApp .mt-board-search{padding:14px 16px;border:1px solid #d3e0eb;border-radius:8px;background:#f5f9fc;}
-#dfMeasurementTrendApp .mt-board-search label{font-size:13px;color:#58728a;}
-#dfMeasurementTrendApp .mt-board-search>div{display:flex;align-items:center;gap:9px;margin-top:6px;}
-#dfMeasurementTrendApp #mtBoardQuery{font:inherit;flex:1;min-width:0;height:36px;padding:7px 11px;border:1px solid #b9cddd;border-radius:6px;background:white;}
-#dfMeasurementTrendApp #mtBoardCount{font-size:12px;color:#607e93;white-space:nowrap;margin-left:9px;}
-#dfMeasurementTrendApp #mtBoardStatus{min-height:20px;font-size:13px;color:#627f94;margin:9px 0;}
-#dfMeasurementTrendApp #mtBoardStatus.mt-board-error{color:#ad3636;}
-#dfMeasurementTrendApp .mt-board-table{overflow:auto;border:1px solid #cddde9;border-radius:8px;background:white;}
-#dfMeasurementTrendApp table{border-collapse:collapse;width:100%;font-size:13px;min-width:760px;}
-#dfMeasurementTrendApp th{padding:10px 12px;background:#edf4f9;color:#5e7b90;text-align:left;font-size:12px;font-weight:600;white-space:nowrap;}
-#dfMeasurementTrendApp td{padding:11px 12px;border-top:1px solid #e1ebf2;}
-#dfMeasurementTrendApp td strong{font-weight:600;color:#245572;}
-#dfMeasurementTrendApp .mt-board-address{min-width:220px;}
-#dfMeasurementTrendApp .mt-board-empty{padding:30px;text-align:center;color:#6b8396;}
-#dfMeasurementTrendApp .mt-board-paging{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:13px;font-size:13px;}
-@media(max-width:650px){#dfMeasurementTrendApp .mt-board{padding:12px 0;}#dfMeasurementTrendApp .mt-board-head h1{font-size:22px;}#dfMeasurementTrendApp .mt-board-search{padding:10px;}#dfMeasurementTrendApp .mt-board-search>div{flex-wrap:wrap;}#dfMeasurementTrendApp #mtBoardCount{margin-left:0;}#dfMeasurementTrendApp .mt-board-search input{flex-basis:65%;}}
+#dfMeasurementTrendApp .mt-board {
+  color:#26465e;
+  padding:18px 4px;
+  font:inherit;
+  font-size:14px;
+  line-height:1.5;
+}
+#dfMeasurementTrendApp .mt-board-head {margin:0 0 18px;}
+#dfMeasurementTrendApp .mt-board-head h1 {margin:0;color:#183e5c;font-size:25px;line-height:1.3;}
+#dfMeasurementTrendApp .mt-company-picker {max-width:36rem;margin-bottom:18px;}
+#dfMeasurementTrendApp .mt-company-picker label {
+  display:block;
+  margin:0 0 5px;
+  color:#415d72;
+  font-size:13px;
+  font-weight:600;
+}
+#dfMeasurementTrendApp .mt-combobox {position:relative;min-width:0;}
+#dfMeasurementTrendApp #mtBoardQuery {
+  box-sizing:border-box;
+  display:block;
+  width:100%;
+  height:42px;
+  padding:8px 12px;
+  border:1px solid #aebfcc;
+  border-radius:7px;
+  background:white;
+  color:#1d425e;
+  font:inherit;
+  line-height:1.4;
+}
+#dfMeasurementTrendApp #mtBoardQuery::placeholder {color:#64798a;}
+#dfMeasurementTrendApp :focus-visible {outline:3px solid #428ab7;outline-offset:2px;}
+#dfMeasurementTrendApp #mtCompanyOptions {
+  position:absolute;
+  z-index:10;
+  inset:calc(100% + 5px) 0 auto;
+  box-sizing:border-box;
+  max-height:min(300px,45dvh);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  margin:0;
+  padding:4px;
+  list-style:none;
+  border:1px solid #c5d4df;
+  border-radius:7px;
+  background:white;
+  box-shadow:0 6px 18px #1836501e;
+}
+#dfMeasurementTrendApp #mtCompanyOptions[hidden] {display:none;}
+#dfMeasurementTrendApp .mt-site-option {
+  box-sizing:border-box;
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:10px;
+  width:100%;
+  min-height:36px;
+  padding:8px 10px;
+  border:0;
+  border-radius:4px;
+  background:transparent;
+  color:#2c4d64;
+  font:inherit;
+  text-align:left;
+  cursor:pointer;
+}
+#dfMeasurementTrendApp .mt-site-option:hover,
+#dfMeasurementTrendApp .mt-site-option[aria-selected="true"] {background:#e8f2f9;color:#174c71;}
+#dfMeasurementTrendApp .mt-option-name {min-width:0;overflow-wrap:anywhere;}
+#dfMeasurementTrendApp .mt-site-hint {color:#546d80;font-size:12px;}
+#dfMeasurementTrendApp #mtBoardStatus {margin:7px 0;color:#536d81;font-size:13px;}
+#dfMeasurementTrendApp #mtBoardStatus:empty {display:none;}
+#dfMeasurementTrendApp #mtBoardStatus.mt-board-error {color:#ad3636;}
+#dfMeasurementTrendApp .mt-board-empty {padding:28px 12px;color:#536d81;text-align:center;}
 #companyModalBody .v12063-company-dates .v75-facility-head>.mt-open{margin-left:auto;margin-right:7px;}
-#dfMeasurementTrend{box-sizing:border-box;width:min(1200px,96vw);height:min(900px,93dvh);max-width:none;max-height:93dvh;margin:auto;padding:0;border:1px solid #cbd9e5;border-radius:12px;background:#f4f8fb;color:#203b50;box-shadow:0 18px 70px #172e4540;font-family:inherit;font-size:14px;overflow:hidden;}
+dialog#dfMeasurementTrend{box-sizing:border-box;width:min(1200px,96vw);height:min(900px,93dvh);max-width:none;max-height:93dvh;margin:auto;padding:0;border:1px solid #cbd9e5;border-radius:12px;background:#f4f8fb;color:#203b50;box-shadow:0 18px 70px #172e4540;font-family:inherit;font-size:14px;overflow:hidden;}
 #dfMeasurementTrend::backdrop{background:#16314b77;}
 #dfMeasurementTrend[open]{display:flex;flex-direction:column;}
 #dfMeasurementTrend *{box-sizing:border-box;}
@@ -87,7 +139,7 @@
 #dfMeasurementTrend .mt-footer>div{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:12px;}
 #dfMeasurementTrend .mt-footer button{min-height:29px;padding:4px 9px;font-size:12px;}
 @media(max-width:650px){
- #dfMeasurementTrend{width:97vw;height:95dvh;max-height:95dvh;border-radius:9px;}
+ dialog#dfMeasurementTrend{width:97vw;height:95dvh;max-height:95dvh;border-radius:9px;}
  #dfMeasurementTrend .mt-header{padding:13px 14px;}
  #dfMeasurementTrend .mt-header p{font-size:12px;}
  #dfMeasurementTrend .mt-body{padding:12px 10px;}
@@ -102,6 +154,76 @@
  #dfMeasurementTrend .mt-footer>div{align-self:flex-end;}
 }
 
+/* The board uses the same chart and controls as the company-detail dialog. */
+#dfMeasurementTrend.mt-inline {
+  min-width:0;
+  margin:0;
+  color:#203b50;
+  font:inherit;
+}
+#dfMeasurementTrend.mt-inline .mt-body {padding:0;overflow:visible;}
+#dfMeasurementTrend .mt-facility-field {min-width:0;margin-bottom:12px;}
+#dfMeasurementTrend .mt-facility-tabs {
+  display:flex;
+  align-items:stretch;
+  gap:6px;
+  min-width:0;
+  overflow-x:auto;
+  overscroll-behavior-inline:contain;
+  padding:3px 3px 7px;
+  scrollbar-width:thin;
+  scrollbar-color:#a5bccb transparent;
+}
+#dfMeasurementTrend .mt-facility-tabs:empty {display:none;}
+#dfMeasurementTrend .mt-facility-tabs [role=tab] {
+  flex:none;
+  max-width:min(29rem,78vw);
+  min-height:36px;
+  padding:7px 14px;
+  border-color:#c4d4de;
+  border-radius:6px;
+  color:#3b5970;
+  font-size:13px;
+  line-height:1.35;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+#dfMeasurementTrend .mt-facility-tabs [role=tab][aria-selected=true] {
+  background:#245c7b;
+  border-color:#245c7b;
+  color:white;
+  font-weight:700;
+}
+#dfMeasurementTrend .mt-status:empty {display:none;}
+#dfMeasurementTrend .mt-visual {padding:18px 18px 8px;border-radius:9px;}
+#dfMeasurementTrend .mt-chart-head {align-items:center;flex-wrap:wrap;gap:10px 20px;}
+#dfMeasurementTrend .mt-chart-head .mt-selectors {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-end;
+  gap:8px;
+  margin:0 0 0 auto;
+}
+#dfMeasurementTrend .mt-chart-head .mt-selectors label {gap:3px;font-size:12px;}
+#dfMeasurementTrend .mt-chart-head select {width:auto;max-width:100%;height:32px;}
+#dfMeasurementTrend .mt-chart svg {min-width:0;}
+#dfMeasurementTrend .mt-period {margin-bottom:12px;gap:7px 9px;}
+#dfMeasurementTrend .mt-period label {gap:3px;font-size:12px;}
+#dfMeasurementTrend .mt-period button {font-size:13px;}
+@media(max-width:650px) {
+  #dfMeasurementTrendApp .mt-board {padding:12px 0;}
+  #dfMeasurementTrendApp .mt-board-head {margin-bottom:14px;}
+  #dfMeasurementTrendApp .mt-board-head h1 {font-size:22px;}
+  #dfMeasurementTrendApp .mt-company-picker {margin-bottom:12px;}
+  #dfMeasurementTrend .mt-facility-tabs {gap:4px;}
+  #dfMeasurementTrend .mt-facility-tabs [role=tab] {padding:7px 10px;}
+  #dfMeasurementTrend .mt-visual {padding:12px 8px 5px;}
+  #dfMeasurementTrend .mt-chart-head {align-items:flex-start;gap:8px 12px;}
+  #dfMeasurementTrend .mt-chart-head .mt-selectors {margin-left:0;}
+  #dfMeasurementTrend .mt-chart-tools {margin-left:auto;}
+  #dfMeasurementTrend .mt-chart {min-height:0;}
+  #dfMeasurementTrend .mt-chart>.mt-empty {min-height:180px;}
+}
 #dfMeasurementTrendOutput{width:min(960px,98vw);height:94dvh;max-width:none;max-height:96dvh;padding:0;margin:auto;border:1px solid #b7cad7;border-radius:9px;color:#284b61;background:white;overflow:hidden}
 #dfMeasurementTrendOutput[open]{display:flex;flex-direction:column}#dfMeasurementTrendOutput::backdrop{background:#17354985}
 #dfMeasurementTrendOutput header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px 16px;border-bottom:1px solid #d3e0e8}
