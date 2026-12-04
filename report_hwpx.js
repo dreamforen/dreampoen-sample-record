@@ -71,7 +71,7 @@
   function canUse(){return allowed('view');}
   function needAction(action){if(!allowed(action))throw Error('성적서 '+({create:'작성',update:'수정',delete:'삭제',upload:'업로드'}[action]||'열람')+' 권한이 없습니다.');}
   function askAction(action){try{needAction(action);return true;}catch(error){window.alert(error.message);return false;}}
-  function syncPermissionUI(){var root=byId('dfMeasurementReportApp');if(!root)return;if(state.wizard&&state.wizard.busy)root.querySelectorAll('button,input,textarea,select').forEach(function(el){el.disabled=true;});var write=state.wizard&&state.wizard.report&&state.wizard.report.id?'update':'create';var rules=[['#rhxSaveDraft,#rhxSaveDraft2',allowed(write)],['#rhxGenerate,#rhxGenerate2',allowed(write)&&allowed('upload')],['[data-rhx-complete]',allowed('update')],['[data-rhx-archive-file]',allowed('delete')],['[data-rhx-brand-file],#rhxBrandCompany,#rhxBrandYear',allowed('upload')],['#rhxFileInput,[data-rhx-upload-for]',allowed('upload')],['[data-rhx-field],#rhxGeometryReset,#rhxSamplingReset,[data-rhx-samplers],#rhxApplyCommonMethods,[data-key],[data-result-lab-reset],[data-reference-cell],#rhxUseReference',allowed(write)],['#rhxReferenceChoose,#rhxReferenceRegister,#rhxReferenceInput',allowed(write)&&allowed('upload')]];rules.forEach(function(rule){if(!rule[1]||state.wizard&&state.wizard.busy)root.querySelectorAll(rule[0]).forEach(function(el){el.disabled=true;el.title='이 작업의 권한이 없습니다.';});});}
+  function syncPermissionUI(){var root=byId('dfMeasurementReportApp');if(!root)return;if(state.wizard&&state.wizard.busy)root.querySelectorAll('button,input,textarea,select').forEach(function(el){el.disabled=true;});var write=state.wizard&&state.wizard.report&&state.wizard.report.id?'update':'create';var rules=[['#rhxSaveDraft,#rhxSaveDraft2',allowed(write)],['#rhxGenerate,#rhxGenerate2',allowed(write)&&allowed('upload')],['[data-rhx-complete]',allowed('update')],['[data-rhx-archive-file]',allowed('delete')],['[data-rhx-brand-file],#rhxBrandCompany,#rhxBrandYear',allowed('upload')],['#rhxFileInput,[data-rhx-upload-for]',allowed('upload')],['[data-rhx-field],#rhxGeometryReset,#rhxSamplingReset,[data-rhx-samplers],#rhxApplyCommonMethods,#rhxApplyAllAnalysis,[data-key],[data-result-lab-reset],[data-reference-cell],#rhxUseReference',allowed(write)],['#rhxReferenceChoose,#rhxReferenceRegister,#rhxReferenceInput',allowed(write)&&allowed('upload')]];rules.forEach(function(rule){if(!rule[1]||state.wizard&&state.wizard.busy)root.querySelectorAll(rule[0]).forEach(function(el){el.disabled=true;el.title='이 작업의 권한이 없습니다.';});});}
   function permissionPaint(){Promise.resolve().then(syncPermissionUI);}
   function diag(level,message,detail){try{if(window.DF_DIAG&&typeof window.DF_DIAG[level]==="function")window.DF_DIAG[level]("REPORT-HWPX",message,detail||"");}catch(ignore){}}
   function migrationMessage(error){var message=error&&error.message||String(error||"");if(/measurement_report_files|measurement_reports|schema cache|PGRST205|42P01|does not exist/i.test(message))return "성적서 HWPX 저장 DB 업데이트가 필요합니다. 배포본의 35_v12037210_report_writer.sql 파일을 다시 실행해주세요.";return message||"온라인 자료를 불러오지 못했습니다.";}
@@ -242,7 +242,7 @@
   function sourceItems(row){return window.DFReportAnalysisItems.fromSource(row);}
   function canon(value){
     var n=clean(value).replace(/\s/g,"");
-    if(/먼지/i.test(n))return "먼지";if(/매연|링겔만/i.test(n))return "매연";if(/총탄화수소|THC/i.test(n))return "총탄화수소";if(/질소산화물|NOX/i.test(n))return "질소산화물";if(/황산화물|SOX/i.test(n))return "황산화물";if(/일산화탄소|CO(?!2)/i.test(n))return "일산화탄소";
+    if(/먼지/i.test(n))return "먼지";if(/매연|링겔만/i.test(n))return "매연";if(/총탄화수소|THC/i.test(n))return "총탄화수소";if(/질소산화물|NOX/i.test(n))return "질소산화물";if(/황산화물|SOX/i.test(n))return "황산화물";if(/일산화탄소|(?:^|\()CO(?:$|\(|\))/i.test(n))return "일산화탄소";
     if(/염화수소/i.test(n))return "염화수소";if(/플루오린|불소/i.test(n))return "플루오린화합물";if(/암모니아/i.test(n))return "암모니아";if(/황화수소/i.test(n))return "황화수소";if(/사이안화수소|시안화수소/i.test(n))return "사이안화수소";if(/브로민|브롬/i.test(n))return "브로민화합물";if(/폼알데하이드|포름알데하이드|HCHO/i.test(n))return "폼알데하이드";
     if(/구리/i.test(n))return "구리화합물";if(/크로뮴|크롬/i.test(n))return "크로뮴화합물";if(/니켈/i.test(n))return "니켈화합물";if(/아연/i.test(n))return "아연화합물";if(/납/i.test(n))return "납화합물";if(/비소/i.test(n))return "비소화합물";if(/베릴륨/i.test(n))return "베릴륨";if(/카드뮴/i.test(n))return "카드뮴화합물";return clean(value).replace(/\([^)]*\)\s*$/g,"");
   }
@@ -659,6 +659,7 @@
       w.source=live;rememberReportSource(live);
       window.DFReportAnalysisItems.apply(w.form,live);
       if(changes.length){recordResultChanges(w,changes);renderWizard();}
+      else updateAnalysisActions(w);
     }catch(error){if(state.wizard===w&&!w.busy)window.alert('분석자료를 다시 확인하지 못했습니다. '+clean(error.message||error));}
   }
   async function openWizard(receipt,referenceMode){
@@ -743,7 +744,7 @@
   function renderPreventionRows(rows){return rows.map(function(row,index){return '<div class="rhx-repeat-row prevention" data-rhx-prevention="'+index+'"><input data-key="name" value="'+attr(row.name)+'" placeholder="방지시설 명칭"><input data-key="target" value="'+attr(row.target)+'" placeholder="대상물질"><input data-key="efficiency" value="'+attr(row.efficiency)+'" placeholder="방지효율"><button class="rhx-icon-btn danger" data-remove-prevention="'+index+'">×</button></div>';}).join("");}
   function renderOperationRows(form,key,title){var rows=form.operation[key]||[];return '<div class="rhx-operation-card" data-operation-group="'+key+'"><header><b>'+esc(title)+'</b><button class="rhx-mini-add" data-add-operation="'+key+'">+ 추가</button></header>'+rows.map(function(row,index){return '<div class="rhx-operation-line" data-operation-row="'+index+'"><input data-key="amount" value="'+attr(row.amount)+'" placeholder="사용(생산)량"><input data-key="unit" value="'+attr(row.unit)+'" placeholder="단위(선택)"><button class="rhx-icon-btn danger" data-remove-operation="'+key+':'+index+'">×</button></div>';}).join("")+'</div>';}
   function renderMaterialRows(form){return '<div class="rhx-operation-card material"><header><b>원료투입량</b><button class="rhx-mini-add" data-add-material>+ 추가</button></header>'+form.operation.material.map(function(row,index){return '<div class="rhx-material-line" data-material-row="'+index+'"><input data-key="amount" value="'+attr(row.amount)+'" placeholder="투입량"><input data-key="type" value="'+attr(row.type)+'" placeholder="종류"><input data-key="unit" value="'+attr(row.unit)+'" placeholder="단위(선택)"><button class="rhx-icon-btn danger" data-remove-material="'+index+'">×</button></div>';}).join("")+'</div>';}
-  function renderResultRows(rows){return rows.map(function(row,index){return '<div class="rhx-result-row" data-result-row="'+index+'"><input data-key="item" value="'+attr(canon(row.item)||row.item)+'" placeholder="측정항목"><input data-key="unit" value="'+attr(row.unit||resultUnit(row.item))+'" placeholder="단위 필수"><input data-key="limit" value="'+attr(row.limit)+'" placeholder="허용기준"><div><input data-key="result" value="'+attr(row.result)+'" placeholder="분석값"><button type="button" class="rhx-mini-add" data-result-lab-reset="'+index+'"'+(row.result_origin==='manual'?'':' hidden')+' title="현재 분석값으로 다시 연결">분석값 적용</button></div><textarea data-key="time" placeholder="측정시간">'+esc(row.time)+'</textarea><textarea data-key="method" placeholder="측정분석방법(기기명)">'+esc(row.method)+'</textarea><input data-key="memo" value="'+attr(row.memo)+'" placeholder="비고"><button class="rhx-icon-btn danger" data-remove-result="'+index+'">×</button></div>';}).join("");}
+  function renderResultRows(rows){return rows.map(function(row,index){return '<div class="rhx-result-row" data-result-row="'+index+'"><input data-key="item" value="'+attr(canon(row.item)||row.item)+'" placeholder="측정항목"><input data-key="unit" value="'+attr(row.unit||resultUnit(row.item))+'" placeholder="단위 필수"><input data-key="limit" value="'+attr(row.limit)+'" placeholder="허용기준"><div><input data-key="result" value="'+attr(row.result)+'" placeholder="분석값"><button type="button" class="rhx-mini-add" data-result-lab-reset="'+index+'" hidden>분석값 적용</button></div><textarea data-key="time" placeholder="측정시간">'+esc(row.time)+'</textarea><textarea data-key="method" placeholder="측정분석방법(기기명)">'+esc(row.method)+'</textarea><input data-key="memo" value="'+attr(row.memo)+'" placeholder="비고"><button class="rhx-icon-btn danger" data-remove-result="'+index+'">×</button></div>';}).join("");}
   function unitIssues(form){
     var issues=[];(form.results||[]).forEach(function(row,index){if(clean(row.item)&&!clean(row.unit)&&!resultUnit(row.item))issues.push("측정항목 "+(index+1)+"의 단위");});return issues;
   }
@@ -880,6 +881,59 @@
     if(samplers)samplers.oninput=function(){edited('sampling.samplers',samplers.value.split(/[,\n]/).map(clean).filter(Boolean));};
   }
 
+  function updateAnalysisActions(w){
+    var matches=legacy.availableAnalysisResults(w.form,w.source);
+    var rows=byId('rhxResultRows');
+    if(!rows)return;
+    rows.querySelectorAll('[data-result-lab-reset]').forEach(function(button){
+      var index=Number(button.dataset.resultLabReset);
+      button.hidden=!matches.has(index);
+      button.title=button.hidden?'':'분석자료의 '+matches.get(index)+' 적용';
+    });
+  }
+  async function applyLatestAnalysis(w,index){
+    var action=w.report&&w.report.id?'update':'create';
+    if(w.busy||!askAction(action))return;
+    var single=index!==undefined,entry=single?w.form.results[index]:null,notice='';
+    w.busy=true;
+    toggleWizardBusy(true,'분석값 확인 중');
+    try{
+      var ctx=reportReadContext();
+      if(w.userId!==ctx.userId)throw Error('로그인이 변경되었습니다. 성적서를 다시 열어주세요.');
+      var live=await readReportSource(ctx,sourceReceipt(w.source),w.source);
+      if(state.wizard!==w||single&&w.form.results[index]!==entry)return;
+      needAction(action);
+      var matches=legacy.availableAnalysisResults(w.form,live);
+      var additions=single?[]:legacy.additionalAnalysisRows(w.form,live);
+      var changes=legacy.applyAvailableAnalysisResults(w.form,live,single?[index]:undefined);
+      var rows=w.form.results;
+      if(additions.length&&rows.length===1&&Object.values(rows[0]).every(function(value){return !clean(value);}))rows.pop();
+      additions.forEach(function(row){
+        row.method='';
+        if(!state.methodError)applyCommonMethod(row,{newDraft:true});
+        var nextIndex=w.form.results.length;
+        w.form.results.push(row);
+        changes.push({index:nextIndex,item:row.item,before:'',after:row.result});
+      });
+      recordResultChanges(w,changes);
+      w.source=live;
+      rememberReportSource(live);
+      if(single){
+        notice=matches.has(index)?entry.item+' 분석값 '+matches.get(index)+' 적용':'이 항목과 단위에 적용할 분석값이 없습니다.';
+      }else{
+        var count=matches.size+additions.length;
+        notice=count?'분석값 '+count+'건 적용'+(additions.length?' · 새 항목 '+additions.length+'건 추가':''):'이 접수 건에 적용할 분석값이 없습니다.';
+      }
+    }catch(error){if(state.wizard===w)window.alert(clean(error.message||error));}
+    finally{
+      w.busy=false;
+      if(state.wizard===w){
+        renderWizard();
+        byId('rhxAnalysisStatus').textContent=notice;
+      }
+    }
+  }
+
   function renderWizard(){permissionPaint();
     var root=byId("dfMeasurementReportApp"),w=state.wizard;if(!root||!w)return;closeWizardPanel(false);
     var form=ensureArrays(w.form),missing=missingSpecs(form),warnings=wizardWarnings(w,unitIssues(form),onePageIssues(form)),source=w.source,needsSamplers=!form.sampling.samplers.length;
@@ -889,7 +943,7 @@
       (!isReference(form)?'<section class="rhx-applied-pane" id="rhxAppliedPane">'+changeSummary(w)+'</section>':''),
       (warnings.length?'<div class="rhx-validation rhx-editor-warnings">'+warnings.map(function(x){return '<span>'+esc(x)+'</span>';}).join("")+'</div>':''),
       '<section class="rhx-form-section rhx-editor-section"><header><div><h2>보완 입력 <small class="rhx-editor-count">',missing.length+(needsSamplers?1:0),'건</small></h2></div><button type="button" class="rhx-btn" id="rhxShowAll" aria-haspopup="dialog">자동입력값 모두 보기</button></header><div id="rhxMissingFields">',missing.length?renderFieldGroups(w,missing,false):(!needsSamplers?'<p class="rhx-editor-muted rhx-editor-no-missing">입력할 빈 항목이 없습니다.</p>':''),needsSamplers?samplerField(w,false):'','</div></section>',
-      '<section class="rhx-form-section rhx-editor-section"><header><div><h2>측정분석결과</h2></div><div class="rhx-actions"><button class="rhx-btn" id="rhxApplyCommonMethods">공통방법 다시 적용</button><button class="rhx-btn" id="rhxAddResult">+ 측정항목 추가</button></div></header><div class="rhx-editor-results"><div class="rhx-result-head"><span>측정항목</span><span>단위</span><span>허용기준</span><span>측정값</span><span>측정시간</span><span>측정분석방법</span><span>비고</span><span></span></div><div id="rhxResultRows">',renderResultRows(form.results),'</div></div></section></div>'
+      '<section class="rhx-form-section rhx-editor-section"><header><div><h2>측정분석결과</h2><small id="rhxAnalysisStatus" role="status"></small></div><div class="rhx-actions"><button type="button" class="rhx-btn" id="rhxApplyAllAnalysis" title="같은 접수 건의 최신 분석값을 적용합니다. 직접 입력한 측정값도 바뀝니다.">분석값 일괄 적용</button><button class="rhx-btn" id="rhxApplyCommonMethods">공통방법 다시 적용</button><button class="rhx-btn" id="rhxAddResult">+ 측정항목 추가</button></div></header><div class="rhx-editor-results"><div class="rhx-result-head"><span>측정항목</span><span>단위</span><span>허용기준</span><span>측정값</span><span>측정시간</span><span>측정분석방법</span><span>비고</span><span></span></div><div id="rhxResultRows">',renderResultRows(form.results),'</div></div></section></div>'
     ].join("");bindWizard();
   }
   function bindWizard(){
@@ -902,23 +956,28 @@
     root.querySelectorAll("[data-rhx-prevention]").forEach(function(row){row.querySelectorAll("[data-key]").forEach(function(input){input.oninput=function(){form.sampling.prevention_rows[Number(row.dataset.rhxPrevention)][input.dataset.key]=input.value;};});});
     root.querySelectorAll("[data-operation-group]").forEach(function(card){var key=card.dataset.operationGroup;card.querySelectorAll("[data-operation-row]").forEach(function(row){row.querySelectorAll("[data-key]").forEach(function(input){input.oninput=function(){form.operation[key][Number(row.dataset.operationRow)][input.dataset.key]=input.value;};});});});
     root.querySelectorAll("[data-material-row]").forEach(function(row){row.querySelectorAll("[data-key]").forEach(function(input){input.oninput=function(){form.operation.material[Number(row.dataset.materialRow)][input.dataset.key]=input.value;};});});
-    root.querySelectorAll("[data-result-row]").forEach(function(row){row.querySelectorAll("[data-key]").forEach(function(input){input.oninput=function(){var item=form.results[Number(row.dataset.resultRow)];updateResultField(item,input.dataset.key,input.value);if(input.dataset.key==='result'){
-        row.querySelector('[data-result-lab-reset]').hidden=false;
-        w.applied.delete('results.'+row.dataset.resultRow+'.result');updateChangeSummary(w);
-      }if(input.dataset.key==="item"){row.querySelector('[data-key="method"]').value=item.method;row.querySelector('[data-key="unit"]').value=item.unit;}};});});
-    root.querySelectorAll('[data-result-lab-reset]').forEach(function(button){button.onclick=async function(){
-      if(w.busy||!askAction(w.report?'update':'create'))return;
-      var index=Number(button.dataset.resultLabReset),entry=form.results[index];
-      w.busy=true;toggleWizardBusy(true,'분석값 확인 중');
-      try{
-        var ctx=reportReadContext(),live=await readReportSource(ctx,sourceReceipt(w.source),w.source);
-        if(state.wizard!==w||form.results[index]!==entry)return;
-        w.source=live;rememberReportSource(live);
-        recordResultChanges(w,syncAnalysisResults(form,live,index));
-        if(entry.result_origin!=='lab')window.alert('해당 측정항목과 단위에 연결할 분석 결과가 없습니다.');
-      }catch(error){window.alert(clean(error.message||error));}
-      finally{w.busy=false;if(state.wizard===w)renderWizard();}
-    };});
+    updateAnalysisActions(w);
+    root.querySelectorAll("[data-result-row]").forEach(function(row){
+      var index=Number(row.dataset.resultRow);
+      row.querySelectorAll("[data-key]").forEach(function(input){
+        input.oninput=function(){
+          var item=form.results[index],key=input.dataset.key;
+          updateResultField(item,key,input.value);
+          if(key==='result'){
+            w.applied.delete('results.'+index+'.result');
+            updateChangeSummary(w);
+          }
+          if(key==='item'){
+            row.querySelector('[data-key="method"]').value=item.method;
+            row.querySelector('[data-key="unit"]').value=item.unit;
+          }
+          if(key==='item'||key==='unit')updateAnalysisActions(w);
+          if(key==='result'||key==='item'||key==='unit')byId('rhxAnalysisStatus').textContent='';
+        };
+      });
+      row.querySelector('[data-result-lab-reset]').onclick=function(){applyLatestAnalysis(w,index);};
+    });
+    byId('rhxApplyAllAnalysis').onclick=function(){applyLatestAnalysis(w);};
     if(byId("rhxApplyCommonMethods"))byId("rhxApplyCommonMethods").onclick=async function(){
       if(!window.confirm("설정된 항목의 측정분석방법을 현재 공통방법으로 바꿀까요?\n직접 입력한 방법도 바뀝니다. 저장 전에는 기존 성적서가 변경되지 않습니다."))return;
       var button=this;button.disabled=true;try{await loadCommonMethods(true);if(state.wizard!==w)return;state.methodError="";var changed=applyCommonMethods(form,{replaceExisting:true});renderWizard();if(!changed)window.alert("적용할 공통방법이 없습니다. 성적서작성의 시료채취·분석방법에서 먼저 설정해주세요.");}catch(error){window.alert("공통방법을 적용하지 못했습니다.\n"+(error.message||error));}finally{button.disabled=false;}

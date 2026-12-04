@@ -152,18 +152,19 @@
   }
   function canon(name){
     var n=clean(name).replace(/\s/g,"");
+    if(n==='테트라클로에틸렌')return '테트라클로로에틸렌';
     if(/먼지/i.test(n))return "먼지";
     if(/총탄화수소|THC/i.test(n))return "총탄화수소";
     if(/질소산화물|NOX/i.test(n))return "질소산화물";
     if(/황산화물|SOX/i.test(n))return "황산화물";
-    if(/일산화탄소|CO(?!2)/i.test(n))return "일산화탄소";
+    if(/일산화탄소|(?:^|\()CO(?:$|\(|\))/i.test(n))return "일산화탄소";
     if(/염화수소/i.test(n))return "염화수소";
     if(/플루오린|불소/i.test(n))return "플루오린화합물";
     if(/암모니아/i.test(n))return "암모니아";
     if(/황화수소/i.test(n))return "황화수소";
     if(/사이안화수소|시안화수소/i.test(n))return "사이안화수소";
     if(/브로민|브롬/i.test(n))return "브로민화합물";
-    if(/폼알데하이드|포름알데하이드/i.test(n))return "폼알데하이드";
+    if(/폼알데하이드|포름알데하이드|^HCHO$/i.test(n))return "폼알데하이드";
     if(/구리/i.test(n))return "구리화합물";
     if(/크로뮴|크롬/i.test(n))return "크로뮴화합물";
     if(/니켈/i.test(n))return "니켈화합물";
@@ -204,7 +205,7 @@
     });
     return {vm:vm,theta:theta,pa:pa,deltaH:diffs.length?average(diffs):null};
   }
-  var VOC_MW={"벤젠":78.11,"염화비닐":62.5,"디클로로메탄":84.93,"클로로포름":119.38,"1,2-디클로로에탄":98.96,"사염화탄소":153.82,"트리클로로에틸렌":131.39,"테트라클로에틸렌":165.83,"에틸벤젠":106.17,"스타이렌":104.15,"1,3-부타디엔":54.09,"아크릴로니트릴":53.06,"아닐린":93.13};
+  var VOC_MW={"벤젠":78.11,"염화비닐":62.5,"디클로로메탄":84.93,"클로로포름":119.38,"1,2-디클로로에탄":98.96,"사염화탄소":153.82,"트리클로로에틸렌":131.39,"테트라클로로에틸렌":165.83,"에틸벤젠":106.17,"스타이렌":104.15,"1,3-부타디엔":54.09,"아크릴로니트릴":53.06,"아닐린":93.13};
   var METAL_ANALYTES=["구리화합물","크로뮴화합물","니켈화합물","아연화합물","납화합물","비소화합물","카드뮴화합물","베릴륨"];
   var LAB_ANALYTES=["질소산화물","황산화물","일산화탄소","염화수소","플루오린화합물","암모니아","황화수소","사이안화수소","브로민화합물","폼알데하이드"];
   function linkedAnalysisResult(row,item){
@@ -245,14 +246,12 @@
     var key=canon(item),massItems=["먼지","구리화합물","크로뮴화합물","니켈화합물","아연화합물","납화합물","비소화합물","카드뮴화합물","베릴륨"];
     return massItems.indexOf(key)>=0?"mg/S㎥":"ppm";
   }
-  function resultAnalyte(label){
-    const name=clean(label).replace(/\s*\(\s*(?:pp[mb]C?|[%％]|(?:[mμµu]?g|㎎)\s*\/\s*[NS]?(?:m[³3]|㎥))\s*\)\s*$/i,'');
-    return canon(name);
-  }
+  const labelUnit=/\s*\(\s*(pp[mb]C?|[%％]|(?:[mμµu]?g|㎎)\s*\/\s*[NS]?(?:m[³3]|㎥))\s*\)\s*$/i;
+  function resultAnalyte(label){return canon(clean(label).replace(labelUnit,''));}
   function resultUnitKey(value){return clean(value).normalize('NFKC').replace(/[\s^]/g,'').toLowerCase();}
-  function syncAnalysisResults(form,source,resetIndex){
-    const changes=[];
-    if(!sourceData(source)||source.measurement_data?._dfSummary||sourceData(source)._dfSummary||!Array.isArray(form?.results))return changes;
+  function matchedAnalysisResults(form,source){
+    const matches=new Map();
+    if(!sourceData(source)||source.measurement_data?._dfSummary||sourceData(source)._dfSummary||!Array.isArray(form?.results))return matches;
     const receipt=sourceReceipt(source);
     if(!receipt||clean(form.receipt_no)&&clean(form.receipt_no)!==receipt)throw Error('성적서와 분석자료의 접수번호가 다릅니다.');
     const rec=source.measurement_data,labId=clean(source.analysis_data?.recordId),ids=[rec.id,rec._dfOriginalRecordId].map(clean).filter(Boolean);
@@ -268,31 +267,53 @@
       counts.set(key,(counts.get(key)||0)+1);
     }
     form.results.forEach(function(row,index){
-      if(!row||resetIndex!==undefined&&resetIndex!==index)return;
+      if(!row)return;
       const label=clean(row.item||row.name),key=resultAnalyte(label),name=items.get(key);
-      const reset=resetIndex===index;
-      if(!label||counts.get(key)!==1||(!reset&&row.result_origin==='manual'))return;
-      // Unsupported or attachment-only measurements have no lab result to adopt.
-      // A previously linked row is cleared if its analysis target or raw value is removed.
-      const tracked=row.result_origin==='lab';
-      if(!name&&!tracked||items.has(key)&&!name)return;
-      const unit=clean(row.unit)||label.match(/\(([^()]*)\)\s*$/)?.[1]||'';
-      if(unit&&resultUnitKey(unit)!==resultUnitKey(itemUnit(key)))return;
-      const next=name?linkedAnalysisResult(source,name):'';
-      if(next===null)return;
-      const previous=clean(row.result)||clean(row.value);
-      if(!next&&!tracked)return;
-      // Legacy reports have no origin metadata. Keep reported qualifiers, detection
-      // limits and other written lab interpretations unless the user explicitly relinks.
-      if(!tracked&&!reset&&previous&&previous!=='-'&&window.DFAnalysisNumbers.number(previous)===null){
-        row.result_origin='manual';
-        return;
-      }
-      row.result_origin='lab';
-      if(previous!==next)changes.push({index:index,item:label,before:previous,after:next});
-      row.result=next;
-      if(Object.prototype.hasOwnProperty.call(row,'value'))row.value=next;
+      if(!label||counts.get(key)!==1||items.has(key)&&!name)return;
+      const declared=clean(row.unit),suffix=label.match(/\(([^()]*)\)\s*$/)?.[1];
+      const embedded=label.match(labelUnit)?.[1]||(!declared&&!/^(?:ic|uv)$/i.test(suffix||'')?suffix:'');
+      const expected=resultUnitKey(itemUnit(key));
+      if([declared,embedded].some(value=>value&&resultUnitKey(value)!==expected))return;
+      // An empty match lets automatic sync clear a formerly linked result. An
+      // unsupported or ambiguous result has no match and cannot be applied.
+      const next=name?linkedAnalysisResult(source,key):'';
+      if(next!==null&&(next!==''||row.result_origin==='lab'))matches.set(index,next);
     });
+    return matches;
+  }
+  function availableAnalysisResults(form,source){
+    const matches=matchedAnalysisResults(form,source);
+    for(const [index,value] of matches)if(value==='')matches.delete(index);
+    return matches;
+  }
+  function writeLinkedResult(row,index,next,changes){
+    const previous=clean(row.result)||clean(row.value);
+    row.result_origin='lab';
+    if(previous!==next)changes.push({index:index,item:clean(row.item||row.name),before:previous,after:next});
+    row.result=next;
+    if(Object.prototype.hasOwnProperty.call(row,'value'))row.value=next;
+  }
+  function applyAvailableAnalysisResults(form,source,indices){
+    const selected=indices==null?null:new Set(typeof indices==='number'?[indices]:indices),changes=[];
+    for(const [index,next] of availableAnalysisResults(form,source)){
+      if(!selected||selected.has(index))writeLinkedResult(form.results[index],index,next,changes);
+    }
+    return changes;
+  }
+  function syncAnalysisResults(form,source,resetIndex){
+    if(resetIndex!==undefined)return applyAvailableAnalysisResults(form,source,[resetIndex]);
+    const changes=[];
+    for(const [index,next] of matchedAnalysisResults(form,source)){
+      const row=form.results[index],previous=clean(row.result)||clean(row.value);
+      if(row.result_origin==='manual')continue;
+      // Keep written qualifiers and detection limits in reports predating origin
+      // metadata until the user explicitly chooses the numeric analysis result.
+      if(row.result_origin!=='lab'&&previous&&previous!=='-'&&window.DFAnalysisNumbers.number(previous)===null){
+        row.result_origin='manual';
+        continue;
+      }
+      writeLinkedResult(row,index,next,changes);
+    }
     return changes;
   }
   function itemLimit(facility,item){
@@ -333,6 +354,21 @@
       watermark_visible:true,seal_visible:true,year:Number(year)||new Date().getFullYear()
     };
   }
+  function draftResultRow(source,facility,item){
+    const embedded=item.match(labelUnit)?.[1],unit=embedded||itemUnit(item);
+    return {item:embedded?item:item+'('+unit+')',unit:unit,limit:itemLimit(facility,item),result:'',
+      time:itemTime(source,item),method:defaultMethod(item),memo:''};
+  }
+  function additionalAnalysisRows(form,source){
+    if(!sourceData(source)||!Array.isArray(form?.results))return [];
+    const existing=new Set(form.results.map(row=>resultAnalyte(row?.item||row?.name)));
+    const missing=sourceItems(source).filter(item=>!existing.has(resultAnalyte(item)));
+    if(!missing.length)return [];
+    const facility=findFacility(findCompany(source),source);
+    const rows=missing.map(item=>draftResultRow(source,facility,item));
+    const candidates=availableAnalysisResults({receipt_no:form.receipt_no,results:rows},source);
+    return Array.from(candidates,([index,result])=>Object.assign(rows[index],{result:result,result_origin:'lab'}));
+  }
   function draftFromSource(row){
     var fields=sourceFields(row),company=findCompany(row)||{},facility=findFacility(company,row)||{},metrics=stackMetrics(row),form=blankForm(yearOf(row&&row.measure_date,state.year),company);
     var items=sourceItems(row),diameter="";
@@ -364,7 +400,7 @@
     form.sampling.samplers=[clean(fields.manager1),clean(fields.manager2)].filter(Boolean);
     form.operation.emission_facility=clean(facility.EmissionFacility);
     form.operation.prevention_facility=clean(facility.PreventionFacility||sourceFacilityName(row));
-    form.results=items.map(function(item){return {item:item+(itemUnit(item)?"("+itemUnit(item)+")":""),limit:itemLimit(facility,item),result:analysisResult(row,item),time:itemTime(row,item),method:defaultMethod(item),memo:""};});
+    form.results=items.map(function(item){return draftResultRow(row,facility,item);});
     if(!form.results.length)form.results=[{item:"",limit:"",result:"",time:"",method:"",memo:""}];
     syncAnalysisResults(form,row);
     return form;
@@ -1021,7 +1057,7 @@
   }
   function init(){
     loadStoredFilters();
-    window.DF_REPORT_WRITER={version:VERSION,openReports:openReports,openHalfYear:openHalfYear,health:health,syncAnalysisResults:syncAnalysisResults,_test:{draftFromSource:draftFromSource,sheetHtml:sheetHtml,analysisResult:analysisResult,stackMetrics:stackMetrics,blankForm:blankForm,resultTimeRange:resultTimeRange}};
+    window.DF_REPORT_WRITER={version:VERSION,openReports:openReports,openHalfYear:openHalfYear,health:health,syncAnalysisResults:syncAnalysisResults,availableAnalysisResults:availableAnalysisResults,applyAvailableAnalysisResults:applyAvailableAnalysisResults,additionalAnalysisRows:additionalAnalysisRows,_test:{draftFromSource:draftFromSource,sheetHtml:sheetHtml,analysisResult:analysisResult,stackMetrics:stackMetrics,blankForm:blankForm,resultTimeRange:resultTimeRange}};
     diag("info","성적서작성 모듈 준비 완료","기존 자료 조회 전용 · 별도 작성자료 저장");
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
