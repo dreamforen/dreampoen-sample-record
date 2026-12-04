@@ -23,12 +23,28 @@
     if(!name)throw failure('분류명을 입력해주세요.','VALIDATION');
     return name;
   }
+  const categoryKey=name=>name.normalize('NFKC').toLowerCase();
+  function planCategories(snapshot,parentId,input){
+    if(!Array.isArray(snapshot?.nodes))throw failure('분류 목차를 다시 열고 추가해주세요.','CONFLICT');
+    const existing=new Set(snapshot.nodes.filter(node=>node.parentId===parentId).map(node=>categoryKey(node.name.trim())));
+    const entered=new Set(),names=[],duplicates=[],invalid=[];
+    for(const [index,raw] of text(input).split(/\r\n?|\n/).entries()){
+      const name=raw.trim(),line=index+1;
+      if(!name)continue;
+      if(name.length>80){invalid.push(line);continue;}
+      const key=categoryKey(name);
+      if(existing.has(key))duplicates.push({name,line,existing:true});
+      else if(entered.has(key))duplicates.push({name,line,existing:false});
+      else{names.push(name);entered.add(key);}
+    }
+    return {names,duplicates,invalid};
+  }
   function validateNodes(nodes){
     if(!Array.isArray(nodes))throw failure('분류 목차를 확인할 수 없습니다.','CATALOG');
     const parents=new Map(),siblings=new Map();
     for(const node of nodes){
       if(!node||typeof node.id!=='string'||!node.id||typeof node.parentId!=='string'||typeof node.name!=='string'||parents.has(node.id))throw failure('분류 목차를 확인할 수 없습니다.','CATALOG');
-      const name=categoryName(node.name).normalize('NFKC').toLowerCase();
+      const name=categoryKey(categoryName(node.name));
       if(!siblings.has(node.parentId))siblings.set(node.parentId,new Set());
       const names=siblings.get(node.parentId);
       if(names.has(name))throw failure('같은 위치에 동일한 분류명이 있습니다.','VALIDATION');
@@ -139,19 +155,20 @@
       return readCatalogRow(row);
     }
     function catalog(){return loadCatalog(capture());}
-    async function changeCategory(snapshot,id,parentId,name){
+    async function changeCategories(snapshot,id,parentId,values){
       const token=capture(),action=id?'update':'create';
-      permit(token,action);const newName=categoryName(name),latest=await loadCatalog(token);
+      permit(token,action);const names=values.map(categoryName),latest=await loadCatalog(token);
       const conflict=()=>failure('다른 곳에서 목차가 변경되었습니다. 새로고침 후 다시 시도해주세요.','CONFLICT');
       if(!snapshot||snapshot.revision!==latest.revision)throw conflict();
       const nodes=latest.nodes.slice();
       if(id){
+        const newName=names[0];
         const index=nodes.findIndex(node=>node.id===id);
         if(index<0)throw conflict();
         if(nodes[index].name===newName)return latest;
         nodes[index]={...nodes[index],name:newName};
       }else{
-        nodes.push({id:global.crypto.randomUUID(),parentId:text(parentId),name:newName});
+        for(const name of names)nodes.push({id:global.crypto.randomUUID(),parentId:text(parentId),name});
       }
       validateNodes(nodes);
       const content=JSON.stringify({kind:CATALOG,schema:1,nodes});
@@ -168,10 +185,16 @@
       if(saved.content!==content)throw failure('저장된 분류 목차를 확인해주세요.','RESPONSE');
       return readCatalogRow(saved);
     }
-    function addCategory(snapshot,parentId,name){return changeCategory(snapshot,'',parentId,name);}
+    function addCategory(snapshot,parentId,name){return changeCategories(snapshot,'',parentId,[name]);}
+    async function addCategories(snapshot,parentId,input){
+      const plan=planCategories(snapshot,parentId,input);
+      if(plan.invalid.length)throw failure('각 분류명은 80자 이하로 입력해주세요.','VALIDATION');
+      if(!plan.names.length)throw failure('새로 추가할 분류명을 입력해주세요.','VALIDATION');
+      return changeCategories(snapshot,'',parentId,plan.names);
+    }
     function renameCategory(snapshot,id,name){
       if(!id)throw failure('이름을 바꿀 분류를 선택해주세요.','VALIDATION');
-      return changeCategory(snapshot,id,'',name);
+      return changeCategories(snapshot,id,'',[name]);
     }
     function requireCategory(tree,id){
       if(id&&!tree?.nodes.some(node=>node.id===id))throw failure('저장할 분류를 찾을 수 없습니다. 목차를 새로고침해주세요.','CONFLICT');
@@ -322,9 +345,9 @@
       }
       return result;
     }
-    return Object.freeze({list,catalog,addCategory,renameCategory,updateDocument,save,remove,file,uploadPdfs,removeAll});
+    return Object.freeze({list,catalog,addCategory,addCategories,renameCategory,updateDocument,save,remove,file,uploadPdfs,removeAll});
   }
-  const api=Object.freeze({CATEGORY,BUCKET,MAX_FILE_SIZE,DOMAINS,defaultCatalog,decode,normalize,validateFile,validatePdf,pdfValues,repository});
+  const api=Object.freeze({CATEGORY,BUCKET,MAX_FILE_SIZE,DOMAINS,defaultCatalog,planCategories,decode,normalize,validateFile,validatePdf,pdfValues,repository});
   global.DFOfficialTestMethodModel=api;
   if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

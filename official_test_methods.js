@@ -13,7 +13,7 @@
  function ticket(){return {epoch:S.epoch,actor:S.actor,client:S.client};}
  function valid(t){const me=session();return S.opened&&t.epoch===S.epoch&&t.actor===me.userId&&t.client===me.client&&can('view');}
  function say(message,bad=false){const el=$('dfOtmMessage');if(el){el.textContent=message||'';el.hidden=!message;el.classList.toggle('bad',!!bad);}}
- function disposePreview(){S.paint++;S.viewer?.destroy?.();S.viewer=null;S.blob=null;S.urls.forEach(url=>URL.revokeObjectURL(url));S.urls=[];}
+ function disposePreview(){S.paint++;S.viewer?.destroy?.();S.viewer=null;S.blob=null;S.urls.forEach(url=>URL.revokeObjectURL(url));S.urls=[];$('dfOtmReader')?.querySelector('[data-otm-expand-pdf]')?.remove();}
  function url(blob){const result=URL.createObjectURL(blob);S.urls.push(result);return result;}
  function selected(){return S.rows.find(row=>String(row.id)===S.selected)||null;}
  const ALL='all', UNFILED='unfiled';
@@ -73,6 +73,59 @@
   return '<nav class="df-otm-crumb" aria-label="현재 위치">'+ids.map(id=>'<button type="button" data-otm-folder="'+esc(id)+'">'+esc(folderName(id,T))+'</button>').join('<span aria-hidden="true">›</span>')+'</nav>';
  }
  function uploadDestination(T){return T.nodes.has(S.folder)?S.folder:'';}
+ const folderInputId=id=>'dfOtmFolderFiles-'+id;
+ function dropAttributes(id){
+  if(!can('create')||!can('upload'))return '';
+  return 'data-otm-drop-folder="'+esc(id)+'" data-df-drop-input="'+esc(folderInputId(id))+'"';
+ }
+ let inputCatalog=null;
+ function syncFolderInputs(writable,blocked){
+  const bank=$('dfOtmFolderInputs'),catalog=writable?S.catalog:null;
+  if(catalog!==inputCatalog){
+   const fragment=document.createDocumentFragment();
+   // The shared drop handler forwards the files to the input named by the hovered row.
+   // A folder's input keeps its destination even if the selected document changes.
+   if(catalog)for(const id of [UNFILED,...catalog.nodes.map(node=>node.id)]){
+    const input=document.createElement('input');
+    input.type='file';input.multiple=true;input.id=folderInputId(id);
+    input.dataset.dfDrop='off';input.dataset.folder=id;fragment.append(input);
+   }
+   bank.replaceChildren(fragment);inputCatalog=catalog;
+  }
+  for(const input of bank.children)if(input.disabled!==blocked)input.disabled=blocked;
+ }
+ function bindFolderUploads(host){
+  $('dfOtmFolderInputs').addEventListener('change',event=>{
+   const input=event.target;if(!input.dataset.folder)return;
+   const files=Array.from(input.files||[]);input.value='';
+   uploadFiles(files,input.dataset.folder);
+  });
+  // Standalone hosts without the application's shared file-drop handler.
+  if(global.DF_FILE_DROP?.helpers?.deliver)return;
+  let hovered=null;
+  function highlight(zone){
+   if(hovered===zone)return;
+   hovered?.classList.remove('df-file-drop-active');hovered=zone;zone?.classList.add('df-file-drop-active');
+  }
+  function target(event){
+   if(!Array.from(event.dataTransfer?.types||[]).includes('Files')&&!event.dataTransfer?.files?.length)return null;
+   return event.target.closest?.('[data-otm-drop-folder]');
+  }
+  for(const type of ['dragenter','dragover'])host.addEventListener(type,event=>{
+   const zone=target(event);
+   if(!zone){highlight(null);return;}
+   event.preventDefault();
+   const enabled=S.ready&&!S.loading&&!S.busy&&can('create')&&can('upload');
+   event.dataTransfer.dropEffect=enabled?'copy':'none';highlight(enabled?zone:null);
+  });
+  host.addEventListener('dragleave',event=>{if(hovered&&!hovered.contains(event.relatedTarget))highlight(null);});
+  host.addEventListener('drop',event=>{
+   const zone=target(event);highlight(null);if(!zone)return;
+   event.preventDefault();uploadFiles(event.dataTransfer.files,zone.dataset.otmDropFolder);
+  });
+  global.addEventListener('dragend',()=>highlight(null));
+  global.addEventListener('blur',()=>highlight(null));
+ }
  function remember(){
   const guard=global.DF_NAVIGATION_GUARD;if(!guard?.changed)return;
   // Replace a new selection in place; the guard separately persists same-screen filters.
@@ -84,9 +137,10 @@
   host.innerHTML=`<header class="df-otm-head"><div class="df-otm-heading"><button type="button" class="company-btn secondary" data-otm-back aria-label="품질문서 목록으로 뒤로가기">뒤로가기</button><h1>공정시험법</h1></div>
    <div class="df-otm-head-actions"><span id="dfOtmUploadTarget" class="df-otm-upload-target"></span><span class="df-otm-upload df-otm-pick-wrap" id="dfOtmUpload" data-df-drop-input="dfOtmFiles" data-df-drop-trigger="dfOtmFiles"><button type="button" class="company-btn primary" data-otm-pick>PDF 업로드</button><input id="dfOtmFiles" type="file" accept=".pdf,application/pdf" multiple data-df-drop="off" tabindex="-1" aria-label="공정시험법 PDF 파일 선택"></span><button type="button" class="company-btn secondary" data-otm-refresh>새로고침</button><button type="button" class="company-btn secondary danger" data-otm-delete-all>전체 문서 삭제</button></div></header>
    <div id="dfOtmMessage" class="df-otm-message" role="status" aria-live="polite" hidden></div>
-   <div class="df-otm-layout"><aside class="df-otm-sidebar"><div class="df-otm-sidebar-head"><h2>목차</h2><span id="dfOtmCount" class="df-otm-list-count"></span></div><div class="df-otm-search"><input id="dfOtmSearch" type="search" aria-label="공정시험법 목차 검색" placeholder="분류명 · 문서명 검색"></div><nav id="dfOtmList" class="df-otm-list" aria-label="공정시험법 목차"></nav></aside>
+   <div class="df-otm-layout"><aside class="df-otm-sidebar"><div class="df-otm-sidebar-head"><h2>목차</h2><span id="dfOtmCount" class="df-otm-list-count"></span></div><div class="df-otm-search"><input id="dfOtmSearch" type="search" aria-label="공정시험법 목차 검색" placeholder="분류명 · 문서명 검색"></div><p id="dfOtmDropHint" class="df-otm-drop-hint" hidden>PDF 여러 개를 원하는 분류명 위에 놓으세요.</p><nav id="dfOtmList" class="df-otm-list" aria-label="공정시험법 목차"></nav></aside>
    <main id="dfOtmReader" class="df-otm-reader" aria-label="공정시험법 내용"></main></div>
-   <dialog id="dfOtmDialog" class="df-otm-dialog" aria-labelledby="dfOtmFormTitle"></dialog>`;
+   <div id="dfOtmFolderInputs" hidden></div><dialog id="dfOtmDialog" class="df-otm-dialog" aria-labelledby="dfOtmFormTitle"></dialog>`;
+  bindFolderUploads(host);
   host.addEventListener('click',event=>{
    const b=event.target.closest('button');if(!b||b.disabled)return;
    if(b.hasAttribute('data-otm-back')){if(!discard())return;const navigate=global.DF_NAVIGATION_GUARD?.navigate||global.v62ShowOnly;if(navigate&&navigate('quality',{replace:true})!==false)close();}
@@ -94,6 +148,7 @@
    else if(b.hasAttribute('data-otm-delete-all'))removeAll();
    else if(b.dataset.otmToggle){const id=b.dataset.otmToggle;if(S.expanded.has(id))S.expanded.delete(id);else S.expanded.add(id);renderList();$('dfOtmList').querySelector('[data-otm-toggle="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});remember();}
    else if(b.dataset.otmFolder)chooseFolder(b.dataset.otmFolder);
+   else if(b.hasAttribute('data-otm-folder-picker'))pick();
    else if(b.dataset.otmId)chooseDocument(b.dataset.otmId);
    else if(b.hasAttribute('data-otm-add'))showEditor('add');
    else if(b.hasAttribute('data-otm-rename'))showEditor('rename');
@@ -120,6 +175,9 @@
  function updateActions(){
   const host=$('dfOfficialTestMethodsHost');if(!host?.dataset.ready)return;
   const writable=can('create')&&can('upload'),blocked=!S.ready||S.loading||S.busy;
+  syncFolderInputs(writable,blocked);$('dfOtmDropHint').hidden=!writable;
+  const folderPicker=host.querySelector('[data-otm-folder-picker]');
+  if(folderPicker){folderPicker.hidden=!writable;folderPicker.disabled=blocked||!writable;}
   const zone=$('dfOtmUpload'),input=$('dfOtmFiles'),pick=host.querySelector('[data-otm-pick]');
   zone.hidden=!writable;zone.setAttribute('aria-disabled',String(blocked));$('dfOtmUploadTarget').hidden=!writable;
   input.disabled=blocked||!writable;pick.disabled=blocked||!writable;
@@ -137,11 +195,11 @@
   const name=folderName(id,T),expanded=S.expanded.has(id),active=id===S.folder&&!S.selected;
   const children=T.children.get(id)||[],docs=T.docs.get(id)||[],hasChildren=children.length||docs.length;
   const disclosure=hasChildren?`<button type="button" class="df-otm-toggle" data-otm-toggle="${esc(id)}" aria-label="${esc(name)} ${expanded?'접기':'펼치기'}" aria-expanded="${expanded}">${expanded?'−':'+'}</button>`:'<span class="df-otm-toggle" aria-hidden="true"></span>';
-  const line=`<div class="df-otm-branch ${active?'selected':''}" style="--depth:${depth}">${disclosure}<button type="button" class="df-otm-folder ${active?'selected':''}" data-otm-folder="${esc(id)}" aria-current="${active}">${icon('folder')}<span class="df-otm-label">${esc(name)}</span><span class="df-otm-count">${T.counts.get(id)||0}</span></button></div>`;
+  const line=`<div class="df-otm-branch ${active?'selected':''}" style="--depth:${depth}" ${dropAttributes(id)}>${disclosure}<button type="button" class="df-otm-folder ${active?'selected':''}" data-otm-folder="${esc(id)}" data-otm-level="${id===UNFILED?0:depth+1}" aria-current="${active}">${icon('folder')}<span class="df-otm-label">${esc(name)}</span><span class="df-otm-count">${T.counts.get(id)||0}</span></button></div>`;
   return line+(expanded?children.map(n=>treeBranch(n.id,depth+1,T)).join('')+docs.map(row=>treeDoc(row,depth+1)).join(''):'');
  }
- function searchResult(attr,id,title,sub,kind){
-  return `<button type="button" class="df-otm-search-result" ${attr}="${esc(id)}">${icon(kind)}<span><strong>${esc(title)}</strong><small>${esc(sub)}</small></span></button>`;
+ function searchResult(attr,id,title,sub,kind,level){
+  return `<button type="button" class="df-otm-search-result" ${attr}="${esc(id)}"${level?' data-otm-level="'+level+'"':''} ${kind==='folder'?dropAttributes(id):''}>${icon(kind)}<span><strong>${esc(title)}</strong><small>${esc(sub)}</small></span></button>`;
  }
  function renderList(T=tree()){
   const list=$('dfOtmList');if(!list)return;
@@ -151,7 +209,7 @@
    const folders=[...T.nodes.values()].filter(n=>fullPath(n.id,T).toLocaleLowerCase('ko').includes(q));
    if('미분류'.includes(q))folders.push({id:UNFILED,name:'미분류'});
    const rows=filtered(T);$('dfOtmCount').textContent='검색 '+(rows.length+folders.length)+'건';
-   list.innerHTML=folders.map(n=>searchResult('data-otm-folder',n.id,n.name,fullPath(n.parentId||ALL,T),'folder')).join('')+
+   list.innerHTML=folders.map(n=>searchResult('data-otm-folder',n.id,n.name,fullPath(n.parentId||ALL,T),'folder',T.path(n.id).length)).join('')+
     rows.map(row=>searchResult('data-otm-id',row.id,row.title||row.file_name,fullPath(T.location(row),T),'doc')).join('')||'<p class="df-otm-empty">검색 결과가 없습니다.</p>';
   }else{
    $('dfOtmCount').textContent='문서 '+S.rows.length+'건';
@@ -171,7 +229,7 @@
   const actions=(id!==UNFILED&&kind&&can('create')?`<button type="button" class="company-btn secondary" data-otm-add>+ ${kind} 추가</button>`:'')+
    (T.nodes.has(id)&&can('update')?'<button type="button" class="company-btn secondary" data-otm-rename>분류명 수정</button>':'');
   function child(key){
-   return `<button type="button" class="df-otm-overview-row" data-otm-folder="${esc(key)}">${icon('folder')}<span class="df-otm-label">${esc(folderName(key,T))}</span><span class="df-otm-count">문서 ${T.counts.get(key)||0}건</span></button>`;
+   return `<button type="button" class="df-otm-overview-row" data-otm-folder="${esc(key)}" ${dropAttributes(key)}>${icon('folder')}<span class="df-otm-label">${esc(folderName(key,T))}</span><span class="df-otm-count">문서 ${T.counts.get(key)||0}건</span></button>`;
   }
   function doc(row){
    return `<button type="button" class="df-otm-overview-row" data-otm-id="${esc(row.id)}">${icon('doc')}<span class="df-otm-label">${esc(row.title||row.file_name)}</span>${row.doc_no?'<span class="df-otm-count">'+esc(row.doc_no)+'</span>':''}</button>`;
@@ -179,7 +237,23 @@
   const contents=children.map(n=>child(n.id)).join('')+(id===ALL?child(UNFILED):'')+rows.map(doc).join('');
   let empty='이 분류에 등록된 문서가 없습니다.';
   if(id===UNFILED)empty='분류할 문서가 없습니다.';
-  return `<section class="df-otm-overview"><div class="df-otm-overview-head"><h2>${esc(name)}</h2><div class="df-otm-actions">${actions}</div></div><div class="df-otm-overview-list">${contents||'<p class="df-otm-empty">'+empty+'</p>'}</div></section>`;
+  const placement=id!==ALL&&can('create')&&can('upload')?`<button type="button" class="df-otm-folder-picker" data-otm-folder-picker ${dropAttributes(id)}>이 분류에 PDF 끌어놓기 또는 파일 선택 <span>여러 파일 가능</span></button>`:'';
+  return `<section class="df-otm-overview"><div class="df-otm-overview-head"><h2>${esc(name)}</h2><div class="df-otm-actions">${actions}</div></div>${placement}<div class="df-otm-overview-list">${contents||'<p class="df-otm-empty">'+empty+'</p>'}</div></section>`;
+ }
+ function previewCategoryBatch(edit){
+  const plan=M().planCategories(edit.catalog,edit.id,$('dfOtmName').value);
+  const counts=['추가할 분류 '+plan.names.length+'개'];
+  if(plan.duplicates.length)counts.push('중복 제외 '+plan.duplicates.length+'개');
+  if(plan.invalid.length)counts.push('수정할 줄 '+plan.invalid.length+'개');
+  $('dfOtmBulkStatus').textContent=counts.join(' · ');
+  const details=$('dfOtmBulkDetails');
+  details.innerHTML=plan.invalid.map(line=>'<li>'+line+'번째 줄 · 분류명을 80자 이하로 줄여주세요.</li>').join('')+
+   plan.duplicates.map(item=>'<li>'+item.line+'번째 줄 · '+esc(item.name)+' ('+(item.existing?'이미 등록됨':'반복 입력')+')</li>').join('');
+  details.hidden=!details.childElementCount;
+  const submit=$('dfOtmForm').querySelector('[type=submit]');
+  submit.disabled=!plan.names.length||!!plan.invalid.length;
+  submit.textContent=plan.names.length?plan.names.length+'개 추가':'추가';
+  return plan;
  }
  function showEditor(mode){
   const T=tree(),row=selected(),id=S.folder;
@@ -196,15 +270,22 @@
    }
   }
   if(isDocument)appendOptions(ALL);
-  S.dialog={mode,id,row,catalog:S.catalog};S.dirty=false;
+  const batch=mode==='add'&&id!==ALL;
+  S.dialog={mode,id,row,catalog:S.catalog,batch};S.dirty=false;
   dialog.innerHTML=`<form id="dfOtmForm"><h2 id="dfOtmFormTitle">${esc(descriptor)}</h2>
    ${isDocument?'':'<p class="df-otm-form-context">상위 위치 · '+esc(fullPath(parent,T))+'</p>'}
-   <label for="dfOtmName">${isDocument?'문서 제목':'분류명'}</label><input id="dfOtmName" name="name" type="text" autocomplete="off" required maxlength="${isDocument?300:80}" value="${esc(value)}">
+   <label for="dfOtmName">${isDocument?'문서 제목':'분류명'}</label>
+   ${batch?'<p class="df-otm-bulk-help" id="dfOtmBulkHelp">분류명을 한 줄에 하나씩 입력하거나 붙여넣으세요. 빈 줄과 중복 이름은 건너뜁니다.</p><textarea id="dfOtmName" name="name" rows="7" required aria-describedby="dfOtmBulkHelp dfOtmBulkStatus" placeholder="첫 번째 분류명&#10;두 번째 분류명"></textarea><p id="dfOtmBulkStatus" class="df-otm-bulk-summary" role="status"></p><ul id="dfOtmBulkDetails" class="df-otm-bulk-details" hidden></ul>':
+    `<input id="dfOtmName" name="name" type="text" autocomplete="off" required maxlength="${isDocument?300:80}" value="${esc(value)}">`}
    ${isDocument?'<label for="dfOtmDestination">문서 분류</label><select id="dfOtmDestination" name="destination">'+options.join('')+'</select>':''}
    <p id="dfOtmFormError" class="df-otm-form-error" role="alert" hidden></p>
    <footer class="df-otm-actions"><button type="button" class="company-btn secondary" data-otm-cancel>취소</button><button type="submit" class="company-btn primary">저장</button></footer></form>`;
-  $('dfOtmForm').addEventListener('input',()=>{S.dirty=true;});
+  $('dfOtmForm').addEventListener('input',()=>{
+   S.dirty=true;$('dfOtmFormError').hidden=true;
+   if(batch)previewCategoryBatch(S.dialog);
+  });
   $('dfOtmForm').addEventListener('submit',saveEditor);
+  if(batch)previewCategoryBatch(S.dialog);
   dialog.showModal();$('dfOtmName').focus();$('dfOtmName').select();
  }
  function closeEditor(force=false){
@@ -217,18 +298,22 @@
   if(!edit||S.busy||!S.ready||S.loading)return;
   const t=ticket(),form=$('dfOtmForm'),errorBox=$('dfOtmFormError');
   const name=$('dfOtmName').value.trim(),destination=$('dfOtmDestination')?.value||'';
+  const plan=edit.batch?previewCategoryBatch(edit):null;
+  if(plan&&(!plan.names.length||plan.invalid.length))return;
   if(!name){errorBox.textContent=edit.mode==='document'?'문서 제목을 입력해주세요.':'분류명을 입력해주세요.';errorBox.hidden=false;$('dfOtmName').focus();return;}
   S.busy=true;updateActions();for(const control of form.elements)control.disabled=true;
   try{
    let catalog,updated;
-   if(edit.mode==='add')catalog=await repo().addCategory(edit.catalog,edit.id===ALL?'':edit.id,name);
+   if(edit.batch)catalog=await repo().addCategories(edit.catalog,edit.id,$('dfOtmName').value);
+   else if(edit.mode==='add')catalog=await repo().addCategory(edit.catalog,edit.id===ALL?'':edit.id,name);
    else if(edit.mode==='rename')catalog=await repo().renameCategory(edit.catalog,edit.id,name);
    else updated=await repo().updateDocument(edit.row,{title:name,categoryId:destination});
    if(!valid(t))return;
    closeEditor(true);S.busy=false;
    if(catalog){
     S.catalog=catalog;
-    const newId=edit.mode==='add'?catalog.nodes.at(-1).id:edit.id;chooseFolder(newId);
+    const openChild=edit.mode==='add'&&(!plan||plan.names.length===1);
+    chooseFolder(openChild?catalog.nodes.at(-1).id:edit.id);
    }else{
     S.rows=S.rows.map(r=>r.id===updated.id?updated:r);
     const T=tree();S.folder=T.location(updated);S.query='';reveal(S.folder,T);
@@ -237,13 +322,33 @@
     else{renderList(T);renderReader(T);}
     remember();
    }
-   say(edit.mode==='document'?'문서 제목과 분류를 저장했습니다.':'분류를 저장했습니다.');
+   say(plan?'분류 '+plan.names.length+'개를 추가했습니다.':edit.mode==='document'?'문서 제목과 분류를 저장했습니다.':'분류를 저장했습니다.');
   }catch(error){
    if(valid(t)&&S.dialog===edit){
-    errorBox.textContent=error.code==='CONFLICT'?(error.message+' 창을 닫고 새로고침해주세요.'):(error.message||'변경사항을 저장하지 못했습니다.');errorBox.hidden=false;
+    let message=error.message||'변경사항을 저장하지 못했습니다.';
+    if(error.code==='CONFLICT'){
+     message+=' 창을 닫고 새로고침해주세요.';
+     if(edit.batch){
+      try{
+       const latest=await repo().catalog();
+       if(!valid(t)||S.dialog!==edit)return;
+       if(latest.nodes.some(node=>node.id===edit.id)){
+        S.catalog=latest;edit.catalog=latest;
+        const T=tree();renderList(T);renderReader(T);
+        form.querySelector('.df-otm-form-context').textContent='상위 위치 · '+fullPath(edit.id,T);
+        message='목차가 변경되어 최신 분류 목록을 반영했습니다. 추가할 이름을 확인한 뒤 다시 저장해주세요.';
+       }
+      }catch(_){/* Keep the entered names available for retry. */}
+     }
+    }
+    errorBox.textContent=message;errorBox.hidden=false;
    }
   }finally{
-   if(valid(t)){S.busy=false;for(const control of form.elements)control.disabled=false;updateActions();}
+   if(valid(t)){
+    S.busy=false;for(const control of form.elements)control.disabled=false;
+    if(edit.batch&&S.dialog===edit)previewCategoryBatch(edit);
+    updateActions();
+   }
   }
  }
  function bodyHtml(body){
@@ -262,13 +367,33 @@
   else content.innerHTML=d.history.length?`<ul class="df-otm-history">${d.history.slice().reverse().map((file,index)=>`<li><div><strong>${esc(file.file_name)}</strong><span>개정 ${esc(file.version||'0')} · ${esc(String(file.replaced_at||'').slice(0,10))}</span></div><div><button type="button" class="company-btn secondary" data-otm-history="${d.history.length-1-index}">보기</button><button type="button" class="company-btn secondary" data-otm-history-download="${d.history.length-1-index}">다운로드</button></div></li>`).join('')}</ul>`:'<div class="df-otm-empty">이전 파일이 없습니다.</div>';
   updateActions();
  }
+ function openLargePdf(pdf,name){
+  const popup=global.open('about:blank','_blank');
+  if(!popup){say('새 창을 열 수 없습니다. 브라우저에서 이 사이트의 팝업을 허용해주세요.',true);return;}
+  try{
+   popup.opener=null;
+   const doc=popup.document;
+   doc.documentElement.lang='ko';doc.title=name+' · 공정시험법';
+   const viewport=doc.createElement('meta');viewport.name='viewport';viewport.content='width=device-width, initial-scale=1';doc.head.append(viewport);
+   const frame=doc.createElement('iframe');frame.title=name+' 크게 보기';
+   frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0';
+   // The new window owns its URL so the PDF stays readable when the original preview closes.
+   frame.src=popup.URL.createObjectURL(pdf)+'#view=FitH';
+   doc.body.replaceChildren(frame);
+  }catch(error){popup.close();say('PDF를 새 창에 표시하지 못했습니다. 다시 시도해주세요.',true);}
+ }
  async function showFile(row,host){
   const t=ticket(),paint=S.paint;host.classList.add('df-otm-preview');host.innerHTML='<div class="df-otm-empty">원본 파일을 불러오는 중입니다.</div>';
   try{
    const blob=await repo().file(row);if(!valid(t)||paint!==S.paint||!host.isConnected)return;S.blob=blob;host.replaceChildren();
    const extension=clean(row.file_name).split('.').pop().toLowerCase();
    if(extension==='pdf'){
-    const frame=document.createElement('iframe');frame.className='df-otm-pdf';frame.title=row.file_name+' 미리보기';frame.src=url(new Blob([blob],{type:'application/pdf'}));host.append(frame);
+    const pdf=blob.type==='application/pdf'?blob:new Blob([blob],{type:'application/pdf'});
+    const frame=document.createElement('iframe');frame.className='df-otm-pdf';frame.title=row.file_name+' 미리보기';frame.src=url(pdf);host.append(frame);
+    const expand=document.createElement('button');expand.type='button';expand.className='company-btn secondary';
+    expand.dataset.otmExpandPdf='';expand.textContent='새 창으로 크게 보기';
+    expand.onclick=()=>{if(valid(t)&&paint===S.paint)openLargePdf(pdf,row.file_name);};
+    host.closest('.df-otm-document').querySelector('.df-otm-tools > div:last-child').prepend(expand);
    }else if(['png','jpg','jpeg'].includes(extension)){
     const image=document.createElement('img');image.className='df-otm-image';image.alt=row.file_name;image.src=url(blob);host.append(image);
    }else if(extension==='hwpx'){
@@ -345,14 +470,17 @@
   if(action==='삭제'&&S.rows.length)parts.push(`현재 남아 있는 공정시험법 ${S.rows.length}개`);
   return parts.join(' · ');
  }
- async function uploadFiles(files){
+ async function uploadFiles(files,folder){
   const entries=Array.from(files||[]);if(!entries.length)return;if(S.busy){say('다른 파일을 처리 중입니다. 완료된 뒤 다시 올려주세요.',true);return;}if(!S.ready||S.loading){say('목록을 불러오는 중입니다. 완료된 뒤 파일을 다시 선택해주세요.',true);return;}if(!can('create')||!can('upload')){say('공정시험법 등록·업로드 권한을 확인해주세요.',true);return;}
-  const t=ticket(),categoryId=uploadDestination(tree());S.busy=true;updateActions();say('PDF 파일을 확인하는 중입니다.');
+  const t=ticket(),T=tree(),destination=folder??uploadDestination(T);
+  const categoryId=destination===UNFILED?'':destination;
+  if(categoryId&&!T.nodes.has(categoryId)){say('분류를 다시 확인한 뒤 업로드해주세요.',true);return;}
+  const path=fullPath(categoryId||UNFILED,T);S.busy=true;updateActions();say(path+' · PDF 파일을 확인하는 중입니다.');
   try{
-   const result=await repo().uploadPdfs(entries,{categoryId,onProgress:value=>{if(valid(t))say(`PDF 업로드 ${value.done}/${value.total} · ${value.name}`);}});
+   const result=await repo().uploadPdfs(entries,{categoryId,onProgress:value=>{if(valid(t))say(`${path} · PDF 업로드 ${value.done}/${value.total} · ${value.name}`);}});
    if(!valid(t))return;S.rows=S.rows.concat(result.saved).filter((row,index,all)=>all.findIndex(item=>item.id===row.id)===index);
    if(result.saved.length){S.selected=String(result.saved.at(-1).id);S.query='';S.tab='file';}
-   const refreshed=await refresh();if(refreshed&&valid(t))say(batchMessage(result,entries.length,'등록'),!!result.failed.length||!!result.warnings.length||result.stopped);
+   const refreshed=await refresh();if(refreshed&&valid(t))say(path+' · '+batchMessage(result,entries.length,'등록'),!!result.failed.length||!!result.warnings.length||result.stopped);
   }catch(error){if(valid(t))say([error.message,error.cleanupWarning].filter(Boolean).join(' '),true);}
   finally{if(valid(t)){S.busy=false;updateActions();}}
  }

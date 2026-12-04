@@ -221,7 +221,7 @@
   min-height: 36px;
 }
 .df-otm-search input:focus-visible,
-.df-otm-dialog :is(button, input, select):focus-visible {
+.df-otm-dialog :is(button, input, select, textarea):focus-visible {
   outline: 2px solid #36789e;
   outline-offset: 2px;
 }
@@ -375,6 +375,19 @@ button.df-otm-toggle:hover {
   font-size: 12px;
   color: #617587;
 }
+.df-otm-list :is(.df-otm-label, .df-otm-search-result strong) {
+  font-size: 13px;
+  font-weight: 400;
+}
+.df-otm-list [data-otm-level="1"] :is(.df-otm-label, strong) {
+  font-weight: 700;
+}
+.df-otm-list [data-otm-level="2"] :is(.df-otm-label, strong) {
+  font-weight: 500;
+}
+.df-otm-list :is([data-otm-level="3"], [data-otm-id]) :is(.df-otm-label, strong) {
+  font-size: 12px;
+}
 .df-otm-list .df-otm-empty {
   min-height: 90px;
   padding: 14px;
@@ -522,8 +535,8 @@ button.df-otm-toggle:hover {
 }
 .df-otm-pdf {
   min-height: 455px;
-  height: max(60vh, calc(100vh - 245px));
-  height: max(60dvh, calc(100dvh - 245px));
+  height: max(78vh, calc(100vh - 170px));
+  height: max(78dvh, calc(100dvh - 170px));
 }
 .df-otm-dialog {
   width: min(480px, calc(100% - 28px));
@@ -571,7 +584,7 @@ button.df-otm-toggle:hover {
   color: #334f65;
   font-weight: 650;
 }
-.df-otm-dialog :is(input, select) {
+.df-otm-dialog :is(input, select, textarea) {
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -583,6 +596,27 @@ button.df-otm-toggle:hover {
   color: #233f56;
   font: inherit;
   font-weight: 400;
+}
+.df-otm-dialog textarea {
+  resize: vertical;
+  min-height: 6em;
+  line-height: 1.55;
+}
+.df-otm-dialog :is(.df-otm-bulk-help, .df-otm-bulk-summary, .df-otm-bulk-details) {
+  margin: 0;
+  color: #50697a;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.df-otm-dialog .df-otm-bulk-summary {
+  color: #264c68;
+  font-weight: 600;
+}
+.df-otm-dialog .df-otm-bulk-details {
+  max-height: 7.5em;
+  padding-inline-start: 1.5em;
+  overflow: auto;
 }
 .df-otm-dialog footer {
   justify-content: flex-end;
@@ -606,7 +640,7 @@ button.df-otm-toggle:hover {
   .df-otm-tree-doc { padding-inline-start: calc(35px + var(--depth, 0) * 13px); }
   .df-otm-document-head { padding: 15px; }
   .df-otm-preview { padding: 4px; }
-  .df-otm-pdf { height: 72vh; height: 72dvh; min-height: 320px; }
+  .df-otm-pdf { height: 78vh; height: 78dvh; min-height: 320px; }
 }
 @media print {
   body.df-otm-printing .df-otm-upload, body.df-otm-printing .df-otm-dialog,
@@ -634,4 +668,40 @@ button.df-otm-toggle:hover {
     flex-basis: 100%;
     max-width: 100%;
   }
+}
+
+.df-otm-drop-hint {
+  margin: 0;
+  padding: 0 14px 10px;
+  color: #536b7c;
+  font-size: 12px;
+}
+.df-otm .df-otm-folder-picker {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 14px;
+  margin: 14px 0;
+  border: 1px dashed #92aca5;
+  border-radius: 5px;
+  background: #f6faf8;
+  color: #264c40;
+  font-weight: 600;
+}
+.df-otm-folder-picker span {
+  color: #546e64;
+  font-size: 12px;
+  font-weight: 400;
+}
+.df-otm [data-otm-drop-folder].df-file-drop-active {
+  background: #deefe6;
+  outline: 2px solid #357259;
+  outline-offset: -2px;
+}
+.df-otm [data-otm-drop-folder].df-file-drop-active > .df-otm-folder {
+  background: transparent;
+  color: #163f2f;
 }
