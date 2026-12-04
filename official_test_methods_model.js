@@ -60,6 +60,16 @@
     }
     return nodes;
   }
+  function categorySubtree(nodes,id){
+    if(typeof id!=='string'||!id||id==='all'||id==='unfiled')throw failure('삭제할 분류를 선택해주세요.','VALIDATION');
+    const children=new Map(nodes.map(node=>[node.id,[]]));
+    if(!children.has(id))throw failure('선택한 분류가 변경되었습니다. 목차를 새로고침해주세요.','CONFLICT');
+    for(const node of nodes)if(node.parentId)children.get(node.parentId).push(node.id);
+    const subtree=new Set([id]);
+    // A Set visits newly added children as well, including their descendants.
+    for(const parent of subtree)for(const child of children.get(parent))subtree.add(child);
+    return subtree;
+  }
   function nextUpdate(prior){
     const previous=Date.parse(prior);
     return new Date(Number.isFinite(previous)?Math.max(Date.now(),previous+1):Date.now()).toISOString();
@@ -187,6 +197,15 @@
         for(const name of names)nodes.push({id:global.crypto.randomUUID(),parentId:text(parentId),name});
       }
       return saveCatalog(token,action,latest,nodes,latest.hideEmptyUnfiled);
+    }
+    async function removeCategory(snapshot,id){
+      const token=capture();permit(token,'delete');
+      const latest=await loadCatalog(token);
+      if(!snapshot||snapshot.revision!==latest.revision)throw catalogConflict();
+      const removed=categorySubtree(latest.nodes,id);
+      const nodes=latest.nodes.filter(node=>!removed.has(node.id));
+      // The document list resolves removed category IDs to 미분류, including concurrent uploads.
+      return saveCatalog(token,'delete',latest,nodes,latest.hideEmptyUnfiled);
     }
     async function removeEmptyUnfiled(snapshot){
       const token=capture();permit(token,'delete');
@@ -359,9 +378,9 @@
       }
       return result;
     }
-    return Object.freeze({list,catalog,addCategory,addCategories,renameCategory,removeEmptyUnfiled,updateDocument,save,remove,file,uploadPdfs,removeAll});
+    return Object.freeze({list,catalog,addCategory,addCategories,renameCategory,removeCategory,removeEmptyUnfiled,updateDocument,save,remove,file,uploadPdfs,removeAll});
   }
-  const api=Object.freeze({CATEGORY,BUCKET,MAX_FILE_SIZE,DOMAINS,defaultCatalog,planCategories,decode,normalize,validateFile,validatePdf,pdfValues,repository});
+  const api=Object.freeze({CATEGORY,BUCKET,MAX_FILE_SIZE,DOMAINS,defaultCatalog,planCategories,categorySubtree,decode,normalize,validateFile,validatePdf,pdfValues,repository});
   global.DFOfficialTestMethodModel=api;
   if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

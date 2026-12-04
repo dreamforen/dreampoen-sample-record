@@ -171,6 +171,7 @@
     by('dfOutgoingEditorTitle').textContent=r?'공문 편집':'공문 작성';
     by('dfOutgoingEditorMode').textContent=r?(states[r.status]||r.status)+(r.document_no?' · '+r.document_no:''):'작성 중';
     by('dfOutgoingDraft').hidden=!isDraft;
+    by('dfOutgoingSaveAs').hidden=!r;
     by('dfOutgoingSave').textContent=isDraft?'저장':'변경 저장';
   }
   function paintEditor(row,c){
@@ -223,7 +224,7 @@
   };
   function busy(state){
     form().querySelector('fieldset').disabled=state;
-    for(const id of ['dfOutgoingClose','dfOutgoingPreview','dfOutgoingDraft','dfOutgoingSave'])by(id).disabled=state;
+    for(const id of ['dfOutgoingClose','dfOutgoingPreview','dfOutgoingDraft','dfOutgoingSaveAs','dfOutgoingSave'])by(id).disabled=state;
     if(body())body().contentEditable=String(!state);
     if(!state)paintMode();
     else by('dfOutgoingSave').textContent='저장 중…';
@@ -253,29 +254,76 @@
     return saved&&Object.keys(payload).every(k=>k==='document_no'&&payload[k]===null||
       (k==='attachments'?JSON.stringify(files.manifest(saved.id,saved[k]))===JSON.stringify(payload[k]):saved[k]===payload[k]));
   }
+  async function insertLetter(c,id,payload){
+    try{return await read(c,c.db.from(table).insert({id,...payload}).select(columns).single());}
+    catch(error){
+      if(!current(c))throw error;
+      // The server may have committed the insert before the response was lost.
+      let saved;
+      try{saved=await read(c,c.db.from(table).select('*').eq('id',id).maybeSingle());}
+      catch(_){throw error;}
+      if(lostInsertMatches(saved,payload))return saved;
+      if(saved)throw Error('이미 저장된 공문이 있습니다. 목록에서 저장된 내용을 확인해주세요.');
+      throw error;
+    }
+  }
+  async function copyAttachments(e,copy,guard){
+    const items=[];
+    for(const source of e.files){
+      let item=copy.files.get(source.id);
+      if(!item){
+        // Each letter owns a distinct storage folder, including on retries.
+        const meta=files.metadata(source);
+        meta.path=copy.id+source.path.slice(e.id.length);
+        [item]=files.manifest(copy.id,[meta]);
+        item.file=source.file||new Blob([await files.readBytes(e.context,source,guard)],{type:item.mime});
+        guard();
+        copy.files.set(source.id,item);
+      }
+      items.push(item);
+    }
+    await files.upload(e.context,items,guard);
+    for(const item of items)delete item.file;
+    return items.map(files.metadata);
+  }
   async function save(operation){
     const e=editing;if(!e||e.busy||e.adding||!current(e.context)||operation==='draft'&&!draft(e.row))return;
-    const payload=collect(operation);if(!payload)return;
+    const copying=operation==='copy';
+    if(copying&&!e.row)return;
+    const mode=copying?(draft(e.row)?'draft':'save'):operation;
+    const payload=collect(mode);if(!payload)return;
+    if(copying){
+      if(clean(payload.document_no)===clean(e.row.document_no))payload.document_no=null;
+      payload.status=mode==='draft'?'draft':'ready';
+    }
     const c=e.context;e.busy=true;busy(true);say('');
     try{
       const guard=()=>{if(editing!==e||!current(c))throw Error('로그인이 변경되었습니다. 공문을 다시 열어주세요.');};
-      if(e.files.some(x=>x.file&&!x.uploaded)){say('붙임 파일을 저장하는 중…');await files.upload(c,e.files,guard);}
+      let id=e.id;
+      if(copying){
+        const copy=e.copyAttempt||(e.copyAttempt={id:crypto.randomUUID(),files:new Map()});
+        id=copy.id;
+        if(e.files.length&&payload.document_no){
+          const existing=await read(c,c.db.from(table).select('id').eq('document_no',payload.document_no).is('archived_at',null).limit(1).maybeSingle());
+          guard();
+          if(existing&&existing.id!==id)throw Error('이미 사용 중인 공문번호입니다. 새 번호를 입력하거나 비워주세요.');
+        }
+        if(e.files.length)say('새 공문의 붙임 파일을 저장하는 중…');
+        payload.attachments=await copyAttachments(e,copy,guard);
+      }else if(e.files.some(x=>x.file&&!x.uploaded)){say('붙임 파일을 저장하는 중…');await files.upload(c,e.files,guard);}
       guard();
       let row;
-      if(e.row){
-        row=await read(c,c.db.from(table).update(payload).eq('id',e.id).eq('updated_at',e.row.updated_at).select(columns).maybeSingle());
+      if(e.row&&!copying){
+        row=await read(c,c.db.from(table).update(payload).eq('id',id).eq('updated_at',e.row.updated_at).select(columns).maybeSingle());
         if(!row)throw Error('다른 화면에서 이 공문을 수정했습니다. 현재 입력은 유지했습니다.');
       }else{
-        try{row=await read(c,c.db.from(table).insert({id:e.id,...payload}).select(columns).single());}
-        catch(e1){
-          if(e1?.code!=='23505')throw e1;const saved=await read(c,c.db.from(table).select('*').eq('id',e.id).maybeSingle());
-          if(!lostInsertMatches(saved,payload))throw e1;row=saved;
-        }
+        row=await insertLetter(c,id,payload);
       }
-      if(!row?.id)throw Error('공문 저장 결과를 확인하지 못했습니다.');
+      if(row?.id!==id)throw Error('공문 저장 결과를 확인하지 못했습니다.');
       if(editing!==e)return;
-      e.row=row;e.files=payload.attachments;e.dirty=false;paintFiles();fileStatus('');form().elements.document_no.value=row.document_no||'';paintMode();window.DF_NAVIGATION_GUARD?.changed({persist:true});
-      say(operation==='draft'?'임시저장했습니다. 이어서 작성할 수 있어요.':(row.document_no||'공문')+' 저장했습니다.');
+      e.row=row;e.id=id;e.copyAttempt=null;e.files=payload.attachments;e.dirty=false;paintFiles();fileStatus('');form().elements.document_no.value=row.document_no||'';paintMode();window.DF_NAVIGATION_GUARD?.changed({persist:true});
+      if(copying)say('새 공문으로 '+(mode==='draft'?'임시저장':'저장')+'했습니다.'+(row.document_no?' · '+row.document_no:''));
+      else say(operation==='draft'?'임시저장했습니다. 이어서 작성할 수 있어요.':(row.document_no||'공문')+' 저장했습니다.');
       await load();
     }catch(error){if(editing===e&&current(c))say(explain(error),true);}
     finally{e.busy=false;if(editing===e)busy(false);}
@@ -449,6 +497,7 @@
     by('dfOutgoingApplyTemplate').onclick=defaultText;
     by('dfOutgoingPreview').onclick=()=>{const e=editing;if(!e||e.busy||e.adding)return;const row=collect('preview');if(row)preview(row,e.files.slice());};
     by('dfOutgoingDraft').onclick=()=>save('draft');
+    by('dfOutgoingSaveAs').onclick=()=>save('copy');
     form().addEventListener('submit',e=>{e.preventDefault();save('save');});
     document.addEventListener('df:menu-permissions-changed',()=>{sync();if(visible()&&allowed())load();});
     new MutationObserver(()=>{if(document.body.classList.contains('df-auth-locked')&&owner)sync();}).observe(document.body,{attributes:true,attributeFilter:['class']});
