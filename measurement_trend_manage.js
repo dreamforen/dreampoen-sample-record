@@ -76,6 +76,13 @@
     s.action.disabled = s.saving || !s.context.canEdit();
     s.action.dataset.included = String(included);
     s.facilityQuery.disabled = !site || s.loading;
+    const total = s.facilities.length;
+    const chosen = site ? s.facilities.filter(f => s.context.targets.includedFacility(site.company.OnlineId, f.id)).length : 0;
+    s.bulk.hidden = !site || !included;
+    s.facilityCount.textContent = s.loading || s.facilityError ? '' : '전체 '+total+'개 중 '+chosen+'개 선택';
+    const bulkDisabled = !included || !total || s.loading || s.saving || !!s.facilityError || !s.context.canEdit();
+    s.selectAll.disabled = bulkDisabled;
+    s.clearAll.disabled = bulkDisabled;
     s.facilityList.replaceChildren();
     if (!site) return;
     if (s.loading) {s.facilityList.append(empty('설비를 불러오는 중입니다.'));return;}
@@ -129,20 +136,21 @@
     });
   }
 
-  async function chooseSite(s, site) {
-    if (!current(s) || s.saving || !site) return;
+  async function loadFacilities(s, site) {
     const token = ++s.request;
-    s.site = site;
     s.loading = true;
     s.facilityError = '';
     s.facilities = [];
-    s.facilityQuery.value = '';
-    showSites(s);
     showFacilities(s);
-    notice(s,'');
     let records = [], failure = '';
     try {
-      records = await s.context.store.listFacilities(site.company);
+      if (s.context.targets.includedCompany(site.company)) {
+        const result = await s.context.store.listManageFacilities(site.company);
+        records = result.facilities;
+        failure = result.warning || '';
+      } else {
+        records = await s.context.store.listFacilities(site.company);
+      }
     } catch (error) {
       failure = error.message || '설비 목록을 불러오지 못했습니다.';
     }
@@ -153,7 +161,16 @@
     showFacilities(s);
   }
 
-  async function change(s, facilityId, include) {
+  async function chooseSite(s, site) {
+    if (!current(s) || s.saving || !site) return;
+    s.site = site;
+    s.facilityQuery.value = '';
+    showSites(s);
+    notice(s,'');
+    await loadFacilities(s,site);
+  }
+
+  async function change(s, target, include) {
     if (!current(s) || s.saving || !s.site) return;
     if (!s.context.canEdit()) {
       notice(s,'추이 목록을 변경할 권한이 없습니다.',true);
@@ -161,8 +178,11 @@
       return;
     }
     const company = s.site.company, id = company.OnlineId;
-    if (facilityId && !s.context.targets.includedCompany(company)) return;
-    if (s.context.canChange && !s.context.canChange(id, facilityId, include)) {
+    const bulk = Array.isArray(target);
+    if (target && !s.context.targets.includedCompany(company)) return;
+    if (bulk && (s.loading || s.facilityError || !target.length)) return;
+    const guarded = bulk ? target : [target];
+    if (s.context.canChange && !guarded.every(facility => s.context.canChange(id,facility,include))) {
       showFacilities(s);
       return;
     }
@@ -173,12 +193,18 @@
     notice(s,'저장 중입니다.');
     let saved = false;
     try {
-      if (facilityId) await s.context.targets.setFacility(id, facilityId, include);
+      if (bulk) await s.context.targets.setFacilities(id, target, include);
+      else if (target) await s.context.targets.setFacility(id, target, include);
       else await s.context.targets.setCompany(company, include);
       saved = true;
       if (!current(s)) return;
       await s.context.onChange(id);
-      if (current(s)) notice(s, include ? '추이 목록에 추가했습니다.' : '추이 목록에서 제외했습니다.');
+      // Adding an excluded company allows its historical facility names to be read.
+      if (!target && include && current(s)) await loadFacilities(s,s.site);
+      if (current(s)) {
+        if (bulk) notice(s,'이 사업장의 설비 '+target.length+'개를 모두 '+(include ? '선택했습니다.' : '해제했습니다.'));
+        else notice(s,include ? '추이 목록에 추가했습니다.' : '추이 목록에서 제외했습니다.');
+      }
     } catch (error) {
       if (current(s)) notice(s, saved ? '저장했습니다. 화면을 새로고침해주세요.' : error.message || '저장하지 못했습니다. 다시 시도해주세요.', true);
     } finally {
@@ -187,9 +213,12 @@
         s.closeButton.disabled = false;
         showSites(s);
         showFacilities(s);
-        const restored = facilityId
-          ? Array.from(s.facilityList.querySelectorAll('input')).find(el=>el.dataset.mtManageFacility===facilityId)
-          : s.action;
+        let restored = s.action;
+        if (bulk) {
+          restored = include ? s.selectAll : s.clearAll;
+        } else if (target) {
+          restored = Array.from(s.facilityList.querySelectorAll('input')).find(el=>el.dataset.mtManageFacility===target);
+        }
         restored?.focus({preventScroll:true});
       }
     }
@@ -210,11 +239,16 @@
       '<section class="mt-manage-facilities" aria-labelledby="mtManageSiteName"><div class="mt-manage-site-head"><h3 id="mtManageSiteName"></h3>'+
       '<button type="button" id="mtManageCompanyAction" hidden></button></div>'+
       '<label for="mtManageFacilityQuery">추이에 표시할 설비</label><input type="search" id="mtManageFacilityQuery" autocomplete="off" placeholder="설비명 검색">'+
+      '<div class="mt-manage-bulk" role="group" aria-label="사업장 전체 설비 선택"><span id="mtManageFacilityCount"></span>'+
+      '<button type="button" id="mtManageSelectAll" title="이 사업장의 모든 설비 선택">전체 선택</button> '+
+      '<button type="button" id="mtManageClearAll" title="이 사업장의 모든 설비 해제">전체 해제</button></div>'+
       '<div id="mtManageFacilities"></div></section></div><p id="mtManageStatus" aria-live="polite" role="status"></p>';
     const find = id => dialog.querySelector('#'+id);
     const s = {context,dialog,trigger:document.activeElement,request:0,loading:false,saving:false,site:null,facilities:[],facilityError:'',
       companyQuery:find('mtManageCompanyQuery'),companyList:find('mtManageCompanies'),facilityQuery:find('mtManageFacilityQuery'),
       facilityList:find('mtManageFacilities'),status:find('mtManageStatus'),action:find('mtManageCompanyAction'),
+      bulk:dialog.querySelector('.mt-manage-bulk'),facilityCount:find('mtManageFacilityCount'),
+      selectAll:find('mtManageSelectAll'),clearAll:find('mtManageClearAll'),
       siteName:find('mtManageSiteName'),closeButton:find('mtManageClose')};
     session = s;
     s.closeButton.addEventListener('click',()=>close());
@@ -246,6 +280,8 @@
       void chooseSite(s,site);
       s.companyList.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
     });
+    s.selectAll.addEventListener('click',()=>void change(s,s.facilities.map(f=>f.id),true));
+    s.clearAll.addEventListener('click',()=>void change(s,s.facilities.map(f=>f.id),false));
     s.action.addEventListener('click',()=>{if(s.site)void change(s,null,!context.targets.includedCompany(s.site.company));});
     s.facilityList.addEventListener('click',event=>{
       if (event.target.closest('[data-mt-facility-retry]')) void chooseSite(s,s.site);

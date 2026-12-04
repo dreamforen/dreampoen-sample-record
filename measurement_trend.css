@@ -354,6 +354,12 @@ dialog#dfMeasurementTrend{box-sizing:border-box;width:min(1200px,96vw);height:mi
   border-radius:5px;
   background:white;
 }
+#mtTargetManager .mt-manage-bulk {display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:3px 0 8px;}
+#mtTargetManager .mt-manage-bulk[hidden] {display:none;}
+#mtTargetManager #mtManageFacilityCount {margin-right:auto;color:#476477;font-size:12px;}
+#mtTargetManager .mt-manage-bulk button {padding:4px 9px;border:1px solid #b5c8d5;border-radius:5px;background:white;color:#2c526c;font:inherit;font-size:12px;}
+#mtTargetManager .mt-manage-bulk button:not(:disabled):hover {background:#e8f2f8;}
+#mtTargetManager .mt-manage-bulk button:disabled {opacity:.48;}
 #mtTargetManager #mtManageCompanies,#mtTargetManager #mtManageFacilities {
   max-height:min(380px,49dvh);
   overflow:auto;

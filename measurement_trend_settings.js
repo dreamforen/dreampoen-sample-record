@@ -77,14 +77,19 @@
       ready = false;
       const localTargets = new WeakMap(), counts = new Map();
       const reports = new Set(), items = new Set(), permitted = new Set();
-      const ordered = rows.slice().sort((a,b) => a.reportId.localeCompare(b.reportId) || a.resultIndex - b.resultIndex);
+      for (const row of rows) {
+        items.add(row.item);
+        permitted.add(axisKey(row.item,row.unitKey));
+      }
+      // Note records reference a real report. Source-only analysis rows still share axis settings.
+      const ordered = rows.filter(row => !row.sourceOnly && row.reportId).sort((a,b) => a.reportId.localeCompare(b.reportId) || a.resultIndex - b.resultIndex);
       for (const row of ordered) {
         const parts = [row.item,row.unitKey,row.basis || 'reported',String(row.standardOxygen ?? '')];
         const base = noteKey(row.reportId,parts), occurrence = counts.get(base) || 0;
         counts.set(base,occurrence+1);
         const resultKey = JSON.stringify([...parts,occurrence]);
         localTargets.set(row,{report_id:row.reportId,result_key:resultKey});
-        reports.add(row.reportId); items.add(row.item); permitted.add(axisKey(row.item,row.unitKey));
+        reports.add(row.reportId);
       }
       const [noteRows,axisRows] = await Promise.all([
         pages(NOTES,NOTE_COLUMNS,'report_id','result_key',[...reports],token),
@@ -94,6 +99,7 @@
       const seenNotes = new Map(noteRows.map(r => [noteKey(r.report_id,r.result_key),r]));
       for (const row of rows) {
         const target = localTargets.get(row);
+        if (!target) continue;
         row.note = seenNotes.get(noteKey(target.report_id,target.result_key))?.note || '';
       }
       const seenAxes = new Map();

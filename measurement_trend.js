@@ -57,7 +57,7 @@
    '<label id="mtFromLabel" hidden>시작일<input id="mtFrom" type="date"></label><label id="mtToLabel" hidden>종료일<input id="mtTo" type="date"></label>'+
    '<button type="submit" id="mtQuery" class="mt-primary">기간 적용</button><button type="button" id="mtRefresh">새로고침</button><button type="button" id="mtPreview" disabled>미리보기</button><button type="button" id="mtPdf" disabled>PDF 저장</button><button type="button" id="mtPrint" disabled>인쇄</button><button type="button" id="mtCsv" disabled>CSV 저장</button></form>'+
    '<div class="mt-table-scroll"><table id="mtTable"><thead><tr><th>측정일</th><th>접수번호</th><th>시설</th><th>측정값</th><th>단위</th><th>허용기준</th><th>표준산소</th><th>비고 · 특이사항</th></tr></thead><tbody></tbody></table></div>'+
-   '<footer class="mt-footer"><p>성적서 기재값을 그대로 표시합니다. 미만·불검출 등은 표에 표시하며 그래프의 숫자로 환산하지 않습니다.</p><div><button type="button" id="mtPrev">이전</button><span id="mtPage"></span><button type="button" id="mtNext">다음</button></div></footer></div></div>';
+   '<footer class="mt-footer"><p>미만·불검출 등은 수치표에서 원문으로 확인할 수 있습니다.</p><div><button type="button" id="mtPrev">이전</button><span id="mtPage"></span><button type="button" id="mtNext">다음</button></div></footer></div></div>';
   (host||document.body).appendChild(dialog);
   if(!inline){
    byId('mtClose').addEventListener('click',()=>close());
@@ -188,7 +188,7 @@
   let range;try{range=dateRange(mode,year,byId('mtFrom').value,byId('mtTo').value);}catch(error){status(error.message,true);return;}
   if(s.savingNotes.size||s.axisSaving){status('저장 중입니다. 완료 후 다시 조회해주세요.');return;}
   const token=++s.request;const wanted={facility:byId('mtFacility').value||s.facility,item:byId('mtItem').value,unit:byId('mtUnit').value};
-  s.rows=[];s.facilities=[];s.visibleRows=[];s.settingsReady=false;clearResult();busy(true);status('시설과 저장된 성적서를 불러오는 중입니다.');
+  s.rows=[];s.facilities=[];s.visibleRows=[];s.settingsReady=false;clearResult();busy(true);status('설비별 성적서와 분석값을 불러오는 중입니다.');
   try{
    const loaded=await s.store.load({company:s.company,from:range.from,to:range.to,includeSaved:true,onFacilities:facilities=>{
     if(current(s)&&token===s.request){s.facilities=facilities;refreshFacilities(wanted);}
@@ -196,8 +196,17 @@
    if(!current(s)){if(active===s)close(false);return;}if(token!==s.request)return;
    s.companyId=loaded.companyIdAliases[0];
    s.facilities=loaded.facilities||s.company.Facilities||s.company.facilities||[];
-   const built=model().buildRows(loaded.reports,{companyIdAliases:loaded.companyIdAliases,facilities:s.facilities,includeSaved:true,isRetired:row=>!!window.DF_RECEIPT_RETIREMENT?.isRetired(row)});
-   s.rows=built.rows.filter(row=>(!range.from||row.date>=range.from)&&(!range.to||row.date<=range.to));s.range=range;s.page=1;
+   const scope={companyIdAliases:loaded.companyIdAliases,facilities:s.facilities,includeSaved:true,isRetired:row=>!!window.DF_RECEIPT_RETIREMENT?.isRetired(row)};
+   const saved=model().buildRows(loaded.reports,scope).rows;
+   let analyzed=[],analysisWarning='';
+   try{
+    analyzed=window.DFMeasurementTrendAnalysis.buildRows(loaded.sources||[],{
+     ...scope,model:model(),reports:loaded.reports,onWarning:message=>{analysisWarning=message;}
+    });
+   }catch(error){analysisWarning=error.message||'연결된 분석값을 불러오지 못했습니다.';}
+   s.rows=saved.concat(analyzed).filter(row=>(!range.from||row.date>=range.from)&&(!range.to||row.date<=range.to))
+    .sort((a,b)=>a.date.localeCompare(b.date)||compare(a.receipt,b.receipt)||a.id.localeCompare(b.id));
+   s.range=range;s.page=1;
    if(s.inline)syncBoardYear(range,mode,year);
    s.byRowId=new Map(s.rows.map(row=>[row.id,row]));
    let settingsWarning='';
@@ -211,8 +220,8 @@
     settingsWarning=text(error.message)||'축 설정과 비고를 불러오지 못했습니다.';
    }
    refreshFacilities(wanted);render();
-   const empty=byId('mtFacility').options.length&&!s.rows.some(row=>facilityIncluded(s,row.facilityId))?'선택한 기간에 측정값이 입력된 성적서가 없습니다.':'';
-   status([loaded.warning,settingsWarning,empty].filter(Boolean).join(' '),!!(loaded.warning||settingsWarning));
+   const empty=byId('mtFacility').options.length&&!s.rows.some(row=>facilityIncluded(s,row.facilityId))?'선택한 기간에 저장된 측정값이 없습니다.':'';
+   status([loaded.warning,analysisWarning,settingsWarning,empty].filter(Boolean).join(' '),!!(loaded.warning||analysisWarning||settingsWarning));
   }catch(error){if(!current(s)){if(active===s)close(false);return;}if(token===s.request){status(error.message||'자료를 불러오지 못했습니다. 다시 조회해주세요.',true);byId('mtChart').innerHTML='<p class="mt-empty">새로고침을 눌러 다시 불러올 수 있습니다.</p>';}}
   finally{if(current(s)&&token===s.request)busy(false);}
  }
@@ -304,7 +313,7 @@
   }
  }
  function chartMarkup(rows,dimensions={}){
-  const numeric=rows.filter(row=>row.value!==null);if(!numeric.length)return '<p class="mt-empty">숫자로 표시할 측정값이 없습니다. 아래 표에서 성적서 기재값을 확인해주세요.</p>';
+  const numeric=rows.filter(row=>row.value!==null);if(!numeric.length)return '<p class="mt-empty">숫자로 표시할 측정값이 없습니다. 아래 표에서 입력값을 확인해주세요.</p>';
   const groups=new Map();
   rows.forEach((row,index)=>{
    const key=seriesKey(row);if(!groups.has(key))groups.set(key,[]);groups.get(key).push({row,index});
@@ -369,7 +378,8 @@
   byId('mtChartTitle').textContent=[byId('mtItem').value||'측정값',byId('mtUnit').value].filter(Boolean).join(' · ');
   const site=active.inline?board?.sites.find(site=>site.company.OnlineId===active.company.OnlineId):null;
   byId('mtRange').textContent=[site?.label,active.range?.label].filter(Boolean).join(' · ');
-  byId('mtCount').textContent=rows.length+'건 · 그래프 '+rows.filter(row=>row.value!==null).length+'점';
+  const analysisCount=rows.filter(row=>row.sourceOnly).length;
+  byId('mtCount').textContent=rows.length+'건 · 그래프 '+rows.filter(row=>row.value!==null).length+'점'+(analysisCount?' · 분석서 '+analysisCount+'건':'');
   renderChart();
   byId('mtPointDetail').hidden=true;
   outputDisabled(!rows.length);
@@ -378,6 +388,7 @@
   renderTable();
  }
  function noteCell(row){
+  if(row.sourceOnly)return '<td class="mt-note-read"><span title="분석서에서 가져온 값입니다. 성적서에 이 항목을 저장하면 비고를 입력할 수 있습니다.">성적서에 항목 저장 후 입력</span></td>';
   if(!active.settingsReady||!canEdit())return '<td class="mt-note-read">'+esc(row.note||'—')+'</td>';
   const key=active.settings.noteKey(row),dirty=active.drafts.has(key),pending=active.savingNotes.has(key);
   const value=dirty?active.drafts.get(key):row.note||'',id=esc(row.id);
@@ -726,5 +737,5 @@
  function permissionChanged(){if(active&&!current())close(false);else if(active&&active.editable!==canEdit()){active.editable=canEdit();if(!active.editable)active.drafts.clear();render();}if(board&&!boardCurrent())clearBoard();else if(board){updateManageButton(board);if(!canEdit())window.DFMeasurementTrendManage?.close(true);}document.querySelectorAll('[data-mt-open]').forEach(button=>button.disabled=!can());}
  document.addEventListener('df:menu-permissions-changed',permissionChanged);
  new MutationObserver(permissionChanged).observe(document.body,{attributes:true,attributeFilter:['class']});
- window.DF_MEASUREMENT_TREND=Object.freeze({version:'475',openBoard,navigation,bindCompanyEditor,open,close,_test:{dateRange,koreaYear,csvText,chartMarkup,filtered,current,boardRows}});
+ window.DF_MEASUREMENT_TREND=Object.freeze({version:'476',openBoard,navigation,bindCompanyEditor,open,close,_test:{dateRange,koreaYear,csvText,chartMarkup,filtered,current,boardRows}});
 })(window,document);

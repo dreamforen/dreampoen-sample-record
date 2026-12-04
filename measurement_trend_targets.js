@@ -62,7 +62,7 @@
     function load() {
       guard();
       if (loading) return loading;
-      const pending = [...writes.values()];
+      const pending = [...new Set(writes.values())];
       loading = (async () => {
         await Promise.allSettled(pending);
         ready = false;
@@ -81,22 +81,30 @@
       return loading;
     }
 
-    async function save(company, facility, included) {
+    async function save(company, target, included) {
       guard();
       if (!canEdit()) throw Error('추이 대상을 변경하려면 성적서 수정 권한이 필요합니다.');
       if (!ready || loading) throw Error(warning || '추이 대상 목록을 불러온 뒤 다시 시도해주세요.');
-      const id = onlineId(company);
-      if (!id || typeof facility !== 'string' || facility.length > 1024 || facility === '*' || typeof included !== 'boolean') {
+
+      const id = onlineId(company), bulk = Array.isArray(target);
+      const facilities = bulk ? [...new Set(target)] : [target];
+      if (!id || typeof included !== 'boolean' || facilities.some(facility => typeof facility !== 'string'
+          || facility.length > 1024 || facility === '*' || (bulk && !facility))) {
         throw Error('저장할 업체와 설비를 확인해주세요.');
       }
-      const key = keyOf(id, facility);
-      if (writes.has(key)) throw Error('이 항목을 저장하고 있습니다. 잠시 뒤 다시 시도해주세요.');
-      const desired = {company_id:id, facility_key:facility, included};
-      // Each write carries only one site's or one facility's desired value.
-      // Retrying the exact target is idempotent even after a lost response.
+      if (facilities.some(facility => writes.has(keyOf(id, facility)))) {
+        throw Error('이 항목을 저장하고 있습니다. 잠시 뒤 다시 시도해주세요.');
+      }
+      // Other employees may have changed records after this directory was loaded.
+      // A whole-site command sets every supplied ID to the requested value.
+      const rows = facilities.map(facility => ({company_id:id, facility_key:facility, included}));
+      if (!rows.length) return included;
+
       const operation = (async () => {
-        const result = await client.from(TABLE).upsert(desired, {onConflict:'company_id,facility_key'})
-          .select(COLUMNS).single();
+        // Bulk upsert is one SQL statement. A minimal response avoids a return-row
+        // cap making a successful update on a large site look incomplete.
+        const query = client.from(TABLE).upsert(bulk ? rows : rows[0], {onConflict:'company_id,facility_key'});
+        const result = await (bulk ? query : query.select(COLUMNS).single());
         guard();
         if (result?.error) {
           const code = result.error.code;
@@ -104,15 +112,21 @@
           if (code === '42501') throw Error('추이 대상 설정을 저장할 권한이 없습니다.');
           throw Error('추이 대상 설정을 저장하지 못했습니다. 다시 시도해주세요.');
         }
-        const row = result?.data;
-        if (onlineId(row?.company_id) !== id || row.facility_key !== facility || row.included !== included) {
+        if (!result || (typeof result.status==='number' && (result.status<200 || result.status>=300))) {
           throw Error('추이 대상 설정의 저장 결과를 확인하지 못했습니다. 다시 시도해주세요.');
         }
-        records.set(key, desired);
+        if (!bulk) {
+          const row = result.data;
+          if (onlineId(row?.company_id) !== id || row.facility_key !== target || row.included !== included) {
+            throw Error('추이 대상 설정의 저장 결과를 확인하지 못했습니다. 다시 시도해주세요.');
+          }
+        }
+        for (const row of rows) records.set(keyOf(id,row.facility_key),row);
         return included;
       })();
-      writes.set(key, operation);
-      try { return await operation; } finally { writes.delete(key); }
+      const keys = facilities.map(facility => keyOf(id,facility));
+      keys.forEach(key => writes.set(key,operation));
+      try { return await operation; } finally { keys.forEach(key => writes.delete(key)); }
     }
 
     return Object.freeze({
@@ -121,6 +135,10 @@
       setFacility: (company, facility, value) => {
         if (!facility) return Promise.reject(Error('저장할 설비를 선택해주세요.'));
         return save(company, facility, value);
+      },
+      setFacilities: (company, facilities, value) => {
+        if (!Array.isArray(facilities)) return Promise.reject(Error('저장할 설비 목록을 확인해주세요.'));
+        return save(company, facilities, value);
       },
       get ready() { return ready && isCurrent(); }
     });

@@ -39,7 +39,8 @@
     return separated && /^[가-힣]+\s*(?:제?\s*\d+\s*)?(?:공장|사업장|연수원|지점|사업소|본점|본사)$/.test(site) ? group : '';
   }
   const META_FIELDS = ['id','source_receipt_no','report_no','company_id','company_name','facility_id','facility_name','measurement_date','report_year','status','updated_at','archived_at'];
-  const RESULT_FIELDS = ['item','unit','result','value','limit','method','oxygen_correction','standard_oxygen','oxygen_standard'];
+  const RESULT_FIELDS = ['item','name','unit','result','value','limit','method','oxygen_correction','standard_oxygen','oxygen_standard'];
+  const HEADER = META_FIELDS.concat(['trend_receipt_no:form_data->receipt_no','trend_company_name:form_data->requester->company','trend_sampling_date:form_data->sampling->date','trend_stack_name:form_data->request->stack_name']).join(',');
   const SELECT = META_FIELDS.concat([
     'trend_results:form_data->results',
     'trend_company_name:form_data->requester->company',
@@ -102,7 +103,7 @@
         result.error.code || 'DF_TREND_QUERY'), {status:result.status});
       return result?.data;
     }
-    async function resolveCompany(company) {
+    async function resolveCompany(company, withHistory=false) {
       guard();
       if (!object(company) || company.ContractOnly) throw failure('업체를 먼저 저장한 뒤 측정 추이를 열어주세요.', 'DF_TREND_COMPANY');
       const expectedGroup = companyGroup(company);
@@ -110,7 +111,7 @@
       const original = unique([company.Id, company.OnlineId, company.id, company.online_id, company.legacy_id]);
       if (!original.length || online.some(id => !UUID.test(id)) || online.length > 1 && online.some(id => id.toLowerCase() !== online[0].toLowerCase()))
         throw failure('업체 연결 정보를 확인해주세요.', 'DF_TREND_COMPANY');
-      const query = () => client.from('companies').select('id,legacy_id,name');
+      const query = () => client.from('companies').select(withHistory ? 'id,legacy_id,name,measurement_history,history_name:halfyear_profile->company_name' : 'id,legacy_id,name');
       let row;
       if (online.length) row = await request(query().eq('id', online[0]).maybeSingle(), '업체 연결 확인');
       else {
@@ -127,7 +128,8 @@
       const canonical = text(row.id), legacy = text(row.legacy_id);
       const matches = id => id === legacy || UUID.test(id) && id.toLowerCase() === canonical.toLowerCase();
       if (!original.every(matches)) throw failure('선택한 업체의 연결 정보가 일치하지 않습니다. 다시 열어주세요.', 'DF_TREND_COMPANY');
-      return {aliases:unique([canonical, legacy, ...original]), name:text(row.name),
+      return {aliases:unique([canonical, legacy, ...original]), name:text(row.name),names:unique([row.name,row.history_name]),
+        history:Array.isArray(row.measurement_history)?row.measurement_history:[],
         company:{Id:legacy || canonical, OnlineId:canonical, Name:text(row.name)}};
     }
     function requireIncluded(company) {
@@ -136,10 +138,10 @@
     }
     function allowed(row, includeSaved) {
       return object(row) && text(row.id) && row.archived_at == null &&
-        (row.status === 'issued' || includeSaved && (row.status === 'draft' || row.status === 'review'));
+        (includeSaved || row.status === 'issued');
     }
     function scope(query, range, includeSaved) {
-      query = (includeSaved ? query.in('status', ['issued','review','draft']) : query.eq('status', 'issued')).is('archived_at', null);
+      query = (includeSaved ? query : query.eq('status', 'issued')).is('archived_at', null);
       // Older reports can have only the date inside their form. Apply the same
       // effective-date check locally after those rows have been projected.
       const conditions = [];
@@ -216,9 +218,9 @@
       const verified = await resolveCompany(company);
       return selectedFacilities(verified.company.OnlineId);
     }
-    async function selectedFacilities(companyId) {
+    async function selectedFacilities(companyId,withHistory=false) {
       guard();
-      const basic = 'id,legacy_id,company_id,name';
+      const basic = 'id,legacy_id,company_id,name'+(withHistory?',measurement_history':'');
       const fetchFields = fields => pages(() => client.from('facilities').select(fields)
         .eq('company_id', companyId).order('name', {ascending:true}).order('id', {ascending:true}), '업체 시설 조회');
       let rows;
@@ -236,100 +238,259 @@
         const id = text(row.id);
         byId.set(id, {Id:text(row.legacy_id) || id, OnlineId:id, FacilityName:text(row.name || row.prevention_facility || row.emission_facility) || '시설명 미기재',
           PreventionFacility:text(row.prevention_facility), EmissionFacility:text(row.emission_facility),
+          MeasurementHistory:Array.isArray(row.measurement_history)?row.measurement_history:[],
           FormerFacilityNames:Array.isArray(row.former_names) ? row.former_names.filter(name => typeof name === 'string') : []});
       }
       guard();return [...byId.values()];
     }
-    async function legacyRows(verified, range, includeSaved) {
-      // Inspect identity fields first. Only a unique owner gets result columns.
-      const name = normalizedName(verified.name);
-      if (!name) return [];
-      const reports = fields => withoutCompany(client.from('measurement_reports').select(fields));
-      const identity = 'id,company_id,company_name,trend_company_name:form_data->requester->company';
-      const byName = column => pages(() => scope(candidateName(reports(identity), column, verified.name), range, includeSaved), '이전 성적서 연결 조회');
-      const [headers, forms] = await Promise.all([byName('company_name'), byName('form_data->requester->>company')]);
-      const matchesName = row => !text(row?.company_id) && normalizedName(row?.company_name || row?.trend_company_name) === name;
-      const ids = unique(headers.concat(forms).filter(matchesName).map(row => row.id));
-      if (!ids.length) return [];
-      const directory = await pages(() => candidateName(client.from('companies').select('id,name'), 'name', verified.name)
-        .order('id', {ascending:true}), '이전 성적서 업체명 확인');
-      const owners = directory.filter(row => normalizedName(row.name) === name);
-      if (owners.length !== 1 || text(owners[0].id) !== verified.aliases[0]) return [];
-      const rows = [];
-      for (let offset = 0; offset < ids.length; offset += 40) {
-        const batch = ids.slice(offset, offset + 40);
-        const found = await pages(() => scope(reports(SELECT).in('id', batch), range, includeSaved), '이전 성적서 측정값 조회');
-        for (const row of found) {
-          if (batch.includes(text(row.id)) && allowed(row, includeSaved) && matchesName(row)) rows.push(row);
-        }
+    async function batches(values, makeQuery, label) {
+      const rows=[];
+      values=unique(values);
+      for(let i=0;i<values.length;i+=40){
+        const keys=values.slice(i,i+40);
+        rows.push(...await pages(()=>makeQuery(keys).order('id',{ascending:true}),label));
       }
       return rows;
     }
-    async function load({company, from, to, includeSaved = false, onFacilities} = {}) {
-      guard();
-      const range = boundaries(from, to), verified = await resolveCompany(company);
-      requireIncluded(verified.company);
-      const companyIdAliases = verified.aliases, aliasSet = new Set(companyIdAliases);
-      const facilities = await selectedFacilities(companyIdAliases[0]);
-      requireIncluded(verified.company);
-      if (typeof onFacilities === 'function') {
-        onFacilities(facilities);
-        requireIncluded(verified.company);
-      }
-      const direct = pages(() => scope(client.from('measurement_reports').select(SELECT).in('company_id', companyIdAliases), range, includeSaved), '성적서 측정값 조회');
-      const [normal, older] = await Promise.allSettled([direct, legacyRows(verified, range, includeSaved)]);
-      requireIncluded(verified.company);
-      if (normal.status === 'rejected') throw normal.reason;
-      const rows = normal.value.filter(row => allowed(row, includeSaved) && aliasSet.has(text(row.company_id)));
-      const verifiedLegacy = new Set();
-      let warning = '';
-      if (older.status === 'fulfilled') {
-        for (const row of older.value) { verifiedLegacy.add(text(row.id)); rows.push(row); }
-      } else {
-        const error = older.reason;
-        if (!rows.length || [401,403].includes(error?.status) || /^(DF_TREND_(SESSION|PERMISSION)|42501|PGRST30[0-3])$/.test(error?.code)) throw error;
-        warning = '업체 ID가 연결된 성적서를 표시했습니다. 업체명으로 저장된 이전 성적서는 조회하지 못했습니다. 새로고침해 주세요.';
-      }
-      const needPresence = unique(rows.filter(row => row.status === 'issued' && row.trend_snapshot_version === 1 && !Array.isArray(row.trend_snapshot_results)).map(row => row.id));
-      const present = new Set();
-      // A valid results array proves its parent is an object. For old empty or
-      // malformed snapshot results, test JSON object containment server-side and
-      // return IDs only; never transfer the possibly large template/form XML.
-      // PostgreSQL @> requires matching object structure, so {} includes empty
-      // objects while rejecting absent, null, scalar and array forms.
-      for (let offset = 0; offset < needPresence.length; offset += 40) {
-        const ids = needPresence.slice(offset, offset + 40), expected = new Set(ids);
-        const found = await pages(() => scope(client.from('measurement_reports').select('id').in('id', ids)
-          .contains('form_data', {completion_snapshot:{form:{}}}), range, false), '완료 측정값 확인');
-        guard();
-        for (const row of found) if (expected.has(text(row?.id))) present.add(text(row.id));
-      }
-      const byId = new Map();
-      for (const row of rows) {
-        const report = {};
-        for (const key of META_FIELDS) if (Object.prototype.hasOwnProperty.call(row, key)) report[key] = row[key];
-        if (verifiedLegacy.has(text(row.id))) report.trend_resolved_company_id = companyIdAliases[0];
-        report.form_data = projectedForm(row, false);
-        if (row.status === 'issued' && row.trend_snapshot_version != null) {
-          report.form_data.completion_snapshot = {version:row.trend_snapshot_version};
-          if (row.trend_snapshot_version === 1 && (Array.isArray(row.trend_snapshot_results) || present.has(text(row.id))))
-            report.form_data.completion_snapshot.form = projectedForm(row, true);
-        }
-        const prior = byId.get(text(report.id));
-        if (!prior || text(report.updated_at).localeCompare(text(prior.updated_at)) > 0) byId.set(text(report.id), report);
-      }
-      guard();
-      const values = [...byId.values()].filter(row => {
-        const measured = date(row.measurement_date) || global.DFMeasurementTrendModel?.date(
-          (row.form_data.completion_snapshot?.form || row.form_data).sampling?.date);
-        return (!range.from && !range.to) || !!measured && (!range.from || measured >= range.from) && (!range.to || measured <= range.to);
-      });
-      requireIncluded(verified.company);
-      return {reports:values, companyIdAliases, facilities, warning};
+    const receipt = row => text(row.source_receipt_no || row.trend_receipt_no || row.report_no);
+    const ownerless = row => !text(row.company_id);
+    function compatibleOwner(row,verified,source){
+      const name=normalizedName(row.company_name||row.trend_company_name);
+      return !name||[...verified.names,source?.company_name].some(label=>normalizedName(label)===name);
     }
-    return Object.freeze({load, listCompanies, listFacilities});
+    function compatibleFacility(row,src,resolve){
+      const target=src?.trend_resolved_facility_id;
+      if(!target)return !row.facility_id;
+      if(text(row.facility_id))return resolve({id:row.id,facility_id:row.facility_id}).id===target;
+      const key=name=>text(name).normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+      for(const name of unique([row.facility_name,row.trend_stack_name])){
+        if(key(name)!==key(src.trend_resolved_facility_name)&&resolve({id:row.id,facility_name:name}).id!==target)return false;
+      }
+      return true;
+    }
+    function compatibleHistory(row,verified,source,resolveFacility){
+      if(!source?.trend_history_link&&!source?.trend_history_only)return true;
+      if(!source.trend_resolved_facility_id||!compatibleOwner(row,verified,source))return false;
+      const dates=unique([row.measurement_date,row.trend_sampling_date]);
+      if(!dates.length||dates.some(value=>global.DFMeasurementTrendModel.date(value)!==source.trend_source_date))return false;
+      const names=unique([row.facility_name,row.trend_stack_name]);
+      const intended=source.trend_resolved_facility_id;
+      if(row.facility_id&&resolveFacility({id:row.id,facility_id:row.facility_id}).id!==intended)return false;
+      return names.every(name=>resolveFacility({id:row.id,facility_name:name}).id===intended);
+    }
+    function optionalFailure(error) {
+      if ([401,403].includes(error?.status) || /^(DF_TREND_(SESSION|PERMISSION|COMPANY)|42501|PGRST30[0-3])$/.test(error?.code)) throw error;
+    }
+    async function legacyHeaders(verified, facilities, range, includeSaved) {
+      const reports=()=>withoutCompany(client.from('measurement_reports').select(HEADER));
+      const matches=new Map();
+      // Stable registered facility IDs can identify an old parent whose company link is empty.
+      const ids=unique(facilities.flatMap(f=>[f.OnlineId,f.Id]));
+      if(ids.length){
+        const candidates=await batches(ids,keys=>scope(reports().in('facility_id',keys),range,includeSaved),'이전 성적서 설비 연결 조회');
+        for(const row of candidates){
+          if(ownerless(row)&&allowed(row,includeSaved)&&compatibleOwner(row,verified)&&ids.includes(text(row.facility_id)))matches.set(row.id,row);
+        }
+      }
+      for(const label of verified.names){
+        const key=normalizedName(label);if(!key)continue;
+        const byName=column=>pages(()=>scope(candidateName(reports(),column,label),range,includeSaved),'이전 성적서 업체 연결 조회');
+        const candidates=(await Promise.all([byName('company_name'),byName('form_data->requester->>company')])).flat().filter(row=>
+          ownerless(row)&&allowed(row,includeSaved)&&normalizedName(row.company_name||row.trend_company_name)===key&&!matches.has(row.id));
+        if(!candidates.length)continue;
+        const byCompany=column=>pages(()=>candidateName(client.from('companies').select('id,name,history_name:halfyear_profile->company_name'),column,label).order('id'), '이전 성적서 업체명 확인');
+        const directory=(await Promise.all([byCompany('name'),byCompany('halfyear_profile->>company_name')])).flat();
+        const owners=new Set(directory.filter(c=>[c.name,c.history_name].some(n=>normalizedName(n)===key)).map(c=>text(c.id)));
+        if(owners.size===1&&owners.has(verified.aliases[0]))for(const row of candidates)matches.set(row.id,row);
+      }
+      return [...matches.values()];
+    }
+    async function bySourceReceipts(byReceipt) {
+      const keys=[...byReceipt.keys()];
+      if(!keys.length)return [];
+      // Include archived and foreign parents here to prevent old raw entries from
+      // reappearing when their report has been retired, reassigned or archived.
+      const query=()=>client.from('measurement_reports').select(HEADER);
+      const by=column=>batches(keys,k=>query().in(column,k),'접수번호별 성적서 연결 조회');
+      const all=await Promise.all([by('source_receipt_no'),by('report_no'),by('form_data->>receipt_no')]);
+      return all.flat().filter(row=>byReceipt.has(receipt(row)));
+    }
+    const hasResults=r=>Array.isArray(r.trend_results)||r.trend_snapshot_version===1&&Array.isArray(r.trend_snapshot_results);
+    async function fileForms(rows,verified,warnings) {
+      const ids=rows.filter(row=>!hasResults(row)).map(row=>row.id);
+      if(!ids.length)return {forms:new Map(),withoutFile:new Set()};
+      const table='measurement_report_files', latest=new Map(),parents=new Map(rows.map(r=>[r.id,r]));
+      const fileAgrees=(f,parent)=>!!parent&&(!f.company_id||verified.aliases.includes(text(f.company_id)))&&(!f.source_receipt_no||!receipt(parent)||text(f.source_receipt_no)===receipt(parent));
+      const headers=await batches(ids,keys=>client.from(table).select('id,report_id,version_no,file_role,created_at,company_id,source_receipt_no').in('report_id',keys).is('archived_at',null),'성적서 파일 버전 확인');
+      for(const file of headers){
+        if(!parents.has(file.report_id))continue;
+        const old=latest.get(file.report_id);
+        if(!old||Number(file.version_no)>Number(old.version_no)||
+          Number(file.version_no)===Number(old.version_no)&&text(file.created_at)>text(old.created_at))latest.set(file.report_id,file);
+      }
+      const newest=[...latest.values()];
+      const selected=newest.filter(f=>f.file_role==='generated'&&fileAgrees(f,parents.get(f.report_id)));
+      if(newest.some(f=>f.file_role!=='generated'))warnings.push('일부 수정 첨부파일에는 확인할 수 있는 성적서 입력값이 없습니다.');
+      if(newest.some(f=>!fileAgrees(f,parents.get(f.report_id))))warnings.push('접수번호 또는 업체 연결이 다른 생성 파일은 제외했습니다.');
+      const columns=['id','report_id','file_role','company_id','source_receipt_no','trend_results:form_snapshot->results','trend_report_mode:form_snapshot->report_mode',
+        'trend_sampling_date:form_snapshot->sampling->date','trend_receipt_no:form_snapshot->receipt_no','trend_standard_oxygen:form_snapshot->sampling->standard_oxygen','trend_stack_name:form_snapshot->request->stack_name'].join(',');
+      const files=await batches(selected.map(f=>f.id),keys=>client.from(table).select(columns).in('id',keys).is('archived_at',null),'생성 파일 저장값 조회');
+      const forms=new Map(files.filter(f=>latest.get(f.report_id)?.id===f.id&&f.file_role==='generated'&&fileAgrees(f,parents.get(f.report_id))&&(!f.trend_receipt_no||!receipt(parents.get(f.report_id))||text(f.trend_receipt_no)===receipt(parents.get(f.report_id)))&&Array.isArray(f.trend_results)).map(f=>[f.report_id,projectedForm(f,false)]));
+      return {forms,withoutFile:new Set(ids.filter(id=>!latest.has(id)))};
+    }
+    async function catalog(verified,facilities,range,includeSaved,headersOnly=false) {
+      const aliases=new Set(verified.aliases),warnings=[],columns=headersOnly?HEADER:SELECT;
+      const resolveFacility=global.DFMeasurementTrendModel.facilityResolver(facilities);
+      const direct=pages(()=>scope(client.from('measurement_reports').select(columns).in('company_id',verified.aliases),range,includeSaved),'성적서 측정값 조회');
+      const links=includeSaved?Promise.resolve().then(()=>global.DFMeasurementTrendSources.discover({
+        client,guard:()=>requireIncluded(verified.company),verified,facilities,...range
+      })):Promise.resolve(new Map());
+      const [normal,old,found]=await Promise.allSettled([direct,legacyHeaders(verified,facilities,range,includeSaved),links]);
+      requireIncluded(verified.company);
+      if(normal.status==='rejected')throw normal.reason;
+      const rows=normal.value.filter(r=>aliases.has(text(r.company_id))&&allowed(r,includeSaved));
+      let byReceipt=new Map(),unreported=new Map();
+      const legacy=new Map(),singleParent=new Map();
+      if(old.status==='fulfilled')for(const row of old.value)legacy.set(row.id,row);
+      else{optionalFailure(old.reason);warnings.push('일부 이전 성적서 연결을 확인하지 못했습니다.');}
+      if(found.status==='fulfilled'){
+        byReceipt=found.value;
+        try{
+          const parents=await bySourceReceipts(byReceipt);
+          for(const row of parents){
+            const key=receipt(row),previous=singleParent.get(key);
+            if(!singleParent.has(key))singleParent.set(key,row.id);
+            else if(previous!==row.id)singleParent.set(key,null);
+          }
+          const used=new Set(parents.map(receipt).concat(rows.map(receipt),[...legacy.values()].map(receipt)));
+          unreported=new Map([...byReceipt].filter(([key,source])=>!used.has(key)&&!source.trend_history_only&&source.trend_resolved_facility_id));
+          const ownFacilities=new Set(facilities.flatMap(f=>[f.Id,f.OnlineId]));
+          for(const row of parents){
+            if(!ownerless(row)||!allowed(row,includeSaved))continue;
+            // A receipt links an old report to its source, but an explicit different
+            // facility must never be silently assigned to this registry site.
+            const src=byReceipt.get(receipt(row));
+            if(!compatibleOwner(row,verified,src)||!compatibleHistory(row,verified,src,resolveFacility)||!compatibleFacility(row,src,resolveFacility))continue;
+            if(row.facility_id&&!ownFacilities.has(text(row.facility_id))&&text(row.facility_id)!==src.trend_resolved_facility_id)continue;
+            legacy.set(row.id,row);
+          }
+        }catch(error){optionalFailure(error);warnings.push('이전 접수번호와 성적서 연결을 확인하지 못했습니다.');}
+      }else{optionalFailure(found.reason);warnings.push('원본 접수·분석자료를 불러오지 못했습니다.');}
+      // A matching typed name or receipt cannot overrule a registered foreign facility.
+      const facilityKeys=unique([...legacy.values()].map(r=>r.facility_id));
+      if(facilityKeys.length){
+        const read=(column,values)=>batches(values,keys=>client.from('facilities').select('id,legacy_id,company_id').in(column,keys),'이전 시설 소속 확인');
+        const owners=(await Promise.all([read('legacy_id',facilityKeys),read('id',facilityKeys.filter(k=>UUID.test(k)))])).flat();
+        const foreign=new Set(owners.filter(f=>text(f.company_id)!==verified.aliases[0]).flatMap(f=>[text(f.id),text(f.legacy_id)]).filter(Boolean));
+        for(const [key,row] of legacy)if(foreign.has(text(row.facility_id)))legacy.delete(key);
+      }
+      const ids=[...legacy.keys()];
+      if(headersOnly)rows.push(...legacy.values());
+      else if(ids.length){
+        const values=await batches(ids,k=>withoutCompany(client.from('measurement_reports').select(SELECT)).in('id',k).is('archived_at',null),'이전 성적서 입력값 조회');
+        for(const row of values){
+          const before=legacy.get(row.id);
+          if(before&&ownerless(row)&&allowed(row,includeSaved)&&receipt(row)===receipt(before)&&text(row.facility_id)===text(before.facility_id)&&
+              text(row.company_name||row.trend_company_name)===text(before.company_name||before.trend_company_name))rows.push(row);
+        }
+      }
+      const byId=new Map();
+      for(const row of rows){
+        const prior=byId.get(row.id);
+        if(!prior||text(row.updated_at)>=text(prior.updated_at))byId.set(row.id,row);
+      }
+      requireIncluded(verified.company);
+      return {rows:[...byId.values()],byReceipt,unreported,warnings,resolveFacility,singleParent};
+    }
+    function reportHeader(row,verified,sources,resolveFacility){
+      const report={};
+      for(const key of META_FIELDS)if(Object.prototype.hasOwnProperty.call(row,key))report[key]=row[key];
+      if(ownerless(row))report.trend_resolved_company_id=verified.aliases[0];
+      const source=sources.get(receipt(row));
+      if(source&&compatibleHistory(row,verified,source,resolveFacility)&&compatibleFacility(row,source,resolveFacility)){
+        report.trend_resolved_facility_id=source.trend_resolved_facility_id;
+        report.trend_resolved_facility_name=source.trend_resolved_facility_name;
+        report.trend_source_date=source.trend_source_date;
+      }
+      report.form_data=projectedForm(row,false);
+      return report;
+    }
+    async function listManageFacilities(company){
+      const verified=await resolveCompany(company,true);requireIncluded(verified.company);
+      const facilities=await selectedFacilities(verified.aliases[0],true);
+      const found=new Map(facilities.map(f=>[f.OnlineId,{id:f.OnlineId,name:f.FacilityName}]));
+      const catalogued=await catalog(verified,facilities,{from:'',to:''},true,true);
+      const resolve=catalogued.resolveFacility;
+      for(const row of catalogued.rows){
+        if(global.DF_RECEIPT_RETIREMENT?.isRetired(row))continue;
+        const f=resolve(reportHeader(row,verified,catalogued.byReceipt,resolve));
+        if(f.hasIdentity&&!found.has(f.id))found.set(f.id,{id:f.id,name:f.name});
+      }
+      for(const source of catalogued.unreported.values()){
+        const id=source.trend_resolved_facility_id;
+        if(id&&!found.has(id))found.set(id,{id,name:source.trend_resolved_facility_name});
+      }
+      requireIncluded(verified.company);
+      return {facilities:[...found.values()],warning:catalogued.warnings.join(' ')};
+    }
+    async function load({company,from,to,includeSaved=false,onFacilities}={}){
+      guard();
+      const range=boundaries(from,to),verified=await resolveCompany(company,includeSaved);
+      requireIncluded(verified.company);
+      const facilities=await selectedFacilities(verified.aliases[0],includeSaved);
+      requireIncluded(verified.company);
+      if(typeof onFacilities==='function'){onFacilities(facilities);requireIncluded(verified.company);}
+      const {rows,byReceipt,unreported,warnings,resolveFacility,singleParent}=await catalog(verified,facilities,range,includeSaved);
+      let fileValues=new Map(),sources=[];
+      if(includeSaved){
+        const detailSources=new Map(unreported),shells=new Map();
+        try{
+          const files=await fileForms(rows,verified,warnings);
+          fileValues=files.forms;
+          for(const row of rows){
+            const key=receipt(row),src=byReceipt.get(key);
+            if(!files.withoutFile.has(row.id)||singleParent.get(key)!==row.id||!src?.trend_resolved_facility_id||src.trend_history_only)continue;
+            if(!compatibleHistory(row,verified,src,resolveFacility))continue;
+            const dates=unique([row.measurement_date,row.trend_sampling_date]);
+            if(dates.some(day=>global.DFMeasurementTrendModel.date(day)!==src.trend_source_date))continue;
+            const header=reportHeader(row,verified,byReceipt,resolveFacility);
+            if(!compatibleFacility(row,src,resolveFacility)||resolveFacility(header).id!==src.trend_resolved_facility_id)continue;
+            // No editable/completed row array and no binary or generated attachment
+            // is present. The single verified parent may use its own saved LAB source.
+            detailSources.set(key,src);shells.set(key,row.id);
+          }
+        }catch(error){optionalFailure(error);warnings.push('생성 파일에 저장된 입력값을 확인하지 못했습니다.');}
+        try{
+          if(detailSources.size){
+            sources=await global.DFMeasurementTrendSources.read({client,guard:()=>requireIncluded(verified.company),byReceipt:detailSources});
+            for(const source of sources){const id=shells.get(text(source.receipt_no));if(id)source.trend_empty_report_id=id;}
+          }
+        }catch(error){optionalFailure(error);warnings.push('원본 분석 입력값을 불러오지 못했습니다.');}
+      }
+      const strictSnapshotForms=new Set();
+      if(!includeSaved){
+        const ids=rows.filter(row=>row.trend_snapshot_version===1&&!Array.isArray(row.trend_snapshot_results)).map(row=>row.id);
+        const present=await batches(ids,keys=>client.from('measurement_reports').select('id').in('id',keys)
+          .eq('status','issued').is('archived_at',null).contains('form_data',{completion_snapshot:{form:{}}}),'완료 성적서 입력본 확인');
+        for(const row of present)strictSnapshotForms.add(row.id);
+      }
+      const reports=[];
+      for(const row of rows){
+        const report=reportHeader(row,verified,byReceipt,resolveFacility);
+        if(row.trend_snapshot_version===1&&(Array.isArray(row.trend_snapshot_results)||strictSnapshotForms.has(row.id)))
+          report.form_data.completion_snapshot={version:1,form:projectedForm(row,true)};
+        if(fileValues.has(row.id))report.trend_file_form=fileValues.get(row.id);
+        const form=global.DFMeasurementTrendModel.reportForm(report,includeSaved);
+        const measured=date(row.measurement_date)||global.DFMeasurementTrendModel.date(form?.sampling?.date)||report.trend_source_date;
+        if(range.from&&(!measured||measured<range.from)||range.to&&(!measured||measured>range.to))continue;
+        reports.push(report);
+      }
+      requireIncluded(verified.company);
+      return {reports,sources,companyIdAliases:verified.aliases,facilities,warning:warnings.join(' ')};
+    }
+    return Object.freeze({load, listCompanies, listFacilities, listManageFacilities});
   }
-  const api = Object.freeze({version:'475', create, date, companyGroups, companyGroup});
+  const api = Object.freeze({version:'476', create, date, companyGroups, companyGroup});
   global.DFMeasurementTrendStore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
