@@ -1,4 +1,4 @@
-/* Beta458: bounded, read-only saved report values; original HWPX/template data are never selected. */
+/* Read-only saved report values for the companies in the trend board. */
 (function (global) {
   'use strict';
   const PAGE_SIZE = 300;
@@ -7,6 +7,37 @@
   const object = value => !!value && typeof value === 'object' && !Array.isArray(value);
   const unique = values => [...new Set(values.map(text).filter(Boolean))];
   const failure = (message, code) => Object.assign(new Error(message), {code});
+  // A site is a separate company record. These labels group the directory only.
+  const siteLocations = {
+    '미코':['동탄','안성','파주'],
+    '디에스알':['광양'],
+    '일진글로벌':['제천','영월']
+  };
+  const companyGroups = Object.freeze(Object.keys(siteLocations));
+  const directoryFilter = companyGroups.map(group => 'name.ilike.*' + [...group].join('*') + '*').join(',');
+  const companyMark = '(?:주\\s*식\\s*회\\s*사|\\(\\s*주\\s*\\))';
+  const trailingMark = new RegExp(companyMark + '$');
+  const groupPrefixes = new Map(companyGroups.map(group => [
+    group, new RegExp('^(?:' + companyMark + '\\s*)?' + [...group].join('\\s*') + '(?:\\s*' + companyMark + ')?')
+  ]));
+  function companyGroup(company) {
+    const raw = typeof company === 'string' ? company : company?.Name || company?.name;
+    if (typeof raw !== 'string') return '';
+    const name = raw.normalize('NFKC').trim().replace(trailingMark, '').trimEnd();
+    const group = companyGroups.find(value => groupPrefixes.get(value).test(name));
+    if (!group) return '';
+    const suffix = name.replace(groupPrefixes.get(group), '');
+    if (!suffix) return group;
+    const site = suffix.trim().replace(/^[-·:/]\s*/, '').replace(/^\(([^()]+)\)$/, '$1').replace(/^\[([^\[\]]+)\]$/, '$1').trim();
+    const compactSite = site.replace(/\s+/g, '');
+    const place = siteLocations[group].find(value => compactSite.startsWith(value));
+    const kind = place ? compactSite.slice(place.length) : compactSite;
+    if (place && !kind || /^(?:본사|본점|지점|연수원|(?:제?\d+)?(?:공장|사업장|사업소))$/.test(kind)) return group;
+    // A new site may follow a distinct corporate name, e.g. 미코 오산 제2공장.
+    // Keep the location as a single token so 미코 세라믹스 수원공장 stays separate.
+    const separated = /^[\s(\[·:/-]/.test(suffix);
+    return separated && /^[가-힣]+\s*(?:제?\s*\d+\s*)?(?:공장|사업장|연수원|지점|사업소|본점|본사)$/.test(site) ? group : '';
+  }
   const META_FIELDS = ['id','source_receipt_no','report_no','company_id','company_name','facility_id','facility_name','measurement_date','report_year','status','updated_at','archived_at'];
   const RESULT_FIELDS = ['item','unit','result','value','limit','method','oxygen_correction','standard_oxygen','oxygen_standard'];
   const SELECT = META_FIELDS.concat([
@@ -74,6 +105,8 @@
     async function resolveCompany(company) {
       guard();
       if (!object(company) || company.ContractOnly) throw failure('업체를 먼저 저장한 뒤 측정 추이를 열어주세요.', 'DF_TREND_COMPANY');
+      const expectedGroup = companyGroup(company);
+      if (text(company.Name || company.name) && !expectedGroup) throw failure('성적서 추이 조회 대상 업체가 아닙니다.', 'DF_TREND_COMPANY');
       const online = unique([company.OnlineId, company.online_id]);
       const original = unique([company.Id, company.OnlineId, company.id, company.online_id, company.legacy_id]);
       if (!original.length || online.some(id => !UUID.test(id)) || online.length > 1 && online.some(id => id.toLowerCase() !== online[0].toLowerCase()))
@@ -88,6 +121,9 @@
       }
       guard();
       if (!object(row) || !UUID.test(text(row.id))) throw failure('저장된 업체 연결을 확인할 수 없습니다.', 'DF_TREND_COMPANY');
+      const actualGroup = companyGroup(row);
+      if (!actualGroup || expectedGroup && expectedGroup !== actualGroup)
+        throw failure('현재 업체명이 추이 조회 대상과 일치하지 않습니다. 목록을 새로고침해주세요.', 'DF_TREND_COMPANY');
       const canonical = text(row.id), legacy = text(row.legacy_id);
       const matches = id => id === legacy || UUID.test(id) && id.toLowerCase() === canonical.toLowerCase();
       if (!original.every(matches)) throw failure('선택한 업체의 연결 정보가 일치하지 않습니다. 다시 열어주세요.', 'DF_TREND_COMPANY');
@@ -134,11 +170,12 @@
     async function listCompanies() {
       guard();
       const rows = await pages(() => client.from('companies').select('id,legacy_id,name,address,biz_no,active')
+        .or(directoryFilter)
         .order('name', {ascending:true}).order('id', {ascending:true}), '업체 목록 조회');
       guard();
       const byId = new Map();
       for (const row of rows) {
-        if (!object(row) || !UUID.test(text(row.id)) ||
+        if (!object(row) || !UUID.test(text(row.id)) || !companyGroup(row) ||
           ['legacy_id','name','address','biz_no'].some(key => row[key] != null && typeof row[key] !== 'string')) continue;
         const id = text(row.id);
         byId.set(id, {Id:text(row.legacy_id) || id, OnlineId:id, Name:text(row.name),
@@ -254,7 +291,7 @@
     }
     return Object.freeze({load, listCompanies});
   }
-  const api = Object.freeze({version:'458', create, date});
+  const api = Object.freeze({version:'473', create, date, companyGroups, companyGroup});
   global.DFMeasurementTrendStore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

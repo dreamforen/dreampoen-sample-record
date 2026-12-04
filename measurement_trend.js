@@ -1,4 +1,4 @@
-/* Beta459: facility trends of saved measurement reports. */
+/* Facility trends of saved measurement reports. */
 (function(window,document){
  'use strict';
  if(window.DF_MEASUREMENT_TREND)return;
@@ -328,7 +328,8 @@
  }
  async function open(company,trigger){
   if(!can()){window.alert('업체현황과 성적서의 조회 권한을 확인해주세요.');return;}
-  if(!model()||!window.DFMeasurementTrendStore){window.alert('측정 추이 기능을 불러오지 못했습니다. 새로고침해주세요.');return;}
+  if(!model()||!window.DFMeasurementTrendStore?.companyGroup){window.alert('측정 추이 기능을 불러오지 못했습니다. 새로고침해주세요.');return;}
+  if(!window.DFMeasurementTrendStore.companyGroup(company)||company.ContractOnly){window.alert('미코·디에스알·일진글로벌의 등록 사업장을 선택해주세요.');return;}
   if(active)close(false);makeDialog();
   const s={editable:canEdit(),settingsReady:false,byRowId:new Map(),drafts:new Map(),savingNotes:new Set(),axisSaving:false,id:++serial,client:client(),owner:text(user().id),company:JSON.parse(JSON.stringify(company)),trigger,rows:[],facilities:[],visibleRows:[],request:0,page:1,range:null};
   active=s;
@@ -339,10 +340,14 @@
   dialog.showModal();byId('mtClose').focus();await query();
  }
  function bindCompanyEditor(container,company){
-  if(!container||!company||company.ContractOnly||!model()?.companyAliases(company).length)return;
-  const head=container.querySelector('.v12063-company-dates .v75-facility-head');if(!head||head.querySelector('[data-mt-open]'))return;
-  const button=document.createElement('button');button.type='button';button.className='company-btn secondary mt-open';button.textContent='측정 추이';button.setAttribute('data-mt-open','');button.disabled=!can();button.addEventListener('click',()=>void open(company,button));
-  const add=head.querySelector('#v12063AddCompanyDate');if(add)head.insertBefore(button,add);else head.appendChild(button);
+  const head=container?.querySelector('.v12063-company-dates .v75-facility-head');if(!head)return;
+  let button=head.querySelector('[data-mt-open]');
+  if(!window.DFMeasurementTrendStore?.companyGroup(company)||company.ContractOnly||!model()?.companyAliases(company).length){button?.remove();return;}
+  if(!button){
+   button=document.createElement('button');button.type='button';button.className='company-btn secondary mt-open';button.textContent='측정 추이';button.setAttribute('data-mt-open','');
+   head.insertBefore(button,head.querySelector('#v12063AddCompanyDate'));
+  }
+  button.disabled=!can();button.onclick=()=>void open(company,button);
  }
  function boardCurrent(value=board){return !!value&&value===board&&value.client===client()&&value.owner===text(user()?.id)&&can();}
  function boardRoot(){return document.getElementById('dfMeasurementTrendApp');}
@@ -351,27 +356,59 @@
  function boardRows(){
   if(!boardCurrent())return [];
   const words=board.query.split(/\s+/).map(searchKey).filter(Boolean);
-  return board.companies.filter(company=>words.every(word=>searchKey([company.Name,company.Address,company.BizNo].join(' ')).includes(word)));
+  return board.companies.filter(company=>{
+   const group=window.DFMeasurementTrendStore.companyGroup(company);
+   const haystack=searchKey([group,company.Name,company.Address,company.BizNo].join(' '));
+   return group&&words.every(word=>haystack.includes(word));
+  });
+ }
+ function siteRow(company,number){
+  const name=esc(company.Name);
+  const label=number===''?name:'<strong>'+name+'</strong>';
+  return '<tr><td>'+number+'</td><td>'+label+'</td><td>'+esc(company.BizNo||'—')+'</td><td class="mt-board-address">'+esc(company.Address||'주소 미기재')+'</td><td>'+esc(company.Active===false?'비활성':'사용 중')+'</td><td><button type="button" data-mt-company="'+esc(company.OnlineId)+'">추이 보기</button></td></tr>';
  }
  function paintCompanies(){
   if(!boardCurrent())return;const root=boardRoot();if(!root)return;
-  const rows=boardRows(),pages=Math.max(1,Math.ceil(rows.length/25));board.page=Math.max(1,Math.min(board.page,pages));
-  root.querySelector('#mtBoardCount').textContent=rows.length+'개 업체';
-  root.querySelector('#mtCompanyList').innerHTML=rows.length?rows.slice((board.page-1)*25,board.page*25).map((company,index)=>'<tr><td>'+((board.page-1)*25+index+1)+'</td><td><strong>'+esc(company.Name||'업체명 미기재')+'</strong></td><td>'+esc(company.BizNo||'—')+'</td><td class="mt-board-address">'+esc(company.Address||'주소 미기재')+'</td><td>'+esc(company.Active===false?'비활성':'사용 중')+'</td><td><button type="button" data-mt-company="'+esc(company.OnlineId)+'">추이 보기</button></td></tr>').join(''):'<tr><td colspan="6" class="mt-board-empty">'+(board.loaded?'검색 조건에 맞는 업체가 없습니다.':'업체 목록을 불러오는 중입니다.')+'</td></tr>';
-  root.querySelector('#mtBoardPage').textContent=board.page+' / '+pages;root.querySelector('#mtBoardPrev').disabled=board.page<=1;root.querySelector('#mtBoardNext').disabled=board.page>=pages;
+  const store=window.DFMeasurementTrendStore,rows=boardRows(),groups=new Map(store.companyGroups.map(name=>[name,[]]));
+  for(const company of rows)groups.get(store.companyGroup(company)).push(company);
+  const html=[];let count=0;
+  for(const [name,sites] of groups){
+   if(!sites.length)continue;
+   count++;
+   if(sites.length===1){
+    const company=sites[0];
+    html.push(siteRow(company,count));
+   }else{
+    const expanded=board.expandedGroup===name;
+    html.push('<tr><td>'+count+'</td><td><strong>'+esc(name)+'</strong></td><td colspan="3">사업장 '+sites.length+'곳</td><td><button type="button" data-mt-group="'+esc(name)+'" aria-expanded="'+expanded+'" aria-label="'+esc(name)+' 사업장 '+(expanded?'접기':'선택')+'">'+(expanded?'사업장 접기':'사업장 선택')+'</button></td></tr>');
+    if(expanded)for(const company of sites)html.push(siteRow(company,''));
+   }
+  }
+  root.querySelector('#mtBoardCount').textContent=count+'개 업체 · '+rows.length+'개 사업장';
+  const empty=!board.loaded?'업체 목록을 불러오는 중입니다.':board.query?'검색 조건에 맞는 사업장이 없습니다.':'조회 대상 업체의 등록 사업장이 없습니다.';
+  root.querySelector('#mtCompanyList').innerHTML=html.join('')||'<tr><td colspan="6" class="mt-board-empty">'+empty+'</td></tr>';
  }
  function renderBoard(){
   const root=boardRoot();if(!root||!boardCurrent())return;
   if(!root.querySelector('#mtBoardSearchForm')){
-   root.innerHTML='<div class="mt-board"><header class="mt-board-head"><div><h1>성적서 추이</h1><p>업체를 선택하면 등록시설과 성적서에 저장된 측정값을 볼 수 있습니다.</p></div><button type="button" id="mtBoardRefresh">새로고침</button></header><form id="mtBoardSearchForm" class="mt-board-search"><label for="mtBoardQuery">업체 검색</label><div><input type="search" id="mtBoardQuery" placeholder="업체명 · 주소 · 사업자번호 검색" autocomplete="off"><button type="submit">검색</button><span id="mtBoardCount"></span></div></form><p id="mtBoardStatus" role="status" aria-live="polite"></p><div class="mt-board-table"><table><thead><tr><th>순번</th><th>업체명</th><th>사업자번호</th><th>주소</th><th>업체 상태</th><th>조회</th></tr></thead><tbody id="mtCompanyList"></tbody></table></div><nav class="mt-board-paging" aria-label="업체 목록 페이지"><button type="button" id="mtBoardPrev">이전</button><span id="mtBoardPage"></span><button type="button" id="mtBoardNext">다음</button></nav></div>';
+   root.innerHTML='<div class="mt-board"><header class="mt-board-head"><div><h1>성적서 추이</h1><p>미코·디에스알·일진글로벌의 사업장별 성적서를 조회합니다.</p></div><button type="button" id="mtBoardRefresh">새로고침</button></header><form id="mtBoardSearchForm" class="mt-board-search"><label for="mtBoardQuery">업체 검색</label><div><input type="search" id="mtBoardQuery" placeholder="업체명 · 주소 · 사업자번호 검색" autocomplete="off"><button type="submit">검색</button><span id="mtBoardCount"></span></div></form><p id="mtBoardStatus" role="status" aria-live="polite"></p><div class="mt-board-table"><table><thead><tr><th>순번</th><th>업체명</th><th>사업자번호</th><th>주소</th><th>업체 상태</th><th>조회</th></tr></thead><tbody id="mtCompanyList"></tbody></table></div></div>';
    const input=root.querySelector('#mtBoardQuery');input.maxLength=300;let composing=false;
-   const search=()=>{if(!boardCurrent())return;board.query=input.value;board.page=1;paintCompanies();window.DF_NAVIGATION_GUARD?.changed({persist:true});};
+   const search=()=>{if(!boardCurrent())return;board.query=input.value;paintCompanies();window.DF_NAVIGATION_GUARD?.changed({persist:true});};
    input.addEventListener('compositionstart',()=>{composing=true;});input.addEventListener('compositionend',()=>{composing=false;search();});input.addEventListener('input',event=>{if(!composing&&!event.isComposing)search();});
    root.querySelector('#mtBoardSearchForm').addEventListener('submit',event=>{event.preventDefault();if(!composing)search();});
    root.querySelector('#mtBoardRefresh').addEventListener('click',()=>void loadBoard(true));
-   root.querySelector('#mtBoardPrev').addEventListener('click',()=>{if(boardCurrent()&&board.page>1){board.page--;paintCompanies();}});
-   root.querySelector('#mtBoardNext').addEventListener('click',()=>{if(boardCurrent()&&board.page*25<boardRows().length){board.page++;paintCompanies();}});
-   root.querySelector('#mtCompanyList').addEventListener('click',event=>{const button=event.target.closest('[data-mt-company]');if(!button||!boardCurrent())return;const company=board.companies.find(row=>row.OnlineId===button.dataset.mtCompany);if(company)void open(company,button);});
+   root.querySelector('#mtCompanyList').addEventListener('click',event=>{
+    const button=event.target.closest('button');if(!button||!boardCurrent())return;
+    if(button.hasAttribute('data-mt-group')){
+     const name=button.dataset.mtGroup;
+     board.expandedGroup=board.expandedGroup===name?'':name;paintCompanies();
+     root.querySelector('[data-mt-group="'+CSS.escape(name)+'"]')?.focus({preventScroll:true});
+     window.DF_NAVIGATION_GUARD?.changed({persist:true});
+    }else if(button.hasAttribute('data-mt-company')){
+     const company=board.companies.find(row=>row.OnlineId===button.dataset.mtCompany);
+     if(company)void open(company,button);
+    }
+   });
   }
   root.querySelector('#mtBoardQuery').value=board.query;paintCompanies();
  }
@@ -388,22 +425,28 @@
  function clearBoard(){board=null;const root=boardRoot();if(root)root.innerHTML='<div class="mt-board-empty">업체현황과 성적서 조회 권한을 확인한 뒤 다시 열어주세요.</div>';}
  async function openBoard(){
   const root=boardRoot();if(!root)return;
-  if(!can()||!model()||!window.DFMeasurementTrendStore){clearBoard();return;}
+  if(!can()||!model()||!window.DFMeasurementTrendStore?.companyGroup){clearBoard();return;}
   if(!boardCurrent()){
    if(active)close(false);root.innerHTML='';
-   const b={client:client(),owner:text(user().id),companies:[],query:'',page:1,loaded:false,loading:false,promise:null};board=b;
+   const b={client:client(),owner:text(user().id),companies:[],query:'',expandedGroup:'',loaded:false,loading:false,promise:null};board=b;
    b.store=window.DFMeasurementTrendStore.create({client:b.client,userId:b.owner,isCurrent:()=>boardCurrent(b),can});
   }
   renderBoard();await loadBoard();
  }
  const navigation={
-  capture(){return {key:'board',data:{query:boardCurrent()?board.query:'',page:boardCurrent()?board.page:1}};},
+  capture(){return {key:'board',data:{query:boardCurrent()?board.query:'',expandedGroup:boardCurrent()?board.expandedGroup:''}};},
   dismissOverlay(){if(window.DFMeasurementTrendOutput?.close())return true;if(active){close();return true;}return false;},
   canLeave(){return true;},
-  async restore(saved){await openBoard();if(!boardCurrent())return;const data=saved?.data||{};board.query=typeof data.query==='string'?data.query.slice(0,300):'';board.page=Number.isInteger(data.page)&&data.page>0?data.page:1;renderBoard();}
+  async restore(saved){
+   await openBoard();if(!boardCurrent())return;const data=saved?.data||{};
+   board.query=typeof data.query==='string'?data.query.slice(0,300):'';
+   board.expandedGroup=window.DFMeasurementTrendStore.companyGroups.includes(data.expandedGroup)?data.expandedGroup:'';
+   if(!Object.hasOwn(data,'expandedGroup')&&!boardRows().length)board.query='';
+   renderBoard();
+  }
  };
  function permissionChanged(){if(active&&!current())close(false);else if(active&&active.editable!==canEdit()){active.editable=canEdit();if(!active.editable)active.drafts.clear();render();}if(board&&!boardCurrent())clearBoard();document.querySelectorAll('[data-mt-open]').forEach(button=>button.disabled=!can());}
  document.addEventListener('df:menu-permissions-changed',permissionChanged);
  new MutationObserver(permissionChanged).observe(document.body,{attributes:true,attributeFilter:['class']});
- window.DF_MEASUREMENT_TREND=Object.freeze({version:'459',openBoard,navigation,bindCompanyEditor,open,close,_test:{dateRange,koreaYear,csvText,chartMarkup,filtered,current,boardRows}});
+ window.DF_MEASUREMENT_TREND=Object.freeze({version:'473',openBoard,navigation,bindCompanyEditor,open,close,_test:{dateRange,koreaYear,csvText,chartMarkup,filtered,current,boardRows}});
 })(window,document);
