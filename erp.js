@@ -16,13 +16,13 @@
   const bizFromText=v=>{const m=String(v||'').match(/(?:^|\D)(\d{3})[-\s]?(\d{2})[-\s]?(\d{5})(?:\D|$)/);return m?m[1]+m[2]+m[3]:''};
   const iso=v=>{if(!v)return'';if(v instanceof Date&&!isNaN(v))return v.toISOString().slice(0,10);const s=String(v).trim().replace(/[.\/]/g,'-'),m=s.match(/(20\d{2})-?(\d{1,2})-?(\d{1,2})/);return m?`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`:''};
   const keySafe=v=>String(v||'').normalize('NFKC').replace(/[\u0000-\u001f]/g,'').slice(0,500);
-  async function all(table){const out=[];for(let from=0;;){const q=await dfSupabase.from(table).select('*').order(table==='erp_customers'?'customer_key':table==='erp_customer_aliases'?'alias_key':'unique_key',{ascending:true}).range(from,from+999);if(q.error)throw q.error;const rows=q.data||[];if(!rows.length)break;out.push(...rows);from+=rows.length;}return out;}
+  async function all(table,client=dfSupabase){const out=[];for(let from=0;;){const q=await client.from(table).select('*').order(table==='erp_customers'?'customer_key':table==='erp_customer_aliases'?'alias_key':'unique_key',{ascending:true}).range(from,from+999);if(q.error)throw q.error;const rows=q.data||[];if(!rows.length)break;out.push(...rows);from+=rows.length;}return out;}
   function staged(){const box=el('dfErpStaged'),files=[...state.stagedInvoices.map((f,i)=>({f,i,kind:'invoice',label:'국세청'})),...state.stagedPayments.map((f,i)=>({f,i,kind:'payment',label:'입출금'}))];if(!box)return;box.innerHTML=files.length?files.map(x=>`<span><b>${x.label}</b> ${esc(x.f.name)} <small>${(x.f.size/1024).toFixed(1)}KB</small><button type="button" data-stage-remove="${x.kind}:${x.i}">×</button></span>`).join(''):'<span>선택된 파일이 없습니다.</span>'}
   async function loadWhenReady(tries=0){const dbReady=typeof dfSupabase!=='undefined'&&!!dfSupabase,userReady=typeof dfCloudUser!=='undefined'&&!!dfCloudUser;if(dbReady&&userReady)return load();if(tries>=30){setStatus('앱 로그인이 완료되지 않았습니다. 화면을 새로고침한 뒤 다시 확인해주세요.',true);return}setStatus('온라인 DB 로그인 정보를 확인하는 중...');setTimeout(()=>loadWhenReady(tries+1),500)}
   async function load(){
     if(typeof dfSupabase==='undefined'||!dfSupabase||!actorId())return false;
-    const actor=actorId(),epoch=++loadEpoch;setStatus('ERP 원장을 불러오는 중...');
-    try{const data=await Promise.all([all('erp_customers'),all('erp_invoices'),all('erp_payments'),all('erp_customer_aliases')]);if(actor!==actorId()||epoch!==loadEpoch)return false;[state.customers,state.invoices,state.payments,state.aliases]=data;await readGoals(actor,epoch);if(actor!==actorId()||epoch!==loadEpoch)return false;loadedActor=actor;render();setStatus(`누적 계산서 ${state.invoices.filter(x=>x.status==='active').length}건 · 입금 ${state.payments.filter(x=>x.status!=='excluded').length}건`);return true;}catch(e){if(actor!==actorId()||epoch!==loadEpoch)return false;setStatus('ERP 조회 실패: '+(e.message||e)+' · 표시된 금액은 마지막 조회 기준입니다.',true);window.DF_DIAG?.error('ERP-LOAD','ERP 조회 실패',e.message||String(e));return false;}
+    const actor=actorId(),client=dfSupabase,epoch=++loadEpoch;setStatus('ERP 원장을 불러오는 중...');
+    try{const data=await Promise.all([all('erp_customers',client),all('erp_invoices',client),all('erp_payments',client),all('erp_customer_aliases',client)]);if(actor!==actorId()||client!==dfSupabase||epoch!==loadEpoch)return false;loadedClient=client;[state.customers,state.invoices,state.payments,state.aliases]=data;await readGoals(actor,epoch);if(actor!==actorId()||client!==dfSupabase||epoch!==loadEpoch)return false;loadedActor=actor;render();setStatus(`누적 계산서 ${state.invoices.filter(x=>x.status==='active').length}건 · 입금 ${state.payments.filter(x=>x.status!=='excluded').length}건`);return true;}catch(e){if(actor!==actorId()||epoch!==loadEpoch)return false;setStatus('ERP 조회 실패: '+(e.message||e)+' · 표시된 금액은 마지막 조회 기준입니다.',true);window.DF_DIAG?.error('ERP-LOAD','ERP 조회 실패',e.message||String(e));return false;}
   }
   function aggregate(asOf='all',includeReceiptOnly=false){
     const end=asOf==='all'?'all':asOf+'-12-31',settled=DFErpDashboard.settlement(state,end);
@@ -115,7 +115,7 @@
     catch(error){if(actor===actorId()){d.resetting=false;d.error=true;d.message='최신값 조회 실패: '+metadataError(error);updateInlineCustomer(key);}return null;}
   }
   function printCurrentList(){const source=el('dfErpLedger')?.querySelector('table');if(!source)return alert('인쇄할 ERP 목록이 없습니다.');const table=source.cloneNode(true);table.querySelectorAll('input,textarea').forEach(input=>{const span=document.createElement('span');span.textContent=input.value||'-';input.replaceWith(span)});table.querySelectorAll('[data-erp-open-detail]').forEach(button=>{const span=document.createElement('span');span.textContent=button.textContent;button.replaceWith(span);});table.querySelectorAll('button,.erp-inline-status').forEach(button=>button.remove());const year=el('dfErpYear')?.selectedOptions?.[0]?.textContent||'전체 연도',status=el('dfErpFilter')?.selectedOptions?.[0]?.textContent||'전체 상태',rows=table.tBodies[0]?.rows.length||0,w=window.open('about:blank','_blank');if(!w)return alert('인쇄 미리보기를 위해 팝업 차단을 해제해주세요.');w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>ERP ${esc(status)} 목록</title><style>@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{margin:0;color:#111;font-family:'Malgun Gothic',sans-serif}h1{margin:0 0 3px;text-align:center;font-size:17px}.meta{display:flex;justify-content:space-between;margin:0 0 7px;font-size:9px;color:#444}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.5px}thead{display:table-header-group}th,td{border:1px solid #555;padding:3px 2px;text-align:center;overflow-wrap:anywhere;white-space:pre-wrap}th{background:#f1f3f5;font-weight:700}td:nth-child(2){font-weight:700}th:nth-child(1){width:5%}th:nth-child(2){width:17%}th:nth-child(3){width:4%}th:nth-child(4),th:nth-child(5),th:nth-child(6){width:10%}th:nth-child(7),th:nth-child(8){width:8%}th:nth-child(9){width:12%}th:nth-child(10){width:16%}.money{text-align:right}.df-erp-state{font-weight:700}.due{color:#b93818}.paid{color:#08783d}</style></head><body><h1>매출·수금 ERP ${esc(status)} 목록</h1><div class="meta"><span>${esc(year)} · ${esc(status)} · ${rows}건</span><span>출력 ${new Date().toLocaleString('ko-KR')}</span></div>${table.outerHTML}</body></html>`);w.document.close();setTimeout(()=>w.print(),250)}
-  let importBusy=false,loadEpoch=0,loadedActor='';
+  let importBusy=false,loadEpoch=0,loadedActor='',loadedClient=null;
   const actorId=()=>typeof dfCloudUser!=='undefined'?dfCloudUser?.id||'':'';
   const assertActor=id=>{if(!id||id!==actorId())throw Error('로그인 계정이 바뀌었습니다. 다시 열어주세요.');};
   function duplicateGroups(asOf='all'){return window.DFErpImport?DFErpTransactions.groups(state.payments.filter(p=>!manualBankHeld(p)&&(asOf==='all'||String(p.payment_date||'')<=asOf+'-12-31'))):[];}
@@ -387,6 +387,117 @@
   function manualLockError(error){
     return /^(55P03|40P01)$/.test(error?.code)||error?.code==='40001'&&/저장이 진행 중|could not serialize|lock/i.test(error.message);
   }
+  const duplicateReceiptError=error=>/ERP_MANUAL_RECEIPT_DUPLICATE|ERP_MANUAL_BANK_EXISTS/.test(error?.message||'');
+  function receiptCandidates(rows,customer,payer){
+    const normalize=window.DFErpTransactions?.canonical||(s=>String(s??'').normalize('NFKC').toLowerCase().replace(/\s/g,''));
+    const name=normalize(payer);
+    return rows.filter(row=>{
+      const sameCompany=row.matched_customer_key===customer;
+      const otherName=normalize(row.depositor_name);
+      const separate=row.status==='matched'&&row.matched_customer_key?.trim()&&!sameCompany&&name&&otherName&&otherName!==name;
+      return (!row.unique_key.startsWith('PAY:MANUAL:')&&!separate)||sameCompany||(name&&name===otherName);
+    });
+  }
+  function bindReceiptCandidates({form,client,actor,customer,context,candidates,hasInvoice,canView,canAct,choose}){
+    const panel=form.querySelector('[data-receipt-candidates]'),date=form.elements.paymentDate,amount=form.elements.amount,payer=form.elements.depositorName;
+    let result=null,version=0;
+    const criteria=()=>({day:date.value,won:Number(amount.value.replaceAll(',',''))});
+    const localRows=(day,won)=>{
+      const byKey=new Map();
+      if(loadedActor===actor&&loadedClient===client){
+        for(const row of state.payments){
+          if(row.status==='matched'&&row.matched_customer_key===customer)continue;
+          if(row.payment_date===day&&Number(row.amount)===won)byKey.set(row.unique_key,row);
+        }
+      }
+      for(const row of context.payments)if(row.payment_date===day&&Number(row.amount)===won)byKey.set(row.unique_key,row);
+      return [...byKey.values()];
+    };
+    function render(){
+      panel.replaceChildren();panel.hidden=true;
+      const {day,won}=criteria();
+      if(!canView()||!day||!Number.isSafeInteger(won)||won<=0||amount.validity.customError)return;
+      const last=result?.day===day&&result?.won===won?result:null;
+      const rows=receiptCandidates(last?.rows||localRows(day,won),customer,payer.value);
+      if(!rows.length&&!last)return;
+      panel.hidden=false;
+      const title=document.createElement('strong');
+      title.textContent=rows.length?'같은 날짜·금액의 기존 입금 후보 '+rows.length+'건':'같은 날짜·금액의 입금 확인';
+      panel.append(title);
+      if(last?.message||(!rows.length&&last?.rows)){
+        const message=document.createElement('p');message.textContent=last.message||'현재 조회 가능한 원장에서 이 입력값과 일치하는 후보를 찾지 못했습니다.';panel.append(message);
+      }
+      for(const row of rows){
+        const entry=document.createElement('div');
+        entry.style.cssText='padding:8px 0;border-top:1px solid #dbe4e7';
+        const kind=row.unique_key.startsWith('PAY:MANUAL:')?'직접등록':'통장 원본',held=manualBankHeld(row);
+        const status=held?'수기입금 대조 대기':({matched:'연결됨',pending:'연결 대기',excluded:'제외됨'}[row.status]||'상태 확인 필요');
+        const knownCompany=loadedActor===actor&&loadedClient===client?state.customers.find(c=>c.customer_key===row.matched_customer_key):null;
+        const companyName=knownCompany?.company_name||row.matched_customer_key||'미연결';
+        const line=document.createElement('div');line.textContent=kind+' · '+day+' · '+money(won)+' · '+(row.depositor_name||'입금자 미상');
+        const note=document.createElement('small');note.textContent=status+' · 업체 '+companyName;
+        const flag=row.import_meta?.manual_settlement,eligible=candidates.find(p=>p.key===row.unique_key);
+        if(flag?.enabled===true){
+          const invoice=context.invoices.find(i=>i.unique_key===flag.invoice_key);
+          note.textContent+=' · 계산서 수동 지정'+(invoice?.issue_date?' ('+invoice.issue_date+')':'');
+        }else if(held)note.textContent+=' · 입금 확인·업체 연결의 수기입금 대조에서 확인하세요.';
+        else if(row.status==='matched'&&row.matched_customer_key!==customer)note.textContent+=' · 해당 업체의 입금 내역에서 확인하세요.';
+        else if(row.status==='matched'&&!eligible)note.textContent+=' · 업체 상세에서 계산서별 반영 내역을 확인하세요.';
+        else if(row.status==='excluded')note.textContent+=' · 원본의 제외 사유를 확인하세요.';
+        entry.append(line,note);
+        if(eligible&&hasInvoice()&&row.status==='matched'&&row.matched_customer_key===customer&&!held&&!flag?.enabled){
+          const button=document.createElement('button');
+          button.type='button';button.className='company-btn secondary';button.dataset.useReceipt=row.unique_key;
+          button.textContent='기존 입금 선택 · 미반영 '+money(eligible.unallocated);
+          button.onclick=()=>{if(canAct()&&requireAction('update'))choose(row.unique_key);};
+          entry.append(document.createElement('br'),button);
+        }else if(row.status==='pending'&&!held){
+          const button=document.createElement('button');
+          button.type='button';button.className='company-btn secondary';button.textContent='업체 연결 화면에서 확인';
+          button.onclick=async()=>{
+            if(!canAct()||!requireAction('update'))return;
+            button.disabled=true;
+            const known=loadedActor===actor&&loadedClient===client&&state.payments.some(p=>p.unique_key===row.unique_key&&p.status==='pending'&&!manualBankHeld(p));
+            const latest=known||await load();
+            if(!canAct()||!button.isConnected)return;
+            button.disabled=false;
+            if(!latest){note.textContent='최신 원장을 읽지 못했습니다. 잠시 후 다시 확인해 주세요.';return;}
+            const bank=state.payments.find(p=>p.unique_key===row.unique_key);
+            if(!bank||bank.status!=='pending'||manualBankHeld(bank)){note.textContent='입금 상태가 바뀌었습니다. 최신 입금 내역을 확인해 주세요.';return;}
+            matchModal('pending');
+            const item=[...el('dfErpMatchModal').querySelectorAll('[data-payment]')].find(item=>item.dataset.payment===row.unique_key);
+            setTimeout(()=>{if(item?.isConnected&&!el('dfErpMatchModal').hidden){item.scrollIntoView({block:'center'});item.querySelector('input')?.focus({preventScroll:true});}},0);
+          };
+          entry.append(document.createElement('br'),button);
+        }
+        panel.append(entry);
+      }
+    }
+    async function refresh(day,won){
+      const turn=++version;
+      result={day,won,message:'서버에서 같은 날짜·금액의 입금 내역을 조회하고 있습니다.'};render();
+      const rows=[];
+      try{
+        for(let offset=0;;){
+          if(!canView()||version!==turn)return;
+          const query=client.from('erp_payments').select('unique_key,payment_date,amount,depositor_name,status,matched_customer_key,import_meta')
+            .eq('payment_date',day).eq('amount',won).order('unique_key').range(offset,offset+999);
+          const page=await manualResponse(query,true);
+          if(!Array.isArray(page))throw Error('조회 결과를 확인할 수 없습니다.');
+          if(!page.length)break;
+          rows.push(...page);offset+=page.length;
+        }
+        if(!canView()||version!==turn)return;
+        result={day,won,rows:rows.filter(row=>row.payment_date===day&&Number(row.amount)===won)};
+      }catch{
+        if(!canView()||version!==turn)return;
+        result={day,won,message:'최신 후보 조회에 실패했습니다. ERP 원장을 새로고침한 뒤 확인해 주세요.'};
+      }
+      render();
+    }
+    [date,payer,amount].forEach(input=>['input','change'].forEach(event=>input.addEventListener(event,render)));
+    return {render,refresh};
+  }
   function manualDiagnostic(error,rpc){
     const code=manualErrorCode(error),raw=error?.message||'';
     let message;
@@ -395,7 +506,7 @@
     else if(code==='42501'||code==='HTTP 403')message='이 계정에 필요한 ERP 권한이 없습니다.';
     else if(code==='PGRST301'||code==='HTTP 401')message='로그인 세션을 다시 확인해주세요.';
     else if(code==='PGRST202')message=rpc===manualCreateRpc?'실제 입금 등록 함수가 없습니다. 89번 SQL 적용 상태를 확인해주세요.':'수동 입금처리 함수가 없습니다. 83번 SQL 적용 상태를 확인해주세요.';
-    else if(/ERP_MANUAL_RECEIPT_DUPLICATE|ERP_MANUAL_BANK_EXISTS/.test(raw))message='같은 날짜와 금액의 입금이 원장에 있습니다. 기존 입금내역에서 업체 연결을 확인해주세요.';
+    else if(duplicateReceiptError(error))message='같은 날짜와 금액의 입금이 원장에 있습니다. 기존 입금내역에서 업체 연결을 확인해주세요.';
     else if(code==='40001')message='계산서·입금 내역이 변경돼 서버가 저장을 중단했습니다. 최신 내역에서 금액을 확인해주세요.';
     else if(code==='DF_TIMEOUT'||/지연|timed? ?out/i.test(raw))message='제한 시간 안에 서버의 처리 결과를 받지 못했습니다.';
     else if(code==='NETWORK'||code.startsWith('08'))message='서버 연결이 끊겨 처리 결과를 받지 못했습니다.';
@@ -455,11 +566,11 @@
       setStatus(message,proof==='changed');
     };
     const rejected=error=>[401,403].includes(error?.httpStatus)||/^(?:[0-9A-Z]{5}|PGRST\d{3})$/.test(error?.code||'')&&!/^(08|40003$)/.test(error.code)&&!(error.httpStatus>=500&&error.code.startsWith('PGRST'));
-    async function reopenRejected(request,context,explanation){
+    async function reopenRejected(request,context,explanation,duplicate=false){
       const p=request.payload,direct=request.rpc===manualCreateRpc;
       const draft={mode:direct?'direct':'existing',invoice:p.p_invoice_key,payment:p.p_payment_key||'',amount:p.p_amount,
         directAmount:p.p_amount,paymentDate:p.p_payment_date,depositorName:p.p_depositor_name,confirmed:p.p_confirmed,reason:p.p_reason};
-      const next=manualSettlementModal(customerKeyValue,request.invoiceKey,request.cancelKey,draft,context,{newEntry:true});
+      const next=manualSettlementModal(customerKeyValue,request.invoiceKey,request.cancelKey,draft,context,{newEntry:true,duplicate});
       const nextToken=modal._erpManualToken;
       await next;
       if(nextToken!==modal._erpManualToken||actor!==actorId()||client!==dfSupabase||modal.hidden)return;
@@ -507,7 +618,7 @@
           if(serverError&&rejected(serverError)&&!manualLockError(serverError)&&serverError.code!=='57014'){
             const explanation=manualDiagnostic(serverError,request.rpc)+' · 요청번호 '+p.p_request_id;
             stop();manualCheckpoint(checkpointKey,request,true);
-            await reopenRejected(request,context,explanation);
+            await reopenRejected(request,context,explanation,direct&&duplicateReceiptError(serverError));
             return;
           }
           const active=write&&!write.done;
@@ -575,7 +686,7 @@
       const unavailableReason='현재 등록된 입금 중 선택할 수 있는 미반영 금액이 없습니다.';
       const unavailableDetails=[!linkedReceipts.length?'이 업체에 연결된 실제 입금내역이 없습니다.':'',fullyUsed.length?`기존 계산서에 전액 반영된 입금 ${fullyUsed.length}건이 있습니다.`:'',activeManual.length?`이미 계산서 1건에 수동 연결된 입금 ${activeManual.length}건은 추가 수동 연결할 수 없습니다.`:'',linkedReceipts.length>includedReceipts.length?`일자·금액·업체 연결을 확인해야 하는 입금 ${linkedReceipts.length-includedReceipts.length}건이 있습니다.`:'',pendingCount?`전체 미연결 입금 ${pendingCount}건은 실제 내역을 확인한 뒤 업체 연결이 필요합니다.`:''].filter(Boolean).join(' ');
       const company=state.customers.find(c=>c.customer_key===customerKeyValue),todayKst=new Date(Date.now()+9*60*60*1000).toISOString().slice(0,10),invoiceInfo=()=>invoice?`계산서 ${esc(invoice.day)} · ${money(invoice.amount)}<br>남은 미수 ${money(invoice.remaining)}`:'처리할 미수 계산서를 선택해주세요.',info=cancel?`원본 입금 ${esc(cancelPayment.payment_date)} · ${money(cancelPayment.amount)}<br>수동처리 ${money(flag.amount)} · ${esc(flag.reason||'')}`:invoiceInfo();
-      const body=`<div class="company-modal-head"><div><h2>${cancel?'수동 입금처리 취소':'수동 입금처리'}</h2><small>${esc(company?.company_name||'선택 업체')}</small></div><button type="button" class="company-modal-close" aria-label="닫기">×</button></div><form class="df-erp-entry-form">${chooseInvoice?`<label class="wide">처리할 계산서<select name="invoice" required><option value="">계산서 선택</option>${eligibleInvoices.map(x=>`<option value="${esc(x.key)}" ${x.key===invoice?.key?'selected':''}>${esc(x.day)} · ${esc(x.row.item_name||x.row.approval_no||'세금계산서')} · 미수 ${money(x.remaining)}</option>`).join('')}</select></label>`:''}<p class="wide" data-manual-invoice-info>${info}</p>${cancel?'':`<div class="wide erp-receipt-tabs"><button type="button" class="company-btn secondary" data-manual-mode="existing">기존 입금 선택</button><button type="button" class="company-btn secondary" data-manual-mode="direct" data-df-menu-module="billing" data-df-menu-action="create" data-df-menu-legacy="true" ${canCreate?'':'disabled'}>실제 입금 직접등록</button></div><p class="wide" id="dfErpManualReceiptSummary" data-manual-receipt-summary><strong>${receiptSummary}</strong><span data-bank-unavailable>${!candidates.length?`<br>${unavailableReason}<br>${unavailableDetails}`:''}</span></p>${!canCreate?'<p class="wide">실제 입금 직접등록은 ERP 작성·수정 권한이 모두 필요합니다. 기존 입금 선택은 현재 수정 권한으로 사용할 수 있습니다.</p>':''}<div class="wide" data-manual-bank-fields><label>사용할 입금<select name="payment" required><option value="">입금 선택</option>${candidates.map(p=>`<option value="${esc(p.key)}">${esc(p.day)} · ${esc(p.row.depositor_name||'입금자 미상')} · 미반영 ${money(p.unallocated)} (원본 ${money(p.amount)})</option>`).join('')}</select></label>${blocked.length?'<p>한 입금은 계산서 1건에 수동 연결할 수 있습니다. 기존 입금의 잔액을 새 입금으로 다시 등록하지 마세요. 연결을 변경하려면 기존 처리내역을 확인한 뒤 먼저 취소해주세요.</p>':''}</div><div class="wide" data-manual-direct-fields><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px"><label>실제 입금일<input name="paymentDate" type="date" max="${todayKst}" value="" required></label><label>통장 입금자명<input name="depositorName" type="text" maxlength="200" value="" required placeholder="통장에 표시된 이름 그대로"></label></div><p>통장에서 실제로 확인한 입금만 등록해주세요. 입금액 전체를 선택 계산서에 반영합니다. 실제 입금액이 남은 미수보다 크거나 여러 계산서를 합산한 입금이면 금액을 줄여 입력하지 말고 통장 내역 업로드로 처리해주세요.</p><label style="display:flex;align-items:flex-start;gap:8px"><input name="confirmed" type="checkbox" required style="width:auto;flex:none;margin-top:3px">통장 실제입금을 확인했습니다. 기존 입금내역에 없는 실제 입금일·입금자명·금액을 입력했습니다.</label><p>직접 등록한 입금도 이후 통장 파일에 포함되면 대조 대상입니다. 같은 실제 입금을 다시 등록하지 마세요.</p></div><label class="wide"><span data-manual-amount-label>처리 금액 (원)</span><input name="amount" type="text" inputmode="numeric" required placeholder="원 단위 금액"></label><p class="wide erp-goal-amount-preview" id="dfErpManualAmountPreview"></p>`}<label class="wide">${cancel?'취소 사유':'확인 사유'}<textarea name="reason" rows="2" maxlength="1000" required placeholder="예: 실제 입금 확인"></textarea></label><p class="wide" data-manual-policy>${cancel?'입금 원본과 이력은 유지하고 자동 계산 기준으로 되돌립니다.':'선택한 실제 입금 중 미반영 금액을 이 계산서에 반영합니다. 발행 전 입금도 직접 확인한 경우 처리할 수 있습니다.'}</p><p class="wide" role="status" data-manual-error></p><div class="wide"><button type="submit" class="company-btn primary">${cancel?'수동처리 취소 저장':'확인한 금액 입금처리'}</button><button type="button" class="company-btn secondary" data-manual-refresh>최신 자료 다시 조회</button>${!cancel&&pendingCount?`<button type="button" class="company-btn secondary" data-manual-link-review data-df-menu-module="billing" data-df-menu-action="update" data-df-menu-legacy="true">미연결 입금 확인·연결 (${pendingCount}건)</button>`:''}</div></form>`;
+      const body=`<div class="company-modal-head"><div><h2>${cancel?'수동 입금처리 취소':'수동 입금처리'}</h2><small>${esc(company?.company_name||'선택 업체')}</small></div><button type="button" class="company-modal-close" aria-label="닫기">×</button></div><form class="df-erp-entry-form">${chooseInvoice?`<label class="wide">처리할 계산서<select name="invoice" required><option value="">계산서 선택</option>${eligibleInvoices.map(x=>`<option value="${esc(x.key)}" ${x.key===invoice?.key?'selected':''}>${esc(x.day)} · ${esc(x.row.item_name||x.row.approval_no||'세금계산서')} · 미수 ${money(x.remaining)}</option>`).join('')}</select></label>`:''}<p class="wide" data-manual-invoice-info>${info}</p>${cancel?'':`<div class="wide erp-receipt-tabs"><button type="button" class="company-btn secondary" data-manual-mode="existing">기존 입금 선택</button><button type="button" class="company-btn secondary" data-manual-mode="direct" data-df-menu-module="billing" data-df-menu-action="create" data-df-menu-legacy="true" ${canCreate?'':'disabled'}>실제 입금 직접등록</button></div><p class="wide" id="dfErpManualReceiptSummary" data-manual-receipt-summary><strong>${receiptSummary}</strong><span data-bank-unavailable>${!candidates.length?`<br>${unavailableReason}<br>${unavailableDetails}`:''}</span></p>${!canCreate?'<p class="wide">실제 입금 직접등록은 ERP 작성·수정 권한이 모두 필요합니다. 기존 입금 선택은 현재 수정 권한으로 사용할 수 있습니다.</p>':''}<div class="wide" data-manual-bank-fields><label>사용할 입금<select name="payment" required><option value="">입금 선택</option>${candidates.map(p=>`<option value="${esc(p.key)}">${esc(p.day)} · ${esc(p.row.depositor_name||'입금자 미상')} · 미반영 ${money(p.unallocated)} (원본 ${money(p.amount)})</option>`).join('')}</select></label>${blocked.length?'<p>한 입금은 계산서 1건에 수동 연결할 수 있습니다. 기존 입금의 잔액을 새 입금으로 다시 등록하지 마세요. 연결을 변경하려면 기존 처리내역을 확인한 뒤 먼저 취소해주세요.</p>':''}</div><div class="wide" data-manual-direct-fields><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px"><label>실제 입금일<input name="paymentDate" type="date" max="${todayKst}" value="" required></label><label>통장 입금자명<input name="depositorName" type="text" maxlength="200" value="" required placeholder="통장에 표시된 이름 그대로"></label></div><p>통장에서 실제로 확인한 입금만 등록해주세요. 입금액 전체를 선택 계산서에 반영합니다. 실제 입금액이 남은 미수보다 크거나 여러 계산서를 합산한 입금이면 금액을 줄여 입력하지 말고 통장 내역 업로드로 처리해주세요.</p><label style="display:flex;align-items:flex-start;gap:8px"><input name="confirmed" type="checkbox" required style="width:auto;flex:none;margin-top:3px">통장 실제입금을 확인했습니다. 기존 입금내역에 없는 실제 입금일·입금자명·금액을 입력했습니다.</label><p>직접 등록한 입금도 이후 통장 파일에 포함되면 대조 대상입니다. 같은 실제 입금을 다시 등록하지 마세요.</p></div><label class="wide"><span data-manual-amount-label>처리 금액 (원)</span><input name="amount" type="text" inputmode="numeric" required placeholder="원 단위 금액"></label><p class="wide erp-goal-amount-preview" id="dfErpManualAmountPreview"></p><section class="wide" data-receipt-candidates aria-label="기존 입금 후보" hidden></section>`}<label class="wide">${cancel?'취소 사유':'확인 사유'}<textarea name="reason" rows="2" maxlength="1000" required placeholder="예: 실제 입금 확인"></textarea></label><p class="wide" data-manual-policy>${cancel?'입금 원본과 이력은 유지하고 자동 계산 기준으로 되돌립니다.':'선택한 실제 입금 중 미반영 금액을 이 계산서에 반영합니다. 발행 전 입금도 직접 확인한 경우 처리할 수 있습니다.'}</p><p class="wide" role="status" data-manual-error></p><div class="wide"><button type="submit" class="company-btn primary">${cancel?'수동처리 취소 저장':'확인한 금액 입금처리'}</button><button type="button" class="company-btn secondary" data-manual-refresh>최신 자료 다시 조회</button>${!cancel&&pendingCount?`<button type="button" class="company-btn secondary" data-manual-link-review data-df-menu-module="billing" data-df-menu-action="update" data-df-menu-legacy="true">미연결 입금 확인·연결 (${pendingCount}건)</button>`:''}</div></form>`;
       const card=modal.querySelector('.company-modal');card.innerHTML=body;card.setAttribute('aria-label',cancel?'수동 입금처리 취소':'수동 입금처리');card.querySelector('.company-modal-close').onclick=()=>modal._erpRequestClose();
       const form=card.querySelector('form'),submit=form.querySelector('[type="submit"]'),errorBox=form.querySelector('[data-manual-error]');
       let invalidFocusPending=false;
@@ -584,7 +695,7 @@
         return '저장되지 않았습니다. '+message;
       };
       form.addEventListener('invalid',event=>{event.preventDefault();if(invalidFocusPending)return;const first=[...form.elements].find(control=>control.willValidate&&!control.validity.valid)||event.target;errorBox.textContent=invalidMessage(first);invalidFocusPending=true;Promise.resolve().then(()=>{invalidFocusPending=false;if(!current()||saving||!first.isConnected)return;first.focus({preventScroll:true});first.scrollIntoView?.({block:'center'});});},true);
-      let moneyInput=null,bankAmount='',directAmount=draft?.directAmount||'',applyMode=()=>{};
+      let moneyInput=null,bankAmount='',directAmount=draft?.directAmount||'',applyMode=()=>{},receiptPanel;
       if(!cancel){
         const amountInput=form.elements.amount,preview=form.querySelector('#dfErpManualAmountPreview');moneyInput=DFErpGoalInput.bind(amountInput,preview);
         const labelMoney=()=>{preview.textContent=preview.textContent.replaceAll('목표 금액','처리 금액');if(amountInput.validity.customError)amountInput.setCustomValidity(amountInput.validationMessage.replaceAll('목표 금액','처리 금액'));};
@@ -595,6 +706,11 @@
         if(hasDraftPayment){if(candidates.some(p=>p.key===draft.payment)){form.elements.payment.value=draft.payment;fillAmount();if(draft.amount!==undefined)bankAmount=draft.amount;}else if(draft.payment)errorBox.textContent='이전에 선택한 입금의 미반영 상태가 변경됐습니다. 사용할 입금을 다시 선택하고 금액을 확인해주세요.';}
         else if(candidates.length===1){form.elements.payment.value=candidates[0].key;fillAmount();}
         form.elements.paymentDate.value=draft?.paymentDate||'';form.elements.depositorName.value=draft?.depositorName||'';form.elements.confirmed.checked=draft?.confirmed===true;
+        receiptPanel=bindReceiptCandidates({form,client,actor,customer:customerKeyValue,context,candidates,hasInvoice:()=>!!invoice,
+          canView:()=>current()&&form.isConnected&&mode==='direct'&&permit('view'),
+          canAct:()=>current()&&form.isConnected&&!saving&&mode==='direct'&&permit('view'),
+          choose:key=>{rememberAmount();mode='existing';form.elements.payment.value=key;fillAmount();applyMode();errorBox.textContent='';}
+        });
         applyMode=()=>{
           const direct=mode==='direct',bankFields=form.querySelector('[data-manual-bank-fields]'),directFields=form.querySelector('[data-manual-direct-fields]');
           bankFields.hidden=direct;bankFields.style.display=direct?'none':'block';form.elements.payment.disabled=direct;
@@ -604,13 +720,15 @@
           submit.disabled=!direct&&!candidates.length;submit.textContent=direct?'실제 입금 등록·입금처리':!candidates.length?'사용할 미반영 입금 없음':'확인한 금액 입금처리';submit.title=submit.disabled?unavailableReason:'';submit.style.opacity=submit.disabled?'.5':'';submit.style.cursor=submit.disabled?'not-allowed':'';
           if(submit.disabled)submit.setAttribute('aria-describedby','dfErpManualReceiptSummary');else submit.removeAttribute('aria-describedby');
           form.querySelector('[data-bank-unavailable]').style.display=direct?'none':'';
+          receiptPanel.render();
           form.querySelector('[data-manual-policy]').textContent=direct?'입금 원본과 선택 계산서 반영내역을 함께 저장합니다. 입금액은 새 매출이 아니며, 기존 계산서의 수금으로 반영됩니다.':'선택한 실제 입금 중 미반영 금액을 이 계산서에 반영합니다. 발행 전 입금도 직접 확인한 경우 처리할 수 있습니다.';
         };
         form.querySelectorAll('[data-manual-mode]').forEach(button=>button.onclick=()=>{if(saving||!current())return;const next=button.dataset.manualMode;if(next==='direct'&&!requireAction('create'))return;rememberAmount();mode=next;applyMode();errorBox.textContent=mode==='existing'&&!candidates.length?unavailableReason:'';});
-        if(chooseInvoice)form.elements.invoice.onchange=()=>{rememberAmount();invoice=eligibleInvoices.find(x=>x.key===form.elements.invoice.value)||null;form.querySelector('[data-manual-invoice-info]').innerHTML=invoiceInfo();if(mode==='existing')fillAmount();if(invoice)errorBox.textContent='';};
+        if(chooseInvoice)form.elements.invoice.onchange=()=>{rememberAmount();invoice=eligibleInvoices.find(x=>x.key===form.elements.invoice.value)||null;form.querySelector('[data-manual-invoice-info]').innerHTML=invoiceInfo();if(mode==='existing')fillAmount();receiptPanel.render();if(invoice)errorBox.textContent='';};
         if(chooseInvoice&&draft?.invoice&&!invoice)errorBox.textContent='이전에 선택한 계산서의 미수 상태가 변경됐습니다. 처리할 계산서를 다시 선택하고 금액을 확인해주세요.';
         applyMode();if(mode==='existing'&&!candidates.length)errorBox.textContent=blocked.length?'이미 수동처리된 입금의 잔액은 다른 계산서에 추가 연결할 수 없습니다. 기존 연결을 변경하려면 처리내역을 확인한 뒤 먼저 취소해주세요.':unavailableReason;
       }
+      if(options.duplicate&&mode==='direct'&&receiptPanel)void receiptPanel.refresh(draft.paymentDate,Number(draft.directAmount));
       if(draft)form.elements.reason.value=draft.reason||'';
       form.querySelector('[data-manual-link-review]')?.addEventListener('click',()=>{if(!saving&&current()&&requireAction('update'))matchModal('pending');});
       form.querySelector('[data-manual-refresh]').onclick=async()=>{
@@ -670,7 +788,10 @@
                 return;
               }
               if(current()&&form.isConnected)await reopenRejected(request,latest,explanation);
-            }else{lock(false);errorBox.textContent=explanation;}
+            }else{
+              lock(false);errorBox.textContent=explanation;
+              if(direct&&duplicateReceiptError(write.error))void receiptPanel.refresh(request.payload.p_payment_date,request.payload.p_amount);
+            }
             return;
           }
           recover(request,{currentWrite:true});
