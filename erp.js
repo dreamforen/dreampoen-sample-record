@@ -192,27 +192,130 @@
     const settled=DFErpDashboard.settlement(state),payment=settled.paymentByKey.get(paymentKey);
     return !!(payment?.included&&payment.customerKey===customerKeyValue&&payment.unallocated>0&&!payment.row.import_meta?.manual_settlement?.enabled&&settled.invoices.some(x=>x.included&&x.customerKey===customerKeyValue&&x.amount>0&&x.remaining>0));
   }
-  function matchModal(mode='pending',linkedPaymentKey='',linkWarning=''){
-    const archive=mode==='non_revenue',matcher=receiptMatcher(),rows=state.payments.filter(p=>archive?p.status==='excluded'&&p.import_meta?.sales_classification?.decision==='non_revenue':p.status==='pending'&&!manualBankHeld(p)),pendingCount=state.payments.filter(p=>p.status==='pending'&&!manualBankHeld(p)).length,heldCount=state.payments.filter(manualBankHeld).length,archiveCount=state.payments.filter(p=>p.status==='excluded'&&p.import_meta?.sales_classification?.decision==='non_revenue').length;
+  const isArchivedBank=p=>p.status==='excluded'&&!p.unique_key.startsWith('PAY:MANUAL:');
+  function bankExclusion(row){
+    const meta=row.import_meta||{},review=meta.manual_receipt_review,method=String(row.match_method||'');
+    if(review?.status==='same'||method==='manual_bank:same')
+      return {reason:'기존 직접등록 입금과 같은 거래로 대조한 통장 원본입니다.',manual:review?.manual_key};
+    if(review?.status==='pending'||method==='manual_bank:review')
+      return {reason:'직접등록 입금과 통장 원본의 대조가 진행 중입니다.'};
+    if(meta.duplicate_exclusion||meta.repair_batch||meta.kept_payment||/duplicat|중복/i.test(method))
+      return {reason:meta.kept_payment?'중복 정리 기록이 있으며 별도로 보존된 원본이 있습니다.':'중복으로 확인해 제외한 입금입니다.',kept:meta.kept_payment};
+    if(row.matched_customer_key||meta.manual_settlement?.enabled===true||meta.manual_bank_link?.bank_key)
+      return {reason:'기존 업체 또는 계산서 연결 기록을 먼저 확인해 주세요.'};
+    if(meta.sales_classification?.decision==='non_revenue'||method.startsWith('non_revenue:'))
+      return {reason:meta.sales_classification?.reason||'매출 외 거래로 분류되었습니다.',restore:true};
+    return {reason:'저장된 제외 사유가 없습니다. 실제 통장 원본을 확인해 주세요.',restore:true};
+  }
+  function bankArchiveIndex(payments){
+    const byKey=new Map(),byIdentity=new Map();
+    for(const p of payments){
+      byKey.set(p.unique_key,p);
+      if(p.status==='excluded')continue;
+      const key=DFErpImport.base(p),rows=byIdentity.get(key);
+      if(rows)rows.push(p);else byIdentity.set(key,[p]);
+    }
+    return {byKey,byIdentity};
+  }
+  function archiveReview(p,index){
+    const review=bankExclusion(p);
+    if(!review.restore)return review;
+    const bucket=index.byIdentity.get(DFErpImport.base(p))||[];
+    const pending={...p,status:'pending'};
+    const others=DFErpTransactions.candidates(p,bucket).filter(row=>DFErpTransactions.groups([pending,row]).length);
+    if(others.length){
+      return {reason:review.reason+' 같은 거래로 볼 수 있는 입금 원본이 있어 연결 상태를 먼저 확인해 주세요.',others};
+    }
+    return review;
+  }
+  function archiveBankRow(p,index){
+    const review=archiveReview(p,index),manual=review.manual&&index.byKey.get(review.manual);
+    const origin=[p.bank_name,p.source_file,p.description,p.note].filter(Boolean).map(esc).join(' · ');
+    const retained=review.kept&&index.byKey.get(review.kept);
+    const otherInfo=(retained?[retained]:review.others||[]).map(row=>{
+      const name=state.customers.find(c=>c.customer_key===row.matched_customer_key)?.company_name;
+      return '<small>'+esc((name||'미연결')+' · '+(row.depositor_name||'입금자 미상')+' · '+(row.source_file||'원본 파일명 미기재'))+'</small>';
+    }).join('');
+    let action='';
+    if(review.restore&&permit('update'))action='<button type="button" class="company-btn secondary" data-restore>입금 확인으로 복원</button>';
+    else if(manual?.matched_customer_key&&permit('view'))action='<button type="button" class="company-btn secondary" data-view-manual-source="'+esc(manual.unique_key)+'">연결된 직접입금 확인</button>';
+    return '<div class="df-erp-match-row" tabindex="-1" data-payment="'+esc(p.unique_key)+'"><section><b>'+esc(p.depositor_name||'입금자 미상')+'</b><span>'+esc(p.payment_date)+' · '+money(p.amount)+'</span><small>'+origin+'</small><small class="erp-match-reason">'+esc(review.reason)+'</small>'+otherInfo+'</section>'+action+'</div>';
+  }
+  function focusMatchPayment(modal,key){
+    if(!key)return;
+    const row=[...modal.querySelectorAll('[data-payment]')].find(item=>item.dataset.payment===key);
+    if(!row)return;
+    setTimeout(()=>{if(row.isConnected&&!modal.hidden){row.scrollIntoView({block:'center'});(row.querySelector('input,button')||row).focus({preventScroll:true});}},0);
+  }
+  function matchModal(mode='pending',linkedPaymentKey='',linkWarning='',focusKey=''){
+    const archive=mode==='non_revenue',matcher=receiptMatcher(),rows=state.payments.filter(p=>archive?isArchivedBank(p):p.status==='pending'&&!manualBankHeld(p)),pendingCount=state.payments.filter(p=>p.status==='pending'&&!manualBankHeld(p)).length,heldCount=state.payments.filter(manualBankHeld).length,archiveCount=state.payments.filter(isArchivedBank).length;
+    const archiveIndex=archive?bankArchiveIndex(state.payments):null;
     const eligible=new Set(state.invoices.filter(i=>i.status==='active').map(i=>i.customer_key)),opts=state.customers.filter(c=>eligible.has(c.customer_key)).map(c=>`<option value="${esc(c.customer_key)}">${esc(c.company_name)} · ${esc(c.representative||'')} · ${esc(c.biz_no||'번호없음')}</option>`).join('');
     const linked=state.payments.find(p=>p.unique_key===linkedPaymentKey),bridge=linked&&canManuallySettlePayment(linked.matched_customer_key,linked.unique_key);
-    const actor=actorId(),client=dfSupabase,{modal,close}=openModal('dfErpMatchModal',`<div class="company-modal df-erp-match-modal"><div class="company-modal-head"><div><h2>입금 확인·업체 연결</h2><small>업체 연결 후 입금일까지 발행된 계산서에 자동 반영합니다. 발행 전 입금은 실제 내역을 확인해 수동 입금처리할 수 있습니다.</small></div><button type="button" class="company-modal-close">×</button></div>${linked?`<div class="company-modal-body" role="status"><p>입금의 업체 연결을 저장했습니다.${bridge?' 미반영 금액은 계산서를 선택해 처리할 수 있습니다.':' 수금 반영 내역은 업체 상세에서 확인해주세요.'}</p>${bridge?`<button type="button" class="company-btn primary" data-linked-manual="${esc(linked.unique_key)}" data-linked-customer="${esc(linked.matched_customer_key)}" data-df-menu-module="billing" data-df-menu-action="update" data-df-menu-legacy="true">이 입금 수동 입금처리</button>`:''}${linkWarning?`<p>${esc(linkWarning)}</p>`:''}</div>`:linkWarning?`<p role="status">${esc(linkWarning)}</p>`:''}<div class="erp-receipt-tabs">${heldCount?`<button type="button" class="company-btn primary" data-manual-bank-review data-df-menu-module="billing" data-df-menu-action="update" data-df-menu-legacy="true">직접등록 입금·통장 내역 대조 ${heldCount}건</button>`:''}<button type="button" class="company-btn secondary" data-receipt-tab="pending" aria-selected="${!archive}">확인 필요 ${pendingCount}건</button><button type="button" class="company-btn secondary" data-receipt-tab="non_revenue" aria-selected="${archive}">매출 외 보관 ${archiveCount}건</button></div><div class="df-erp-match-list erp-modal-scroll">${rows.map(p=>`<div class="df-erp-match-row" data-payment="${esc(p.unique_key)}"><section><b>${esc(p.depositor_name||'입금자 미상')}</b><span>${esc(p.payment_date)} · ${money(p.amount)}</span><small>${esc(p.description||'')}</small><small class="erp-match-reason">${esc(archive?p.import_meta.sales_classification.reason:matcher.matchPayment(p).reason)}</small></section>${archive?'<button type="button" class="company-btn secondary" data-restore>입금 확인으로 이동</button>':`<input type="search" placeholder="업체·대표자 검색"><select><option value="">연결할 업체 선택</option>${opts}</select><button type="button" class="company-btn primary" data-force>연결</button><button type="button" class="company-btn secondary" data-exclude>매출 외로 보관</button>`}</div>`).join('')||'<div class="df-doc-empty">해당 내역이 없습니다.</div>'}</div></div>`);
+    const actor=actorId(),client=dfSupabase,{modal,close}=openModal('dfErpMatchModal',`<div class="company-modal df-erp-match-modal"><div class="company-modal-head"><div><h2>입금 확인·업체 연결</h2><small>업체 연결 후 입금일까지 발행된 계산서에 자동 반영합니다. 발행 전 입금은 실제 내역을 확인해 수동 입금처리할 수 있습니다.</small></div><button type="button" class="company-modal-close">×</button></div>${linked?`<div class="company-modal-body" role="status"><p>입금의 업체 연결을 저장했습니다.${bridge?' 미반영 금액은 계산서를 선택해 처리할 수 있습니다.':' 수금 반영 내역은 업체 상세에서 확인해주세요.'}</p>${bridge?`<button type="button" class="company-btn primary" data-linked-manual="${esc(linked.unique_key)}" data-linked-customer="${esc(linked.matched_customer_key)}" data-df-menu-module="billing" data-df-menu-action="update" data-df-menu-legacy="true">이 입금 수동 입금처리</button>`:''}${linkWarning?`<p>${esc(linkWarning)}</p>`:''}</div>`:linkWarning?`<p role="status">${esc(linkWarning)}</p>`:''}<div class="erp-receipt-tabs">${heldCount?`<button type="button" class="company-btn primary" data-manual-bank-review data-df-menu-module="billing" data-df-menu-action="update" data-df-menu-legacy="true">직접등록 입금·통장 내역 대조 ${heldCount}건</button>`:''}<button type="button" class="company-btn secondary" data-receipt-tab="pending" aria-selected="${!archive}">확인 필요 ${pendingCount}건</button><button type="button" class="company-btn secondary" data-receipt-tab="non_revenue" aria-selected="${archive}">제외·매출 외 보관 ${archiveCount}건</button></div><div class="df-erp-match-list erp-modal-scroll">${rows.map(p=>archive?archiveBankRow(p,archiveIndex):`<div class="df-erp-match-row" data-payment="${esc(p.unique_key)}"><section><b>${esc(p.depositor_name||'입금자 미상')}</b><span>${esc(p.payment_date)} · ${money(p.amount)}</span><small>${esc(p.description||'')}</small><small class="erp-match-reason">${esc(matcher.matchPayment(p).reason)}</small></section><input type="search" placeholder="업체·대표자 검색"><select><option value="">연결할 업체 선택</option>${opts}</select><button type="button" class="company-btn primary" data-force>연결</button><button type="button" class="company-btn secondary" data-exclude>매출 외로 보관</button></div>`).join('')||'<div class="df-doc-empty">해당 내역이 없습니다.</div>'}</div></div>`);
+    focusMatchPayment(modal,focusKey);
     modal.onclick=async event=>{
+      const source=event.target.closest('[data-view-manual-source]');
+      if(source){
+        if(!requireAction('view')||actor!==actorId()||client!==dfSupabase)return;
+        const manual=state.payments.find(p=>p.unique_key===source.dataset.viewManualSource);
+        if(manual?.matched_customer_key)detailModal(manual.matched_customer_key);
+        return;
+      }
       if(event.target.closest('[data-manual-bank-review]')){if(!requireAction('update'))return;if(!window.DFErpManualBank?.open)return alert('입금 대조 화면을 불러오지 못했습니다. 새로고침 후 다시 확인해주세요.');window.DFErpManualBank.open({openModal,client,actorId,getClient:()=>dfSupabase,requireAction,load,setStatus,onResolved:()=>matchModal(mode),state});return;}
       const bridge=event.target.closest('[data-linked-manual]');if(bridge){manualSettlementModal(bridge.dataset.linkedCustomer,'','',{payment:bridge.dataset.linkedManual});return;}
       const tab=event.target.closest('[data-receipt-tab]');if(tab){matchModal(tab.dataset.receiptTab);return;}
       const row=event.target.closest('.df-erp-match-row'),button=event.target.closest('[data-force],[data-exclude],[data-restore]');if(!row||!button||button.disabled)return;
-      const p=state.payments.find(x=>x.unique_key===row.dataset.payment);if(!p)return;
+      const p=rows.find(x=>x.unique_key===row.dataset.payment);if(!p)return;
+      const restoring=button.hasAttribute('data-restore');
       if(!requireAction(button.hasAttribute('data-exclude')?'delete':'update'))return;
       try{assertActor(actor);if(client!==dfSupabase)throw Error('로그인 연결이 바뀌었습니다.');button.disabled=true;
         let fields;
         if(button.hasAttribute('data-force')){const selected=row.querySelector('select').value;if(!selected){button.disabled=false;return alert('연결할 업체를 선택해주세요.');}fields={matched_customer_key:selected,status:'matched',match_method:'manual',updated_at:new Date().toISOString()};}
-        else if(button.hasAttribute('data-restore'))fields={status:'pending',matched_customer_key:null,match_method:'manual-review',updated_at:new Date().toISOString()};
+        else if(restoring){
+          if(!await load())throw Error('최신 통장 원장을 읽지 못했습니다. 잠시 후 다시 조회해 주세요.');
+          if(actor!==actorId()||client!==dfSupabase||!button.isConnected||modal.hidden)return;
+          const latest=state.payments.find(payment=>payment.unique_key===p.unique_key);
+          if(!latest||!isArchivedBank(latest)||latest.updated_at!==p.updated_at||latest.match_method!==p.match_method||
+             latest.matched_customer_key!==p.matched_customer_key||latest.depositor_name!==p.depositor_name||
+             latest.payment_date!==p.payment_date||Number(latest.amount)!==Number(p.amount)||
+             JSON.stringify(latest.import_meta)!==JSON.stringify(p.import_meta)||!archiveReview(latest,bankArchiveIndex(state.payments)).restore){
+            matchModal(mode,'','거래 상태가 변경됐습니다. 현재 표시된 원본을 다시 확인해 주세요.',p.unique_key);return;
+          }
+          if(!confirm(p.payment_date+' · '+money(p.amount)+' · '+(p.depositor_name||'입금자 미상')+'\n실제 통장에서 이 입금이 업체 대금이고 다른 원본과 중복되지 않는 것을 확인했습니까? 확인하면 업체 연결 대기로 복원합니다.')){button.disabled=false;return;}
+          if(!requireAction('update')){button.disabled=false;return;}
+          fields={status:'pending',matched_customer_key:null,match_method:'manual-review',updated_at:new Date().toISOString()};
+        }
         else fields={status:'excluded',matched_customer_key:null,match_method:'non_revenue:manual',import_meta:{...(p.import_meta||{}),sales_classification:{decision:'non_revenue',category:'manual',reason:'사용자가 매출 외 거래로 보관했습니다.'}},updated_at:new Date().toISOString()};
-        const q=await client.from('erp_payments').update(fields).eq('unique_key',p.unique_key).eq('updated_at',p.updated_at).select('unique_key,status,matched_customer_key,import_meta,updated_at').single();if(q.error)throw q.error;if(!q.data)throw Error('다른 곳에서 거래가 수정됐습니다. 새로 조회해주세요.');assertActor(actor);if(client!==dfSupabase)return;state.payments=state.payments.map(payment=>payment.unique_key===p.unique_key?{...payment,...q.data}:payment);const linked=button.hasAttribute('data-force')&&q.data.status==='matched'&&q.data.matched_customer_key===fields.matched_customer_key&&!manualBankHeld(q.data);
+        let query=client.from('erp_payments').update(fields).eq('unique_key',p.unique_key);
+        query=p.updated_at==null?query.is('updated_at',null):query.eq('updated_at',p.updated_at);
+        if(restoring){
+          query=query.eq('status','excluded').is('matched_customer_key',null).eq('amount',p.amount);
+          query=p.payment_date==null?query.is('payment_date',null):query.eq('payment_date',p.payment_date);
+          if(p.updated_at==null)query=p.depositor_name==null?query.is('depositor_name',null):query.eq('depositor_name',p.depositor_name);
+          query=p.match_method==null?query.is('match_method',null):query.eq('match_method',p.match_method);
+          for(const marker of ['duplicate_exclusion','repair_batch','kept_payment']){
+            query=query.is('import_meta->>'+marker,null);
+          }
+          for(const [field,property] of [['manual_receipt_review','status'],['manual_settlement','enabled'],['manual_bank_link','bank_key'],['sales_classification','decision']]){
+            const path='import_meta->'+field+'->>'+property,value=p.import_meta?.[field]?.[property];
+            query=value==null?query.is(path,null):query.eq(path,String(value));
+          }
+        }
+        const q=await query.select('unique_key,status,matched_customer_key,match_method,import_meta,updated_at').single();if(q.error)throw q.error;if(!q.data)throw Error('다른 곳에서 거래가 수정됐습니다. 새로 조회해주세요.');assertActor(actor);if(client!==dfSupabase)return;state.payments=state.payments.map(payment=>payment.unique_key===p.unique_key?{...payment,...q.data}:payment);const linked=button.hasAttribute('data-force')&&q.data.status==='matched'&&q.data.matched_customer_key===fields.matched_customer_key&&!manualBankHeld(q.data);
         let aliasWarning='';
         if(linked){const alias=norm(p.depositor_name||p.description);if(alias){try{const a=await client.from('erp_customer_aliases').upsert({alias_key:alias,alias_name:p.depositor_name||p.description,customer_key:fields.matched_customer_key},{onConflict:'alias_key'});if(a.error)throw a.error;}catch(error){aliasWarning='입금 연결은 저장됐습니다. 다음 자동매칭을 위한 이름 기억은 저장하지 못했습니다: '+(error.message||String(error));}}}
-        const refreshed=await load();assertActor(actor);if(client!==dfSupabase)return;const latest=state.payments.find(payment=>payment.unique_key===p.unique_key)||q.data,held=manualBankHeld(latest),linkedNow=button.hasAttribute('data-force')&&latest.status==='matched'&&latest.matched_customer_key===fields.matched_customer_key&&!held,notice=held?'업체 연결을 보류했습니다. 직접등록 입금과 같은 실제 입금인지 통장 내역 대조에서 확인해주세요. 금액은 추가 반영하지 않았습니다.':button.hasAttribute('data-force')&&!linkedNow?'업체 연결이 완료되지 않았습니다. 최신 입금내역을 확인해주세요.':aliasWarning;matchModal(mode,linkedNow?p.unique_key:'',notice);setStatus((held||button.hasAttribute('data-force')&&!linkedNow?notice:'입금 연결·보관 상태를 저장했습니다.'+(aliasWarning?' '+aliasWarning:''))+(!refreshed?' 최신 원장 조회를 위해 새로고침해주세요.':''),!!aliasWarning||!refreshed);
+        const refreshed=await load();assertActor(actor);if(client!==dfSupabase||!button.isConnected||modal.hidden)return;
+        const latest=refreshed?state.payments.find(payment=>payment.unique_key===p.unique_key):q.data;
+        if(restoring){
+          const held=latest&&manualBankHeld(latest),ready=latest?.status==='pending'&&!latest.matched_customer_key&&!held;
+          const notice=held?'통장 원본을 직접등록 입금과 대조해야 합니다. 대조 목록에서 확인해 주세요.':
+            ready?'원본을 연결 대기로 복원했습니다. 통장과 대조한 업체를 선택해 연결해 주세요.':'현재 원본이 연결 대기로 복원되지 않았습니다. 최신 상태를 확인해 주세요.';
+          matchModal(ready||held?'pending':mode,'',notice,ready?latest.unique_key:'');
+          setStatus(notice+(refreshed?'':' 최신 원장 조회를 위해 새로고침해 주세요.'),!ready||!refreshed);return;
+        }
+        if(!latest){matchModal(mode,'','거래 상태가 변경됐습니다. 최신 원장을 확인해 주세요.');return;}
+        const held=manualBankHeld(latest),linkedNow=button.hasAttribute('data-force')&&latest.status==='matched'&&latest.matched_customer_key===fields.matched_customer_key&&!held,notice=held?'업체 연결을 보류했습니다. 직접등록 입금과 같은 실제 입금인지 통장 내역 대조에서 확인해주세요. 금액은 추가 반영하지 않았습니다.':button.hasAttribute('data-force')&&!linkedNow?'업체 연결이 완료되지 않았습니다. 최신 입금내역을 확인해주세요.':aliasWarning;matchModal(mode,linkedNow?p.unique_key:'',notice);setStatus((held||button.hasAttribute('data-force')&&!linkedNow?notice:'입금 연결·보관 상태를 저장했습니다.'+(aliasWarning?' '+aliasWarning:''))+(!refreshed?' 최신 원장 조회를 위해 새로고침해주세요.':''),!!aliasWarning||!refreshed);
       }catch(error){if(actor===actorId()){button.disabled=false;alert(error.message||String(error));}}
     };
     modal.querySelectorAll('.df-erp-match-row').forEach(row=>{const input=row.querySelector('input'),select=row.querySelector('select');if(!input||!select)return;const original=[...select.options].map(o=>({v:o.value,t:o.textContent}));input.oninput=()=>{const query=DFErpMatching.norm(input.value),value=select.value;select.innerHTML='';original.filter(o=>!query||DFErpMatching.norm(o.t).includes(query)).forEach(o=>select.add(new Option(o.t,o.v)));if([...select.options].some(o=>o.value===value))select.value=value;};});
@@ -348,12 +451,12 @@
     try{if(entries.length)sessionStorage.setItem(key,JSON.stringify(entries));else sessionStorage.removeItem(key);}catch{/* Keep current tab recoverable in memory. */}
     renderManualCheckpoints(key,customer);
   }
-  async function manualResponse(query,readOnly){
+  async function manualResponse(query,readOnly,timeoutMs=readOnly?15000:75000){
     const controller=new AbortController();let timer;
     try{
       const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{
         reject(Object.assign(Error('서버 응답 시간이 초과됐습니다.'),{code:'DF_TIMEOUT'}));controller.abort();
-      },readOnly?15000:75000);});
+      },timeoutMs);});
       const result=await Promise.race([query.abortSignal?query.abortSignal(controller.signal):query,deadline]);
       if(result.error)throw Object.assign(new Error(result.error.message||'서버 응답을 확인하지 못했습니다.'),{code:result.error.code,httpStatus:result.status});
       return result.data;
@@ -400,7 +503,8 @@
   }
   function bindReceiptCandidates({form,client,actor,customer,context,candidates,hasInvoice,canView,canAct,choose}){
     const panel=form.querySelector('[data-receipt-candidates]'),date=form.elements.paymentDate,amount=form.elements.amount,payer=form.elements.depositorName;
-    let result=null,version=0;
+    let result=null,version=0,displayedInputs;
+    const inputKey=()=>JSON.stringify([date.value,amount.value.replaceAll(',',''),payer.value,amount.validity.customError]);
     const criteria=()=>({day:date.value,won:Number(amount.value.replaceAll(',',''))});
     const localRows=(day,won)=>{
       const byKey=new Map();
@@ -414,6 +518,7 @@
       return [...byKey.values()];
     };
     function render(){
+      displayedInputs=inputKey();
       panel.replaceChildren();panel.hidden=true;
       const {day,won}=criteria();
       if(!canView()||!day||!Number.isSafeInteger(won)||won<=0||amount.validity.customError)return;
@@ -443,13 +548,28 @@
         }else if(held)note.textContent+=' · 입금 확인·업체 연결의 수기입금 대조에서 확인하세요.';
         else if(row.status==='matched'&&row.matched_customer_key!==customer)note.textContent+=' · 해당 업체의 입금 내역에서 확인하세요.';
         else if(row.status==='matched'&&!eligible)note.textContent+=' · 업체 상세에서 계산서별 반영 내역을 확인하세요.';
-        else if(row.status==='excluded')note.textContent+=' · 원본의 제외 사유를 확인하세요.';
+        else if(isArchivedBank(row))note.textContent+=' · '+bankExclusion(row).reason;
         entry.append(line,note);
         if(eligible&&hasInvoice()&&row.status==='matched'&&row.matched_customer_key===customer&&!held&&!flag?.enabled){
           const button=document.createElement('button');
           button.type='button';button.className='company-btn secondary';button.dataset.useReceipt=row.unique_key;
           button.textContent='기존 입금 선택 · 미반영 '+money(eligible.unallocated);
           button.onclick=()=>{if(canAct()&&requireAction('update'))choose(row.unique_key);};
+          entry.append(document.createElement('br'),button);
+        }else if(isArchivedBank(row)){
+          const button=document.createElement('button');
+          button.type='button';button.className='company-btn secondary';button.dataset.viewExclusion=row.unique_key;button.textContent='제외 사유·원본 확인';
+          button.onclick=async()=>{
+            if(!canAct())return;
+            button.disabled=true;
+            const ok=await load();
+            if(!canAct()||!button.isConnected)return;
+            button.disabled=false;
+            if(!ok){note.textContent='최신 원장을 조회하지 못했습니다. 잠시 후 다시 확인해 주세요.';return;}
+            const bank=state.payments.find(p=>p.unique_key===row.unique_key);
+            if(!bank||!isArchivedBank(bank)){note.textContent='원본 상태가 바뀌었습니다. 최신 입금 내역을 다시 확인해 주세요.';return;}
+            matchModal('non_revenue','','',row.unique_key);
+          };
           entry.append(document.createElement('br'),button);
         }else if(row.status==='pending'&&!held){
           const button=document.createElement('button');
@@ -480,7 +600,7 @@
       try{
         for(let offset=0;;){
           if(!canView()||version!==turn)return;
-          const query=client.from('erp_payments').select('unique_key,payment_date,amount,depositor_name,status,matched_customer_key,import_meta')
+          const query=client.from('erp_payments').select('unique_key,payment_date,amount,depositor_name,status,matched_customer_key,match_method,import_meta,updated_at,bank_name,description,source_file,note')
             .eq('payment_date',day).eq('amount',won).order('unique_key').range(offset,offset+999);
           const page=await manualResponse(query,true);
           if(!Array.isArray(page))throw Error('조회 결과를 확인할 수 없습니다.');
@@ -495,8 +615,40 @@
       }
       render();
     }
-    [date,payer,amount].forEach(input=>['input','change'].forEach(event=>input.addEventListener(event,render)));
-    return {render,refresh};
+    // A repeated change on blur must leave the button under the pointer intact.
+    const inputsChanged=()=>{if(displayedInputs!==inputKey())render();};
+    [date,payer,amount].forEach(input=>['input','change'].forEach(event=>input.addEventListener(event,inputsChanged)));
+    // A committed bank original already linked to this customer, or still
+    // unassigned and pending/excluded, always blocks a second direct entry.
+    function definiteBank(row){
+      return !!row?.unique_key&&!row.unique_key.startsWith('PAY:MANUAL:')&&
+        (row.matched_customer_key===customer||(!row.matched_customer_key&&['pending','excluded'].includes(row.status)));
+    }
+    function displayedRows(day,won){
+      return result?.day===day&&result.won===won&&Array.isArray(result.rows)?result.rows:localRows(day,won);
+    }
+    function knownBank(day,won){
+      return canView()?displayedRows(day,won).find(definiteBank)?.unique_key:null;
+    }
+    async function confirmBank(key,day,won){
+      const turn=++version;
+      try{
+        const query=client.from('erp_payments').select('unique_key,payment_date,amount,depositor_name,status,matched_customer_key,import_meta,updated_at,match_method,note,source_file,bank_name,description')
+          .eq('unique_key',key).eq('payment_date',day).eq('amount',won).maybeSingle();
+        const row=await manualResponse(query,true,2000);
+        if(!canView()||turn!==version)return false;
+        const matches=row?.unique_key===key&&row.payment_date===day&&Number(row.amount)===won;
+        const rows=displayedRows(day,won).filter(p=>p.unique_key!==key);
+        if(matches)rows.push(row);
+        result={day,won,rows};
+        render();
+        return matches&&definiteBank(row);
+      }catch{
+        // The transaction will still perform its original authoritative check.
+        return false;
+      }
+    }
+    return {render,refresh,knownBank,confirmBank};
   }
   function manualDiagnostic(error,rpc){
     const code=manualErrorCode(error),raw=error?.message||'';
@@ -767,6 +919,24 @@
             sourceAmount:direct?value:bank?.amount};
           const pending=readManualCheckpoints(checkpointKey,customerKeyValue).find(other=>sameManualSource(other,request));
           if(pending){recover(pending,{overlaps:true});return;}
+          const existingBank=direct&&receiptPanel.knownBank(paymentDate,value);
+          if(existingBank){
+            saving=true;lock(true);
+            errorBox.textContent='기존 통장 원본을 확인하고 있습니다…';
+            const confirmedBank=await receiptPanel.confirmBank(existingBank,paymentDate,value);
+            if(!current()||!form.isConnected)return;
+            if(!permit('view')||!permit('create')||!permit('update')){
+              lock(false);errorBox.textContent='입금 등록 권한이 변경되었습니다. 권한과 입금 내역을 확인해주세요.';return;
+            }
+            if(mode!=='direct'||form.elements.paymentDate.value!==paymentDate||form.elements.depositorName.value.trim()!==depositorName||
+              moneyInput.value()!==value||form.elements.reason.value.trim()!==reason||!form.elements.confirmed.checked||
+              (chooseInvoice&&form.elements.invoice.value!==invoice.key)){
+              lock(false);errorBox.textContent='입력 내용이 변경되었습니다. 확인 후 다시 저장해주세요.';return;
+            }
+            if(confirmedBank){
+              lock(false);errorBox.textContent='같은 날짜와 금액의 기존 통장 원본을 확인했습니다. 기존 입금 후보에서 원본의 연결·반영 상태를 확인해주세요.';return;
+            }
+          }
           manualCheckpoint(checkpointKey,request);
           saving=true;lock(true);modal._erpRequestClose=close;
           errorBox.textContent='입금을 저장하고 있습니다…';
@@ -891,7 +1061,7 @@
     const maximum=Math.max(1,...d.months.flatMap(m=>[m.issued,m.paid]));el('dfErpMonthlyChart').innerHTML=d.months.map(m=>`<div class="erp-month-column" title="${m.month} · 발급 ${money(m.issued)} · 수금 반영 ${money(m.paid)} · 미반영 ${money(m.unallocated)}"><div class="erp-bars"><span style="height:${Math.max(0,m.issued)/maximum*100}%"></span><span style="height:${Math.max(0,m.paid)/maximum*100}%"></span></div><small>${Number(m.month.slice(5))}월</small></div>`).join('');
     el('dfErpCompanySummary').textContent=`등록 ${state.customers.length.toLocaleString()}개 업체 · 계산서·입금·비고를 월별로 확인하세요.`;
     const groups=duplicateGroups(),banner=el('dfErpIntegrityAlert');banner.hidden=!groups.length;banner.querySelector('span').textContent=`확인이 필요한 입금 ${groups.length}묶음 · 집계 확인 필요`;
-    el('dfErpMatchAlert').hidden=!state.payments.some(p=>p.status==='pending'||p.status==='excluded'&&p.import_meta?.sales_classification?.decision==='non_revenue');const pendingCount=state.payments.filter(p=>p.status==='pending'&&!manualBankHeld(p)).length,heldCount=state.payments.filter(manualBankHeld).length;el('dfErpUnmatched').title=heldCount?`전체 확인 대상에 직접등록 입금과 대조할 통장 내역 ${heldCount}건이 포함됩니다. 대조 대기 통장 금액은 수금에 중복 반영하지 않습니다.`:'';el('dfErpPendingAmount').title=el('dfErpUnmatched').title;el('dfErpMatchAlert').querySelector('span').textContent=heldCount?`직접등록 입금·통장 내역 대조 ${heldCount}건${pendingCount?' · 업체 연결 확인 '+pendingCount+'건':''}`:pendingCount?`업체 연결 확인 ${pendingCount}건 · 매출 외 거래는 별도로 보관합니다.`:'매출 외 통장 거래를 보관하고 있습니다.';
+    el('dfErpMatchAlert').hidden=!state.payments.some(p=>p.status==='pending'||isArchivedBank(p));const pendingCount=state.payments.filter(p=>p.status==='pending'&&!manualBankHeld(p)).length,heldCount=state.payments.filter(manualBankHeld).length;el('dfErpUnmatched').title=heldCount?`전체 확인 대상에 직접등록 입금과 대조할 통장 내역 ${heldCount}건이 포함됩니다. 대조 대기 통장 금액은 수금에 중복 반영하지 않습니다.`:'';el('dfErpPendingAmount').title=el('dfErpUnmatched').title;el('dfErpMatchAlert').querySelector('span').textContent=heldCount?`직접등록 입금·통장 내역 대조 ${heldCount}건${pendingCount?' · 업체 연결 확인 '+pendingCount+'건':''}`:pendingCount?`업체 연결 확인 ${pendingCount}건 · 매출 외 거래는 별도로 보관합니다.`:'제외·매출 외 보관에서 통장 원본과 제외 사유를 확인할 수 있습니다.';
   }
   function openModal(id,html){
     let modal=el(id);if(!modal){modal=document.createElement('div');modal.id=id;document.body.appendChild(modal);}
