@@ -97,6 +97,11 @@
  }
  window.DF_STABILITY={version:VERSION,fetch:request,write,idle,busy,revision,refresh:scheduleRefresh,
   canLeave:view=>!busy(['sample','analysis','repository'].includes(view)?'repository':view==='schedule-add'?'schedule':view),
-  status:()=>({version:VERSION,route:route(),online:navigator.onLine,pending:[...writes].filter(x=>x[1]>0).map(([scope,count])=>({scope,count}))})};
+  status:()=>{
+   const state={version:VERSION,route:route(),online:navigator.onLine,pending:[...writes].filter(x=>x[1]>0).map(([scope,count])=>({scope,count}))};
+   const receipt=window.dfErpManualDiagnosticStatus?.();
+   if(receipt)state.manualReceipt=receipt;
+   return state;
+  }};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(init,0),{once:true});else setTimeout(init,0);
 })(window,document);

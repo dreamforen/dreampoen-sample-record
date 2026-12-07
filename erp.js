@@ -269,17 +269,84 @@
   }
   const manualCreateRpc='df_erp_create_manual_receipt_v367',manualSaveRpc='df_erp_save_manual_settlement';
   const pendingManualRequests=new Map(),manualWrites=new Map();
-  const manualCheckpointKey=(client,actor,customer)=>'df-erp-manual-v479:'+JSON.stringify([client.supabaseUrl||'',actor,customer]);
-  function manualCheckpoint(key,request){
-    if(request)pendingManualRequests.set(key,request);else{pendingManualRequests.delete(key);manualWrites.delete(key);}
-    try{if(request)sessionStorage.setItem(key,JSON.stringify(request));else sessionStorage.removeItem(key);}catch{/* In-memory recovery is available if browser storage is disabled. */}
-    const check=el('dfErpDetailModal')?.querySelector('[data-manual-checkpoint]');
-    if(check?.dataset.manualCheckpoint===key)check.hidden=!request;
+  // The diagnostic export only needs the most recent request in this signed-in tab.
+  const receiptTraceKey='df-erp-last-manual-diagnostic-v1';
+  const receiptRequestId=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  let receiptTrace;
+  function lastReceiptTrace(){
+    if(receiptTrace===undefined){
+      try{receiptTrace=JSON.parse(sessionStorage.getItem(receiptTraceKey));}catch{receiptTrace=null;}
+    }
+    return receiptTrace;
   }
-  function readManualCheckpoint(key,customerKeyValue){
-    let value=pendingManualRequests.get(key);
-    if(!value){try{value=JSON.parse(sessionStorage.getItem(key));}catch{return null;}}
-    return [manualCreateRpc,manualSaveRpc].includes(value?.rpc)&&value.payload?.p_customer_key===customerKeyValue&&value.payload.p_request_id?value:null;
+  function recordReceiptStage(client,actor,request,stage,started,result){
+    if(!actor||actor!==actorId()||client!==dfSupabase||!client?.supabaseUrl)return;
+    const requestId=request.payload.p_request_id;
+    if(!receiptRequestId.test(requestId))return;
+    const scope=JSON.stringify([client.supabaseUrl,actor]),now=Date.now(),previous=lastReceiptTrace();
+    const same=previous?.scope===scope&&previous.requestId===requestId;
+    if(!same&&stage!=='write'&&(stage!=='verify'||previous?.scope===scope))return;
+    // Rechecking the ledger must not evict the last write response or its error code.
+    const steps=same&&stage!=='write'&&Array.isArray(previous.steps)?previous.steps.filter(s=>s?.stage!==stage).slice(-4):[];
+    steps.push({stage,at:new Date(now).toISOString(),ms:Math.max(0,now-started),result});
+    receiptTrace={scope,requestId,steps};
+    try{sessionStorage.setItem(receiptTraceKey,JSON.stringify(receiptTrace));}catch{/* In-memory diagnostics still work in this tab. */}
+  }
+  window.dfErpManualDiagnosticStatus=()=>{
+    const actor=actorId(),client=typeof dfSupabase!=='undefined'?dfSupabase:null;
+    if(!actor||!client?.supabaseUrl)return null;
+    const trace=lastReceiptTrace();
+    if(trace?.scope!==JSON.stringify([client.supabaseUrl,actor])||!receiptRequestId.test(trace.requestId)||!Array.isArray(trace.steps))return null;
+    const steps=trace.steps.slice(-5).filter(s=>['write','reply','verify','ledger','confirmed'].includes(s?.stage)&&
+      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(s.at)&&Number.isFinite(s.ms)&&
+      /^(?:started|retry|ok|current|changed|missing|NETWORK|DF_TIMEOUT|HTTP [1-5]\d\d|[0-9A-Z]{5}|PGRST\d{3})$/.test(s.result))
+      .map(({stage,at,ms,result})=>({stage,at,ms,result}));
+    return steps.length?{requestId:trace.requestId,steps}:null;
+  };
+  const manualCheckpointKey=(client,actor,customer)=>'df-erp-manual-v479:'+JSON.stringify([client.supabaseUrl||'',actor,customer]);
+  function readManualCheckpoints(key,customer){
+    if(pendingManualRequests.has(key))return pendingManualRequests.get(key);
+    let stored;
+    try{stored=JSON.parse(sessionStorage.getItem(key));}catch{return [];}
+    // Beta479/480 stored a single outstanding request per customer.
+    const entries=Array.isArray(stored)?stored:[stored];
+    return entries.filter(r=>[manualCreateRpc,manualSaveRpc].includes(r?.rpc)&&r.payload?.p_customer_key===customer&&r.payload.p_request_id);
+  }
+  const manualWriteKey=(key,request)=>key+':'+request.payload.p_request_id;
+  function manualReceiptSource(request){
+    const p=request.payload;
+    const bank=p.p_payment_key?state.payments.find(row=>row.unique_key===p.p_payment_key):null;
+    return {day:p.p_payment_date||request.paymentDay||bank?.payment_date||'',amount:request.sourceAmount??bank?.amount??p.p_amount};
+  }
+  function manualRequestDates(request){
+    const p=request.payload,invoiceKey=p.p_invoice_key||request.targetInvoice||request.invoiceKey;
+    const invoiceDay=request.invoiceDay||state.invoices.find(row=>row.unique_key===invoiceKey)?.issue_date;
+    return '계산서 발행일 '+(invoiceDay||'확인 필요')+' · 실제 입금일 '+(manualReceiptSource(request).day||'확인 필요');
+  }
+  function sameManualSource(a,b){
+    if(a.rpc===manualSaveRpc&&b.rpc===manualSaveRpc)return a.payload.p_payment_key===b.payload.p_payment_key;
+    const left=manualReceiptSource(a),right=manualReceiptSource(b);
+    return !!left.day&&left.day===right.day&&Number(left.amount)===Number(right.amount);
+  }
+  function renderManualCheckpoints(key,customer){
+    const list=el('dfErpDetailModal')?.querySelector('[data-manual-checkpoints]');
+    if(list?.dataset.manualCheckpoints!==key)return;
+    list.replaceChildren();
+    for(const entry of readManualCheckpoints(key,customer)){
+      const button=document.createElement('button');
+      button.type='button';button.className='company-btn secondary';button.dataset.manualCheckpoint=key;
+      button.textContent='저장 결과 확인 · '+manualRequestDates(entry)+' · '+money(manualReceiptSource(entry).amount);
+      button.onclick=()=>manualSettlementModal(customer,'','',null,null,{requestId:entry.payload.p_request_id});
+      list.appendChild(button);
+    }
+  }
+  function manualCheckpoint(key,request,remove=false){
+    const customer=request.payload.p_customer_key,id=request.payload.p_request_id;
+    const entries=readManualCheckpoints(key,customer).filter(r=>r.payload.p_request_id!==id);
+    if(remove)manualWrites.delete(manualWriteKey(key,request));else entries.push(request);
+    pendingManualRequests.set(key,entries);
+    try{if(entries.length)sessionStorage.setItem(key,JSON.stringify(entries));else sessionStorage.removeItem(key);}catch{/* Keep current tab recoverable in memory. */}
+    renderManualCheckpoints(key,customer);
   }
   async function manualResponse(query,readOnly){
     const controller=new AbortController();let timer;
@@ -297,11 +364,16 @@
     const previous=manualWrites.get(key);
     if(previous&&!previous.done)return previous;
     const write={id:request.payload.p_request_id,started:Date.now(),retry,done:false,data:null,error:null};
+    const actor=actorId();
     manualWrites.set(key,write);
+    recordReceiptStage(client,actor,request,'write',write.started,retry?'retry':'started');
     write.complete=(async()=>{
       try{write.data=await manualRpc(client,request.rpc,request.payload);}
       catch(error){write.error=error;}
-      finally{write.done=true;}
+      finally{
+        write.done=true;
+        recordReceiptStage(client,actor,request,'reply',write.started,write.error?manualErrorCode(write.error):'ok');
+      }
     })();
     return write;
   }
@@ -324,7 +396,7 @@
     else if(code==='PGRST301'||code==='HTTP 401')message='로그인 세션을 다시 확인해주세요.';
     else if(code==='PGRST202')message=rpc===manualCreateRpc?'실제 입금 등록 함수가 없습니다. 89번 SQL 적용 상태를 확인해주세요.':'수동 입금처리 함수가 없습니다. 83번 SQL 적용 상태를 확인해주세요.';
     else if(/ERP_MANUAL_RECEIPT_DUPLICATE|ERP_MANUAL_BANK_EXISTS/.test(raw))message='같은 날짜와 금액의 입금이 원장에 있습니다. 기존 입금내역에서 업체 연결을 확인해주세요.';
-    else if(code==='40001')message='계산서·입금 내역이 변경돼 서버가 저장을 중단했습니다. 최신 내역을 확인해주세요.';
+    else if(code==='40001')message='계산서·입금 내역이 변경돼 서버가 저장을 중단했습니다. 최신 내역에서 금액을 확인해주세요.';
     else if(code==='DF_TIMEOUT'||/지연|timed? ?out/i.test(raw))message='제한 시간 안에 서버의 처리 결과를 받지 못했습니다.';
     else if(code==='NETWORK'||code.startsWith('08'))message='서버 연결이 끊겨 처리 결과를 받지 못했습니다.';
     else if(code==='P0001'&&/^(실제 입금|수동 처리|같은 업체|입금을 등록할|통장의 실제|원 단위|계산서의|이미 연결|[0-9]+번 )/.test(raw)&&/^[가-힣A-Za-z0-9· ,.…\-]{1,200}$/.test(raw))message=raw;
@@ -347,7 +419,7 @@
       (!direct||(Number(payment.amount)===p.p_amount&&payment.payment_date===p.p_payment_date&&payment.depositor_name===p.p_depositor_name)))return 'current';
     return Array.isArray(meta.manual_settlement_history)&&meta.manual_settlement_history.some(matches)?'changed':'';
   }
-  async function manualSettlementModal(customerKeyValue,invoiceKeyValue='',cancelPaymentKey='',draft=null,latestContext=null){
+  async function manualSettlementModal(customerKeyValue,invoiceKeyValue='',cancelPaymentKey='',draft=null,latestContext=null,options={}){
     if(!requireAction('update'))return;
     const actor=actorId(),client=dfSupabase,cancel=!!cancelPaymentKey,chooseInvoice=!cancel&&!invoiceKeyValue,token={};
     const {modal,close}=openModal('dfErpManualSettlementModal',`<div class="company-modal df-erp-entry-modal"><div class="company-modal-head"><div><h2>${cancel?'수동 입금처리 취소':'수동 입금처리'}</h2><small>최신 계산서·입금 내역을 확인하고 있습니다.</small></div><button type="button" class="company-modal-close">×</button></div><div class="company-modal-body" role="status">불러오는 중…</div></div>`);
@@ -364,7 +436,8 @@
     };
     const finish=(saved,request,proof,context)=>{
       if(!current())return;
-      manualCheckpoint(checkpointKey,null);
+      recordReceiptStage(client,actor,request,'confirmed',Date.now(),proof);
+      manualCheckpoint(checkpointKey,request,true);
       const scoped=validContext(context),payments=scoped?context.payments:[saved];
       const retained=state.payments.filter(row=>!scoped||row.status!=='matched'||row.matched_customer_key!==customerKeyValue);
       const currentPayments=new Map(retained.map(row=>[row.unique_key,row]));
@@ -382,13 +455,24 @@
       setStatus(message,proof==='changed');
     };
     const rejected=error=>[401,403].includes(error?.httpStatus)||/^(?:[0-9A-Z]{5}|PGRST\d{3})$/.test(error?.code||'')&&!/^(08|40003$)/.test(error.code)&&!(error.httpStatus>=500&&error.code.startsWith('PGRST'));
-    const recover=(request,send=false)=>{
+    async function reopenRejected(request,context,explanation){
+      const p=request.payload,direct=request.rpc===manualCreateRpc;
+      const draft={mode:direct?'direct':'existing',invoice:p.p_invoice_key,payment:p.p_payment_key||'',amount:p.p_amount,
+        directAmount:p.p_amount,paymentDate:p.p_payment_date,depositorName:p.p_depositor_name,confirmed:p.p_confirmed,reason:p.p_reason};
+      const next=manualSettlementModal(customerKeyValue,request.invoiceKey,request.cancelKey,draft,context,{newEntry:true});
+      const nextToken=modal._erpManualToken;
+      await next;
+      if(nextToken!==modal._erpManualToken||actor!==actorId()||client!==dfSupabase||modal.hidden)return;
+      const out=modal.querySelector('[data-manual-error]')||modal.querySelector('.company-modal-body');
+      if(out)out.textContent=[explanation,out.textContent].filter(Boolean).join(' ');
+    }
+    const recover=(request,{currentWrite=false,overlaps=false}={})=>{
       if(!current())return;
-      const card=modal.querySelector('.company-modal'),p=request.payload,direct=request.rpc===manualCreateRpc;
-      card.innerHTML=`<div class="company-modal-head"><h2>수동 입금처리 결과 확인</h2><button type="button" class="company-modal-close" aria-label="닫기">×</button></div><div class="company-modal-body"><p>${esc(state.customers.find(c=>c.customer_key===customerKeyValue)?.company_name||customerKeyValue)} · ${direct?esc(p.p_payment_date)+' · '+esc(p.p_depositor_name)+' · ':''}${p.p_enabled===false?'수동처리 취소':money(p.p_amount)}</p><p>사유 · ${esc(p.p_reason)}</p><p role="status" data-manual-error></p><button type="button" class="company-btn secondary" data-manual-refresh>저장 결과 다시 확인</button> <button type="button" class="company-btn primary" data-manual-retry disabled>같은 요청 재시도</button><p><small>요청번호 ${esc(p.p_request_id)}</small></p></div>`;
+      const card=modal.querySelector('.company-modal'),p=request.payload,direct=request.rpc===manualCreateRpc,writeKey=manualWriteKey(checkpointKey,request);
+      card.innerHTML=`<div class="company-modal-head"><h2>수동 입금처리 결과 확인</h2><button type="button" class="company-modal-close" aria-label="닫기">×</button></div><div class="company-modal-body">${overlaps?'<p>같은 입금에 대해 이미 보낸 요청이 있습니다. 재시도하면 아래 계산서에 반영됩니다.</p>':''}<p>${esc(state.customers.find(c=>c.customer_key===customerKeyValue)?.company_name||customerKeyValue)} · ${direct?esc(p.p_depositor_name)+' · ':''}${p.p_enabled===false?'수동처리 취소':money(p.p_amount)}</p><p>${esc(manualRequestDates(request))}</p><p>사유 · ${esc(p.p_reason)}</p><p role="status" data-manual-error></p><button type="button" class="company-btn secondary" data-manual-refresh>저장 결과 다시 확인</button> <button type="button" class="company-btn primary" data-manual-retry disabled>같은 요청 재시도</button> ${cancel?'':'<button type="button" class="company-btn secondary" data-manual-other>다른 입금 입력</button>'}<p><small>요청번호 ${esc(p.p_request_id)}</small></p></div>`;
       const status=card.querySelector('[data-manual-error]'),check=card.querySelector('[data-manual-refresh]'),retry=card.querySelector('[data-manual-retry]');
       const visible=()=>current()&&status.isConnected;
-      let readVersion=0,slowTimer,write=manualWrites.get(checkpointKey);
+      let readVersion=0,slowTimer,write=manualWrites.get(writeKey);
       const stop=()=>{clearTimeout(slowTimer);++readVersion;};
       modal._erpRequestClose=()=>{stop();close();};card.querySelector('.company-modal-close').onclick=modal._erpRequestClose;
       const writeMessage=()=>{
@@ -400,6 +484,8 @@
       async function verify(){
         if(!visible())return;
         const version=++readVersion,valid=()=>visible()&&readVersion===version;
+        const readStarted=Date.now();
+        recordReceiptStage(client,actor,request,'verify',readStarted,'started');
         check.disabled=true;retry.disabled=true;
         status.textContent=writeMessage()+'원장에서 저장 이력을 조회하고 있습니다…';
         try{
@@ -413,26 +499,26 @@
             if(!valid())return;
           }
           const proof=manualSaveProof(saved,request,actor);
+          recordReceiptStage(client,actor,request,'ledger',readStarted,proof||'missing');
           if(proof){stop();finish(saved,request,proof,context);return;}
           // A success received while the dialog was closed proves the request committed,
           // even if an operator subsequently moved or excluded the payment.
           if(manualSaveProof(write?.data?.payment,request,actor)){stop();finish(saved,request,'changed',context);return;}
           if(serverError&&rejected(serverError)&&!manualLockError(serverError)&&serverError.code!=='57014'){
             const explanation=manualDiagnostic(serverError,request.rpc)+' · 요청번호 '+p.p_request_id;
-            const original={mode:direct?'direct':'existing',invoice:p.p_invoice_key,payment:p.p_payment_key||'',amount:p.p_amount,directAmount:p.p_amount,paymentDate:p.p_payment_date,depositorName:p.p_depositor_name,confirmed:p.p_confirmed,reason:p.p_reason};
-            stop();manualCheckpoint(checkpointKey,null);
-            const next=manualSettlementModal(customerKeyValue,request.invoiceKey,request.cancelKey,original,context),nextToken=modal._erpManualToken;
-            await next;
-            if(nextToken===modal._erpManualToken&&actor===actorId()&&client===dfSupabase&&!modal.hidden){
-              const message=modal.querySelector('[data-manual-error]')||modal.querySelector('.company-modal-body');
-              if(message)message.textContent=explanation;
-            }
+            stop();manualCheckpoint(checkpointKey,request,true);
+            await reopenRejected(request,context,explanation);
             return;
           }
           const active=write&&!write.done;
           status.textContent=writeMessage()+'원장 조회 결과, 이 요청의 저장 이력은 아직 없습니다. '+(active?'서버 응답이 도착하면 다시 확인합니다.':'같은 요청번호로 재시도할 수 있습니다.');
           retry.disabled=!!active;
-        }catch(error){if(valid())status.textContent=writeMessage()+'원장 조회 실패 · '+manualDiagnostic(error,'df_erp_manual_settlement_context')+' 연결 후 저장 결과를 다시 확인해주세요.';}
+        }catch(error){
+          if(valid()){
+            recordReceiptStage(client,actor,request,'ledger',readStarted,manualErrorCode(error));
+            status.textContent=writeMessage()+'원장 조회 실패 · '+manualDiagnostic(error,'df_erp_manual_settlement_context')+' 연결 후 저장 결과를 다시 확인해주세요.';
+          }
+        }
         finally{if(valid())check.disabled=false;}
       }
       function observe(activeWrite,reopened=false){
@@ -449,18 +535,33 @@
       }
       function submitWrite(retryAttempt){
         if(!visible()||write&&!write.done||!requireAction('update')||direct&&!requireAction('create'))return;
-        observe(startManualWrite(checkpointKey,client,request,retryAttempt));
+        observe(startManualWrite(writeKey,client,request,retryAttempt));
       }
       check.onclick=()=>{if(!check.disabled)void verify();};
       retry.onclick=()=>{if(!retry.disabled)submitWrite(true);};
-      if(send)submitWrite(false);
-      else if(write?.id===p.p_request_id)observe(write,true);
+      card.querySelector('[data-manual-other]')?.addEventListener('click',()=>{
+        stop();void manualSettlementModal(customerKeyValue,invoiceKeyValue,'',null,null,{newEntry:true});
+      });
+      if(write?.id===p.p_request_id)observe(write,!currentWrite);
       else{write=null;void verify();}
     };
     try{
-      const pending=readManualCheckpoint(checkpointKey,customerKeyValue);
-      if(pending){await recover(pending);return;}
+      const outstanding=readManualCheckpoints(checkpointKey,customerKeyValue);
+      const paymentKey=cancelPaymentKey||draft?.payment;
+      const selected=outstanding.find(r=>{
+        if(options.requestId)return r.payload.p_request_id===options.requestId;
+        if(options.newEntry)return false;
+        if(paymentKey)return r.payload.p_payment_key===paymentKey;
+        return !!invoiceKeyValue&&r.payload.p_invoice_key===invoiceKeyValue;
+      });
+      if(selected){recover(selected);return;}
       const context=latestContext||await readContext();if(!current())return;
+      if(options.requestId){close();detailModal(customerKeyValue);return;}
+      for(const other of outstanding){
+        const source=other.rpc===manualCreateRpc?'PAY:MANUAL:367:'+other.payload.p_request_id:other.payload.p_payment_key;
+        const saved=context.payments.find(row=>row.unique_key===source);
+        if(manualSaveProof(saved,other,actor))manualCheckpoint(checkpointKey,other,true);
+      }
       const settled=DFErpDashboard.settlement(context),eligibleInvoices=settled.invoices.filter(x=>x.included&&x.customerKey===customerKeyValue&&x.amount>0&&x.remaining>0),cancelPayment=context.payments.find(p=>p.unique_key===cancelPaymentKey),flag=cancelPayment?.import_meta?.manual_settlement;
       let invoice=settled.invoiceByKey.get(invoiceKeyValue);
       if(cancel){if(!flag?.enabled)throw Error('이미 취소됐거나 수동처리 내역이 변경됐습니다. 목록을 새로고침해주세요.');}
@@ -517,7 +618,7 @@
         if(!cancel){if(mode==='direct')directAmount=form.elements.amount.value;else bankAmount=form.elements.amount.value;}
         const entry={mode,invoice:invoice?.key||'',payment:form.elements.payment?.value||'',amount:bankAmount,directAmount,paymentDate:form.elements.paymentDate?.value||'',depositorName:form.elements.depositorName?.value||'',confirmed:form.elements.confirmed?.checked===true,reason:form.elements.reason.value};
         saving=true;lock(true);errorBox.textContent='최신 입금 내역을 조회하고 있습니다…';
-        try{const latest=await readContext();if(current())await manualSettlementModal(customerKeyValue,invoiceKeyValue,cancelPaymentKey,entry,latest);}
+        try{const latest=await readContext();if(current())await manualSettlementModal(customerKeyValue,invoiceKeyValue,cancelPaymentKey,entry,latest,{newEntry:options.newEntry});}
         catch(error){if(current())errorBox.textContent='입력 내용은 유지했습니다. '+errorMessage(error);}
         finally{saving=false;if(current())lock(false);}
       };
@@ -540,11 +641,39 @@
             const projected=DFErpDashboard.settlement(trial),effective=projected.paymentByKey.get(source.unique_key);if(effective?.manual_amount!==value||projected.totals.paid-settled.totals.paid!==value)throw Error('입금 배분이 변경돼 금액을 확인해야 합니다. 최신 자료를 다시 조회해주세요.');
           }
           const values=direct?{p_customer_key:customerKeyValue,p_invoice_key:invoice.key,p_payment_date:paymentDate,p_amount:value,p_depositor_name:depositorName,p_reason:reason,p_confirmed:true,p_expected_snapshot:context.snapshot}:{p_customer_key:customerKeyValue,p_payment_key:paymentKey,p_invoice_key:cancel?'':invoice.key,p_amount:value,p_reason:reason,p_enabled:!cancel,p_expected_snapshot:context.snapshot};
-          const pending=readManualCheckpoint(checkpointKey,customerKeyValue);
-          if(pending){await recover(pending);return;}
-          request={rpc:direct?manualCreateRpc:manualSaveRpc,payload:{...values,p_request_id:crypto.randomUUID()},invoiceKey:invoiceKeyValue,cancelKey:cancelPaymentKey};
+          const bank=direct?null:context.payments.find(row=>row.unique_key===paymentKey);
+          const targetInvoice=invoice?.key||flag?.invoice_key||'';
+          request={rpc:direct?manualCreateRpc:manualSaveRpc,payload:{...values,p_request_id:crypto.randomUUID()},
+            invoiceKey:invoiceKeyValue,cancelKey:cancelPaymentKey,targetInvoice,
+            invoiceDay:settled.invoiceByKey.get(targetInvoice)?.day||'',paymentDay:direct?paymentDate:bank?.payment_date,
+            sourceAmount:direct?value:bank?.amount};
+          const pending=readManualCheckpoints(checkpointKey,customerKeyValue).find(other=>sameManualSource(other,request));
+          if(pending){recover(pending,{overlaps:true});return;}
           manualCheckpoint(checkpointKey,request);
-          saving=true;lock(true);recover(request,true);
+          saving=true;lock(true);modal._erpRequestClose=close;
+          errorBox.textContent='입금을 저장하고 있습니다…';
+          const write=startManualWrite(manualWriteKey(checkpointKey,request),client,request,false);
+          const delayed=setTimeout(()=>{if(current()&&form.isConnected)recover(request,{currentWrite:true});},15000);
+          await write.complete;clearTimeout(delayed);
+          if(!current()||!form.isConnected)return;
+          const data=write.data,proof=manualSaveProof(data?.payment,request,actor);
+          if(proof){finish(data.payment,request,proof,data.context);return;}
+          if(write.error&&rejected(write.error)&&!manualLockError(write.error)&&write.error.code!=='57014'){
+            manualCheckpoint(checkpointKey,request,true);
+            const explanation=manualDiagnostic(write.error,request.rpc)+' · 요청번호 '+request.payload.p_request_id;
+            if(write.error.code==='40001'&&/(입금·계산서|입금의 업체 연결|업체 정보|입금 자료).*변경|stale.*snapshot/i.test(write.error.message)){
+              errorBox.textContent=explanation+' 최신 잔액을 조회하고 있습니다…';
+              let latest;
+              try{latest=await readContext();}
+              catch(error){
+                if(current()){lock(false);errorBox.textContent=explanation+' 최신 자료 조회 실패 · '+manualDiagnostic(error,'df_erp_manual_settlement_context');}
+                return;
+              }
+              if(current()&&form.isConnected)await reopenRejected(request,latest,explanation);
+            }else{lock(false);errorBox.textContent=explanation;}
+            return;
+          }
+          recover(request,{currentWrite:true});
         }catch(error){
           if(!current())return;
           errorBox.textContent=errorMessage(error,request?.rpc);lock(false);
@@ -568,10 +697,10 @@
     const trace=`<div class="erp-invoice-trace"><header class="erp-invoice-trace-columns"><span>발행내역</span><span>연결 입금일 · 반영금액</span><span>현재 미수</span></header>${invoiceRows||'<div class="df-doc-empty">해당 연도에 발행된 계산서가 없습니다.</div>'}</div>${board.unallocatedPayments.length?`<section class="erp-trace-extra"><header><h4>미반영 입금 · 전체 기간</h4><span>${money(board.unallocated)} (${board.unallocatedPayments.length}건)</span></header>${board.unallocatedPayments.map(payment=>entry({...payment,trace_unallocated:true},'payment')).join('')}</section>`:''}${board.otherYearReceipts.length?`<details class="erp-trace-reference"><summary>${esc(year)}년 입금 중 다른 연도 발행분 수금 · 참고 ${money(DFErpDashboard.sum(board.otherYearReceipts.map(x=>x.allocation_amount)))}</summary>${board.otherYearReceipts.map(payment=>entry({...payment,trace_reference:true},'payment')).join('')}</details>`:''}`;
     const actor=actorId(),client=dfSupabase,{modal,close}=openModal('dfErpDetailModal',`<div class="company-modal erp-detail-modal"><div class="company-modal-head"><div><h2>${esc(customer.company_name)}</h2><small>${year==='all'?'전체 발행분':year+'년 발행분'} · 발급 ${money(board.issued)} (${board.invoiceCount}건) · 현재 수금 ${money(board.paid)}${board.credited?' · 감액 '+money(board.credited):''} · 현재 미수 ${money(board.due)}</small><small class="erp-cash-note">다음 연도 입금까지 반영한 현재 상태 · 업체 전체 현재 미수 ${money(board.currentAccountDue)}${board.unallocated?' · 전체 기간 미반영 입금 '+money(board.unallocated):''}</small></div><button type="button" class="company-modal-close" aria-label="상세 닫기">×</button></div><div class="erp-modal-scroll"><section class="erp-company-info"><h3 class="erp-company-info-title">업체 기본정보</h3><p class="erp-company-info-meta">사업자번호 ${esc(customer.biz_no||'미등록')}</p><form class="df-erp-company-edit"><label>업체명<input name="companyName" value="${esc(customer.company_name)}" required maxlength="300"></label><label>대표자<input name="representative" value="${esc(customer.representative||'')}" maxlength="200"></label><label>연락처<input name="phone" type="tel" value="${esc(contactDraft?contactDraft.phone:customer.phone||'')}" maxlength="100"></label><label class="erp-company-note-field">업체 비고<textarea name="companyNote" rows="2" maxlength="2000" placeholder="업체별 참고사항을 입력하세요.">${esc(contactDraft?contactDraft.note:customer.note||'')}</textarea></label><div class="erp-company-form-actions"><span role="status" aria-live="polite" data-customer-save-status></span><button type="button" class="company-btn secondary" data-erp-reset-company>최신값 불러오기</button><button class="company-btn primary" type="submit" data-df-menu-module="billing" data-df-menu-action="update" data-df-menu-legacy="true">업체정보 저장</button></div></form></section><div class="erp-board-title"><h3>발행내역별 수금</h3><p>발행 연도 기준 · 입금은 연도와 관계없이 연결 · 반영금액은 각 계산서에 배분된 금액입니다.</p></div><div class="erp-invoice-board">${trace}</div></div></div>`),companyForm=modal.querySelector('.df-erp-company-edit');
     const bankReopenToken={},bankReopenRequests=new Map();modal._erpBankReopenToken=bankReopenToken;
-    const recoveryButton=document.createElement('button'),checkpointKey=manualCheckpointKey(client,actor,customerKeyValue);
-    recoveryButton.type='button';recoveryButton.className='company-btn secondary';recoveryButton.textContent='수동 입금 저장 결과 확인';
-    recoveryButton.dataset.manualCheckpoint=checkpointKey;recoveryButton.hidden=!readManualCheckpoint(checkpointKey,customerKeyValue);
-    recoveryButton.onclick=()=>manualSettlementModal(customerKeyValue);modal.querySelector('.erp-board-title').appendChild(recoveryButton);
+    const checkpointKey=manualCheckpointKey(client,actor,customerKeyValue),recoveries=document.createElement('div');
+    recoveries.dataset.manualCheckpoints=checkpointKey;
+    modal.querySelector('.erp-board-title').appendChild(recoveries);
+    renderManualCheckpoints(checkpointKey,customerKeyValue);
     let expectedUpdatedAt=contactDraft?.expectedUpdatedAt||customer.updated_at||null;
     const formStatus=companyForm.querySelector('[data-customer-save-status]'),saveButton=companyForm.querySelector('[type="submit"]'),resetButton=companyForm.querySelector('[data-erp-reset-company]');
     const lockCompanyForm=busy=>{companyForm.querySelectorAll('input,textarea').forEach(x=>x.disabled=busy||!permit('update'));saveButton.disabled=busy||!permit('update');resetButton.disabled=busy;};
