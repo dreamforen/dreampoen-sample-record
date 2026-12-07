@@ -28,22 +28,23 @@
   (() => {
     const status = document.getElementById('dfStartupStatus');
     const retry = document.getElementById('dfStartupRetry');
-    let message = status.textContent;
-    function update() {
-      status.textContent = retry.hidden ? message : message + ' 응답이 늦어지고 있습니다. 잠시 기다리거나 새로고침해 주세요.';
+    let slowTimer;
+    function showStage(message, delay = 10000) {
+      clearTimeout(slowTimer);
+      retry.hidden = true;
+      status.textContent = message;
+      slowTimer = setTimeout(() => {
+        status.textContent = message + ' 응답이 늦어지고 있습니다.';
+        retry.hidden = false;
+      }, delay);
     }
+    showStage(status.textContent);
     window.addEventListener('df-auth-progress', event => {
-      if (event.detail?.stage === 'session') message = '로그인 상태를 확인하고 있습니다.';
-      else if (event.detail?.stage === 'profile') message = '사용자 권한을 확인하고 있습니다.';
-      else if (event.detail?.stage === 'storage') message = '이 계정의 작업 자료를 준비하고 있습니다.';
-      else return;
-      update();
+      if (event.detail?.stage === 'session') showStage('저장된 로그인을 확인하고 있습니다.');
+      if (event.detail?.stage === 'profile') showStage('로그인이 확인되었습니다. 직원 권한을 조회하고 있습니다. 잠시 기다려 주세요.', 100000);
+      if (event.detail?.stage === 'storage') showStage('이 계정의 작업 자료를 준비하고 있습니다.');
     });
     retry.addEventListener('click', () => location.reload());
-    setTimeout(() => {
-      retry.hidden = false;
-      update();
-    }, 10000);
   })();
 </script>
 <script src="modal_guard.js?v=120372600"></script>
@@ -1092,7 +1093,7 @@
 <script src="bid_analysis_sources.js?v=bid-analysis-20261125"></script>
 <script src="bid_analysis.js?v=bid-444"></script>
 <script src="company_document_upload.js?v=462"></script>
-<script src="app.js?v=485"></script>
+<script src="app.js?v=486"></script>
 <script src="company_directory.js?v=478"></script>
 <script src="erp_import_model.js?v=erp357"></script>
 <script src="erp_transaction_identity.js?v=erp357"></script>
@@ -1102,7 +1103,7 @@
 <script src="erp_matching.js?v=erp357"></script>
 <script src="erp_goal_input.js?v=erp357"></script>
 <script src="erp_manual_bank_review.js?v=erp367"></script>
-<script src="erp.js?v=484"></script>
+<script src="erp.js?v=486"></script>
 <script src="erp_issued_invoices.js?v=407"></script>
 <script src="quote_facilities.js?v=436"></script>
 <script src="salesdocs.js?v=440"></script>
