@@ -192,9 +192,50 @@
       if(!q.error)links.set(clean(contractId),online(c));return q.error;
     }catch(e){return e;}finally{invalidateReads();}
   }
-  async function persistLink(contract,c){
+  // Saving a facility may be the first time a contract has a real site. Bind
+  // only an empty (or already identical) link, even across concurrent editors.
+  async function persistFacilityLink(contract,c,isCurrent){
+    const api=dfSupabase,actor=dfCloudUser?.id,id=online(c),key=contract.id;
+    const changed=()=>Error('계약의 측정대상 또는 연결 사업장이 변경되었습니다. 계약현황을 확인한 뒤 다시 저장해주세요.');
+    const check=()=>{if(!isCurrent()||!actor||dfSupabase!==api||dfCloudUser?.id!==actor)throw Error('로그인이 변경되어 계약 연결을 중단했습니다.');};
+    const read=async(q,label)=>{check();const result=await request(q,label);check();if(result.error)throw result.error;return result.data;};
+    const readParent=()=>read(api.from('contracts').select('*').eq('id',key).maybeSingle(),'계약 연결 확인');
+    const readLink=()=>read(api.from('contract_company_links').select('contract_id,company_id').eq('contract_id',key).maybeSingle(),'계약 연결표 확인');
+    const assertParent=parent=>{
+      if(!parent||parent.id!==key||!compatible(parent,c)||!compatible(contract,parent))throw changed();
+      const extra=parent.extra_data||{};
+      if((extra.site_company_id&&extra.site_company_id!==id)||
+         (extra.manual_company_legacy_id&&![legacy(c),id].includes(extra.manual_company_legacy_id)))throw changed();
+    };
+    const [parent,prior]=await Promise.all([readParent(),readLink()]);
+    assertParent(parent);if(prior&&prior.company_id!==id)throw changed();
+    if(parent.extra_data?.site_company_id!==id){
+      let q=api.from('contracts').update({extra_data:linkExtra(parent.extra_data,c)}).eq('id',key);
+      if(parent.updated_at)q=q.eq('updated_at',parent.updated_at);
+      q=parent.extra_data==null?q.is('extra_data',null):q.eq('extra_data',JSON.stringify(parent.extra_data));
+      for(const field of ['target_name','target_address','target_biz_no','requester_name','requester_address','requester_biz_no']){
+        if(Object.hasOwn(parent,field))q=parent[field]==null?q.is(field,null):q.eq(field,parent[field]);
+      }
+      const saved=await read(q.select('*').maybeSingle(),'계약 사업장 연결 저장');
+      const verified=saved||await readParent();
+      assertParent(verified);if(verified.extra_data?.site_company_id!==id)throw changed();
+    }
+    if(!prior){
+      try{
+        const saved=await read(api.from('contract_company_links').insert({contract_id:key,company_id:id,linked_by:actor,linked_at:new Date().toISOString()}).select('contract_id,company_id').single(),'계약 연결표 저장');
+        if(saved?.contract_id!==key||saved.company_id!==id)throw changed();
+      }catch(error){
+        const other=await readLink();if(other?.company_id!==id)throw (other?changed():error);
+      }
+    }
+    const confirmed=await readParent();assertParent(confirmed);
+    if(confirmed.extra_data?.site_company_id!==id)throw changed();
+    contract.extra_data=confirmed.extra_data;links.set(clean(key),id);invalidateReads();
+  }
+  async function persistLink(contract,c,options){
     if(!dfMenuRequire('contract','update',dfV68IsAdmin()))throw Error('사업장 연결 수정 권한이 없습니다.');
     if(!contract?.id||!online(c))throw Error('계약과 연결 사업장을 다시 선택해주세요.');
+    if(options?.isCurrent)return persistFacilityLink(contract,c,options.isCurrent);
     const fresh=await request(dfSupabase.from('contracts').select('*').eq('id',contract.id).single(),'계약 조회');if(fresh.error)throw fresh.error;
     const extra=linkExtra(fresh.data.extra_data,c);
     const q=await request(dfSupabase.from('contracts').update({extra_data:extra}).eq('id',contract.id),'사업장 연결 저장');if(q.error)throw q.error;invalidateReads();

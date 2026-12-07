@@ -3860,24 +3860,115 @@ function companyOpenModal(title,content){
 }
 
 
+// A contract shown before its plant is registered has no online ID. Resolve
+// the target again at save time; the editable list may predate the server row.
+function dfV478FacilitySiteDecision(contract,rows,links){
+  const S=DFContractSites,p=S.site(contract),key=S.name(p.name);
+  const sameRef=S.explicitRef(contract,links);
+  if(sameRef){
+    const company=S.resolve(contract,rows,links);
+    if(!company||!S.compatible(contract,company))throw Error('계약에 저장된 사업장 연결과 측정대상 정보가 다릅니다. 계약 수정에서 연결할 사업장을 확인해주세요.');
+    return {company};
+  }
+  const rawAddress=String(contract.target_name?contract.target_address||'':contract.requester_address||'');
+  const road=v=>String(v||'').match(/([가-힣a-zA-Z0-9·]+(?:대로|로|길))\s*(\d+(?:-\d+)?)(?=\s|[,()]|$)/)?.slice(1).join(' ');
+  const roadKey=road(rawAddress);
+  const related=rows.filter(r=>{
+    const s=S.site(r);
+    return S.name(s.name)===key||p.biz&&s.biz===p.biz||p.address&&s.address===p.address;
+  });
+  const inactive=related.some(r=>r.active===false&&(S.compatible(contract,r)||
+    (p.address&&p.address===S.site(r).address&&(!p.biz||!S.site(r).biz||p.biz===S.site(r).biz))));
+  const candidates=related.filter(r=>r.active!==false).map(r=>{
+    const s=S.site(r);
+    // Same business number alone cannot identify a branch. Distinct named
+    // branches at distinct road/building addresses are not possible matches.
+    const otherBranch=S.name(s.name)!==key&&roadKey&&road(r.address)&&roadKey!==road(r.address);
+    return {...r,selectable:S.compatible(contract,r),otherBranch:!!otherBranch};
+  });
+  const possible=candidates.filter(r=>r.selectable);
+  if(possible.length===1&&!inactive){
+    const candidate=S.site(possible[0]);
+    if((p.address&&p.address===candidate.address)||(p.biz&&p.biz===candidate.biz))return {company:possible[0]};
+  }
+  if(inactive)throw Error('같은 사업장으로 보이는 사용 중지 업체가 있습니다. 기존 사업장의 사용 상태와 계약 연결을 확인해주세요.');
+  const canCreate=!!key && (!candidates.length||!!p.address&&candidates.every(r=>
+    !r.selectable&&p.address!==S.site(r).address));
+  if(canCreate&&candidates.every(r=>r.otherBranch))return {create:true};
+  if(!possible.length&&!canCreate)throw Error('기존 사업장과 이름·사업자번호·주소가 겹칩니다. 계약 수정에서 측정대상 사업장을 확인해주세요.');
+  return {candidates,canCreate};
+}
 async function dfV73EnsureRealCompany(c){
   if(!c?.ContractOnly)return c;
-  if(!dfMenuRequire('contract','update',dfV68IsAdmin()))throw Error('사업장 연결을 수정할 권한이 없습니다.');
-  await DFContractSites.loadLinks();
-  const contracts=await dfV68FetchAll('contracts','*');
-  const contract=contracts.find(r=>String(r.id)===String(c.ContractId));
-  if(!contract)throw Error('연결할 계약을 찾을 수 없습니다. 계약관리에서 사업장을 확인해주세요.');
-  const rows=await dfV68FetchAll('companies','id,legacy_id,name,biz_no,address,active');
-  const existing=DFContractSites.resolve(contract,rows);
-  if(existing){const local=(companyState.db.Companies||[]).find(x=>DFContractSites.same(x,existing));if(local)return local;throw Error('업체현황을 새로고침한 뒤 다시 시도해주세요.');}
-  // Unresolved same-number plants must be separated explicitly in the contract editor.
-  DFContractSites.choose(contract,rows);
-  const real={...c,Id:`company-web-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,ContractOnly:false,Active:true,Facilities:c.Facilities||[]};
-  delete real.ContractId;delete real.ContractNo;delete real.ContractName;
-  real.OnlineId=await dfV68SyncCompany(real);
-  if(!real.OnlineId)throw Error('사업장 온라인 저장을 확인하지 못했습니다.');
-  await DFContractSites.persistLink(contract,real);
-  companyState.db.Companies.push(real);companySaveDb();
+  const api=dfSupabase,actor=dfCloudUser?.id,S=DFContractSites;
+  const isCurrent=()=>!!api&&!!actor&&dfSupabase===api&&dfCloudUser?.id===actor;
+  const assert=()=>{if(!isCurrent())throw Error('로그인이 변경되었습니다. 사업장을 다시 확인해주세요.');};
+  async function read(query,label){
+    assert();const r=await S.request(query,label);assert();if(r.error)throw r.error;return r.data;
+  }
+  async function context(){
+    const [contract,link,rows]=await Promise.all([
+      read(api.from('contracts').select('*').eq('id',c.ContractId).maybeSingle(),'계약 확인'),
+      read(api.from('contract_company_links').select('contract_id,company_id').eq('contract_id',c.ContractId).maybeSingle(),'계약 연결 확인'),
+      dfV68FetchAll('companies','id,legacy_id,name,biz_no,address,active')
+    ]);
+    assert();
+    if(!contract||!S.compatible(contract,c))throw Error('측정대상 사업장이 변경되었거나 계약을 확인할 수 없습니다. 계약현황에서 현재 측정대상을 확인해주세요.');
+    const links=link?[link]:[];
+    if(link&&contract.extra_data?.site_company_id&&link.company_id!==contract.extra_data.site_company_id)
+      throw Error('계약의 사업장 연결 정보가 서로 다릅니다. 계약 수정에서 연결할 사업장을 확인해주세요.');
+    const decision=dfV478FacilitySiteDecision(contract,rows,links);
+    if(link&&decision.company&&link.company_id!==decision.company.id)
+      throw Error('계약의 사업장 연결 정보가 서로 다릅니다. 계약 수정에서 연결할 사업장을 확인해주세요.');
+    return {contract,decision,verifiedLink:link?.company_id};
+  }
+  let {contract,decision,verifiedLink}=await context();
+  if(decision.candidates){
+    const choice=await dfV478ChooseFacilitySite({contract,candidates:decision.candidates,canCreate:decision.canCreate,isCurrent});
+    assert();
+    if(!choice)throw Object.assign(Error('사업장 선택을 취소했습니다.'),{code:'DF_SITE_CANCELLED'});
+    ({contract,decision,verifiedLink}=await context());
+    if(choice==='__new__'&&(decision.create||decision.canCreate))decision={create:true};
+    else if(decision.company?.id!==choice){
+      const selected=decision.candidates?.find(r=>r.id===choice&&r.selectable);
+      if(!selected)throw Error('사업장 연결이 변경되었습니다. 입력 내용을 확인하고 다시 저장해주세요.');
+      decision={company:selected};
+    }
+  }
+  let site=decision.company;
+  if(!site){
+    if(!dfMenuCan('company','create')||!dfMenuCan('contract','update',dfV68IsAdmin()))throw Error('사업장 등록과 계약 연결 권한을 확인해주세요.');
+    const p=S.site(contract);
+    // The schema already enforces unique legacy_id. Two simultaneous first
+    // saves or a lost response can reuse the site without a second record.
+    const seed=p.address?[S.name(p.name),p.biz,p.address]:['contract',contract.id];
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(seed)));
+    const legacy='company-site-'+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
+    const source=dfV73ContractToCompany(contract);
+    const payload=dfV68CompanyRow({...source,Id:legacy});
+    try{site=await read(api.from('companies').insert(payload).select('id,legacy_id,name,biz_no,address,active').single(),'측정 사업장 등록');}
+    catch(error){
+      // The previous INSERT may have committed even when the response was lost.
+      if(error.code&&error.code!=='23505'&&error.code!=='DF_TIMEOUT')throw error;
+      site=await read(api.from('companies').select('id,legacy_id,name,biz_no,address,active').eq('legacy_id',legacy).maybeSingle(),'등록된 사업장 확인');
+      if(!site)throw error;
+    }
+    if(!site?.id||site.active===false||site.legacy_id!==legacy||!S.compatible(contract,site))throw Error('새 사업장의 이름과 주소를 확인할 수 없습니다. 계약 연결을 다시 확인해주세요.');
+  }
+  const [record,owned]=await Promise.all([
+    read(api.from('companies').select('*').eq('id',site.id).single(),'사업장 정보 확인'),
+    read(api.from('facilities').select('*').eq('company_id',site.id),'사업장의 기존 시설 확인')
+  ]);
+  if(!record||record.active===false||record.id!==site.id||!S.compatible(contract,record)||
+     !Array.isArray(owned)||owned.some(f=>f.company_id!==site.id))throw Error('선택한 사업장과 시설의 소속을 확인할 수 없습니다. 다시 저장해주세요.');
+  if(contract.extra_data?.site_company_id!==site.id||verifiedLink!==site.id&&dfMenuCan('contract','update',dfV68IsAdmin())){
+    if(!dfMenuCan('contract','update',dfV68IsAdmin()))throw Error('사업장을 계약에 연결할 권한이 없습니다.');
+    await S.persistLink(contract,site,{isCurrent});
+    assert();
+  }
+  const real=DFCompanySaveGuard.finish(companyEnsureFields({Id:record.legacy_id||record.id}),record,owned);
+  const companies=companyState.db.Companies,index=companies.findIndex(x=>S.same(x,real));
+  if(index<0)companies.push(real);else companies[index]=real;
   const i=(companyState.contractCompanies||[]).findIndex(x=>x===c||String(x.Id)===String(c.Id));
   if(i>=0)companyState.contractCompanies[i]=real;
   companyState.selectedId=real.Id;
@@ -3920,8 +4011,8 @@ async function companyOpenDetailPopup(c){
     </div>
     <div class="company-history-list"><h4>${companyState.year}년 측정인 측정이력</h4><table class="company-history-table"><thead><tr><th>측정일</th><th>측정번호</th><th>측정시설</th><th>측정항목</th><th>상태</th><th>기술인력</th></tr></thead><tbody>${historyRows}</tbody></table></div>
   </div>`);
-  document.getElementById('companyPopupEditBase')?.addEventListener('click',async()=>companyOpenBaseEditor(await dfV73EnsureRealCompany(c)));
-  document.getElementById('companyPopupEditFacilities')?.addEventListener('click',async()=>companyOpenFacilityEditor(await dfV73EnsureRealCompany(c)));
+  document.getElementById('companyPopupEditBase')?.addEventListener('click',()=>companyOpenBaseEditor(c));
+  document.getElementById('companyPopupEditFacilities')?.addEventListener('click',()=>companyOpenFacilityEditor(c));
   document.querySelectorAll('[data-company-doc-upload]').forEach(btn=>btn.addEventListener('click',()=>{
     const inp=document.getElementById('companyDocFileInput');if(!inp)return;
     inp.dataset.docType=btn.dataset.companyDocUpload;inp.value='';inp.click();
@@ -3940,6 +4031,7 @@ function companyCloseModal(){
   modal.classList.remove('company-detail-mode');
 }
 function companyOpenBaseEditor(c,isNew=false){
+  if(c?.ContractOnly&&!isNew)return dfV75OpenCompanyEditor(c,false);
   DFCompanySaveGuard.capture(c);
   const x=c?companyClone(c):{Id:`company-${Date.now()}`,Active:true,Facilities:[],Tracking:{},MeasurementHistory:[]};
   const defs=[
@@ -3987,6 +4079,7 @@ function dfV71CycleOptions(selected=''){
   return values.map(v=>`<option ${v===selected?'selected':''}>${v}</option>`).join('');
 }
 function companyOpenFacilityEditor(c){
+  if(c?.ContractOnly)return dfV75OpenCompanyEditor(c,false);
   DFCompanySaveGuard.capture(c);
   let facilities=companyClone(c.Facilities||[]);
   facilities.forEach(f=>{
@@ -4124,7 +4217,46 @@ async function dfV71ResolveCompanyUuid(c){
   if(!dfSupabase||!c)return null;
   const rows=await dfV68FetchAll('companies','id,legacy_id,name,biz_no,address,active');
   if(c.ContractOnly)await DFContractSites.loadLinks();
-  return DFContractSites.online(DFContractSites.findCompany(c,rows))||null;
+  const matched=DFContractSites.findCompany(c,rows);
+  if(c.ContractOnly&&(!matched||!DFContractSites.compatible(c,matched)))return null;
+  return DFContractSites.online(matched)||null;
+}
+function dfV478ChooseFacilitySite({contract,candidates,canCreate,isCurrent}){
+  if(!isCurrent()||document.getElementById('dfFacilitySiteChoice'))return Promise.resolve('');
+  const dialog=document.createElement('dialog');
+  dialog.id='dfFacilitySiteChoice';
+  dialog.setAttribute('aria-labelledby','dfFacilitySiteChoiceTitle');
+  dialog.setAttribute('data-df-modal-root','');
+  dialog.innerHTML='<h2 id="dfFacilitySiteChoiceTitle">설비를 저장할 사업장 선택</h2><p></p>'+
+    '<label>연결할 사업장<select required></select></label>'+
+    '<footer><button type="button" class="company-btn secondary">취소</button>'+
+    '<button type="button" class="company-btn primary" disabled>이 사업장에 저장</button></footer>';
+  const target=!!String(contract.target_name||'').trim();
+  dialog.querySelector('p').textContent=[target?contract.target_name:contract.requester_name,
+    target?contract.target_address:contract.requester_address].filter(Boolean).join(' · ');
+  const select=dialog.querySelector('select'),[cancel,save]=dialog.querySelectorAll('button');
+  const hint=new Option('사업장명과 주소를 확인하고 선택해주세요.','',true,true);
+  hint.disabled=true;select.add(hint);
+  for(const row of candidates){
+    const label=[row.name,row.address||'주소 미등록',row.biz_no].filter(Boolean).join(' · ');
+    const option=new Option(row.selectable?label:label+' (정보 불일치)',row.id);
+    option.disabled=!row.selectable;select.add(option);
+  }
+  if(canCreate)select.add(new Option('현재 계약의 측정대상을 새 사업장으로 등록','__new__'));
+  return new Promise(resolve=>{
+    const finish=value=>{
+      document.removeEventListener('df:menu-permissions-changed',recheck);
+      if(dialog.open)dialog.close();
+      dialog.remove();resolve(value);
+    };
+    const recheck=()=>{if(!isCurrent())finish('');};
+    document.addEventListener('df:menu-permissions-changed',recheck);
+    select.onchange=()=>{save.disabled=!select.value||select.selectedOptions[0].disabled;};
+    cancel.onclick=()=>finish('');
+    save.onclick=()=>finish(!save.disabled&&isCurrent()?select.value:'');
+    dialog.oncancel=event=>{event.preventDefault();finish('');};
+    document.body.append(dialog);dialog.showModal();select.focus();
+  });
 }
 function dfV71SafeFileName(name){
   // v77: Supabase Storage object key는 ASCII만 사용.
@@ -4135,8 +4267,8 @@ function dfV71SafeFileName(name){
   const rand=Math.random().toString(36).slice(2,10);
   return `document_${Date.now()}_${rand}${ext}`;
 }
-async function dfV71ListCompanyDocuments(c){
-  const companyId=await dfV71ResolveCompanyUuid(c);if(!companyId)return [];
+async function dfV71ListCompanyDocuments(c,unlinked=[]){
+  const companyId=await dfV71ResolveCompanyUuid(c);if(!companyId)return unlinked;
   const client=dfSupabase,owner=dfCloudUser?.id;
   const {data,error}=await client.from('company_documents').select('*').eq('company_id',companyId).order('created_at',{ascending:false});
   if(error)throw error;
@@ -4147,7 +4279,12 @@ async function dfV71RenderCompanyDocuments(c){
   const box=document.getElementById('companyDocList');if(!box)return;
   if(!dfSupabase||!dfCloudUser){box.innerHTML='<div class="company-doc-empty">온라인 DB 로그인 후 첨부문서를 사용할 수 있습니다.</div>';return}
   try{
-    const rows=await dfV71ListCompanyDocuments(c);
+    const rows=await dfV71ListCompanyDocuments(c,null);
+    if(!box.isConnected)return;
+    if(rows===null){
+      box.innerHTML='<div class="company-doc-empty">시설 정보를 저장해 사업장을 연결하면 신고증명서를 업로드할 수 있습니다.</div>';
+      return;
+    }
     box.innerHTML=rows.map(d=>`<div class="company-doc-row">
       <div class="company-doc-type">${companyEsc(d.doc_type||'기타')}</div>
       <div class="company-doc-name" title="${companyEsc(d.file_name)}">${companyEsc(d.file_name)}</div>
@@ -4178,7 +4315,7 @@ async function dfV71UploadCompanyDocument(c,docType,file){
   let lock;
   try{
     const companyId=await dfV71ResolveCompanyUuid(c);
-    if(!companyId)throw Error('업체의 온라인 DB ID를 찾지 못했습니다.');
+    if(!companyId)throw Error('첨부할 사업장을 확인할 수 없습니다. 업체현황에서 시설 정보를 저장해 사업장을 연결한 뒤 다시 업로드해주세요.');
     if(!isCurrent())throw DFCompanyDocumentUpload.interrupted();
     const key=JSON.stringify([actor,companyId,docType,file.name,file.size,file.lastModified]);
     if(dfV71UploadsInProgress.has(key))return;
@@ -4522,7 +4659,7 @@ function dfV75CollectEditor(x,facilities){
       const item=row.querySelector('[data-i="Item"]')?.value.trim()||'';
       const cycle=row.querySelector('[data-i="Cycle"]')?.value||'반기 1회';
       const old=oldByItem.get(item)||{};
-      return {Item:item,Cycle:cycle,Limit:old.Limit||''};
+      return {Item:item,Cycle:cycle,Limit:old.Limit??''};
     }).filter(z=>z.Item);
     f.Items=f.ItemCycles.map(z=>z.Item);
     dfV83CollectManualDates(card,f);
@@ -4568,7 +4705,7 @@ function dfV75OpenCompanyEditor(c=null,isNew=false){
   DFCompanySaveGuard.capture(c);
   let x=isNew?companyEnsureFields({Id:`company-web-${Date.now()}`,Name:'',Address:'',BizNo:'',Representative:'',EnvironmentManager:'',Phone:'',Email:'',Industry:'',Grade:'',Facilities:[],MeasurementHistory:[],Tracking:{},Active:true}):companyClone(c);
   let facilities=companyClone(x.Facilities||[]);
-  let facilityListChanged=false,facilityInputs=[],openedDates='';
+  let facilityListChanged=false,facilityInputs=[],openedDates='',needsSiteRebind=isNew||!!c?.ContractOnly;
   const editorBody=document.getElementById('companyModalBody');
   const dateValues=()=>JSON.stringify([...new Set([...editorBody.querySelectorAll('[data-v12063-date]')].map(el=>el.value).filter(Boolean))].sort());
   const rememberFields=()=>{
@@ -4598,7 +4735,7 @@ function dfV75OpenCompanyEditor(c=null,isNew=false){
       <div class="v399-board-head"><span>시설명</span><span>배출시설</span><span>시설 종수</span><span>일일 가동시간</span><span>측정항목 / 주기</span><span></span></div><div class="v75-facilities v399-facility-board">${(window.DFCompanyFacilityBoard?.ordered(facilities)||facilities.map((facility,index)=>({facility,index}))).map(({facility,index})=>dfV75FacilityCard(facility,index,x)).join('')||'<div class="company-doc-empty">등록된 시설이 없습니다. [시설 추가]를 눌러 시설별로 등록하세요.</div>'}</div>
     </div>
     ${!isNew?`<div class="v75-editor-section"><div class="company-docs-head"><h3>업체 첨부문서</h3><div class="company-doc-upload-actions"><button class="company-btn secondary" data-company-doc-upload="신고증명서">신고증명서 업로드</button><button class="company-btn secondary" data-company-doc-upload="사업자등록증">사업자등록증 업로드</button><button class="company-btn secondary" data-company-doc-upload="기타">기타 파일</button></div></div><div id="companyDocList" class="company-doc-list"></div><input type="file" id="companyDocFileInput" hidden></div>`:''}
-    <div class="v75-editor-actions"><button type="button" class="company-btn secondary" data-close-company-modal>취소</button><button type="button" class="company-btn primary" id="v75CompanySave">저장</button></div>`;
+    <div class="v75-editor-actions"><span data-company-save-result role="status" aria-live="polite"></span><button type="button" class="company-btn secondary" data-close-company-modal>취소</button><button type="button" class="company-btn primary" id="v75CompanySave">저장</button></div>`;
     document.querySelectorAll('#companyModalBody [data-v399-facility-id]').forEach(el=>{el.open=openFacilities.has(el.dataset.v399FacilityId);});
     window.DF_HALFYEAR_COMPANY?.bindFacilityEditor?.(document.getElementById('companyModalBody'),x,facilities);
     drawn=true;
@@ -4608,7 +4745,7 @@ function dfV75OpenCompanyEditor(c=null,isNew=false){
   }
   function bind(){
     document.querySelectorAll('[data-close-company-modal]').forEach(b=>b.onclick=companyCloseModal);
-    document.getElementById('v75AddFacility').onclick=()=>{if(!dfMenuRequire('company','create'))return;dfV75CollectEditor(x,facilities);facilityListChanged=true;const id=`${x.Id}-fac-${Date.now()}`;facilities.push({Id:id,FacilityName:'',PreventionFacility:'',EmissionFacility:'',StackHeight:'',StackShape:'',Diameter:'',StackW:'',StackH:'',Cycle:'반기 1회',Items:[],ItemCycles:[],Memo:''});draw();const card=[...document.querySelectorAll('[data-v399-facility-id]')].find(el=>el.dataset.v399FacilityId===id);if(card){card.open=true;card.querySelector('[data-f="FacilityName"]')?.focus();}};
+    document.getElementById('v75AddFacility').onclick=()=>{if(!dfMenuRequire('company','create'))return;dfV75CollectEditor(x,facilities);facilityListChanged=true;const id=`${x.Id}-fac-${crypto.randomUUID()}`;facilities.push({Id:id,FacilityName:'',PreventionFacility:'',EmissionFacility:'',StackHeight:'',StackShape:'',Diameter:'',StackW:'',StackH:'',Cycle:'반기 1회',Items:[],ItemCycles:[],Memo:''});draw();const card=[...document.querySelectorAll('[data-v399-facility-id]')].find(el=>el.dataset.v399FacilityId===id);if(card){card.open=true;card.querySelector('[data-f="FacilityName"]')?.focus();}};
     document.querySelectorAll('[data-v75-fac-remove]').forEach(b=>b.onclick=()=>{if(!dfMenuRequire('company','delete'))return;dfV75CollectEditor(x,facilities);facilityListChanged=true;facilities.splice(+b.dataset.v75FacRemove,1);draw()});
     document.querySelectorAll('[data-v75-facility]').forEach(card=>{
       card.querySelector('[data-v75-item-add]').onclick=()=>{dfV75CollectEditor(x,facilities);facilityListChanged=true;facilities[+card.dataset.v75Facility].ItemCycles.push({Item:'',Cycle:'반기 1회'});draw()};
@@ -4644,7 +4781,12 @@ function dfV75OpenCompanyEditor(c=null,isNew=false){
     document.getElementById('v75CompanySave').onclick=async()=>{
       if(!dfMenuRequire('company',isNew?'create':'update'))return;
       const button=document.getElementById('v75CompanySave');if(button.disabled)return;
-      const baseOnly=!isNew&&!x.ContractOnly&&!changedFacilities()&&dateValues()===openedDates;
+      const datesChanged=dateValues()!==openedDates;
+      const baseOnly=!isNew&&!x.ContractOnly&&!changedFacilities()&&!datesChanged;
+      const client=dfSupabase,owner=dfCloudUser?.id;
+      const sameSession=()=>dfSupabase===client&&dfCloudUser?.id===owner;
+      const ownsEditor=()=>sameSession()&&!modal.hidden&&document.getElementById('v75CompanySave')===button;
+      let promoted=false;
       button.disabled=true;button.textContent='저장 중…';
       const controls=Array.from(modal.querySelectorAll('input,select,textarea,button')),disabled=controls.map(el=>el.disabled);controls.forEach(el=>el.disabled=true);
       try{
@@ -4656,31 +4798,61 @@ function dfV75OpenCompanyEditor(c=null,isNew=false){
         x.UpdatedAt=new Date().toISOString();
         if(!x.Name)throw Error('업체명을 입력해주세요.');
         if(x.ContractOnly){
-          const draft=companyClone(x),real=await dfV73EnsureRealCompany(c);
-          x=companyClone(real);x.ContractOnly=false;
-          for(const key of ['Name','Address','BizNo','Representative','EnvironmentManager','Phone','Email','Industry','Grade'])if(draft[key]!==c[key])x[key]=draft[key];
-          if(draft.ManualMeasurementDates?.length||!real.ManualMeasurementDates?.length)x.ManualMeasurementDates=draft.ManualMeasurementDates;
-          if(Array.isArray(draft.MeasurementDateExclusions)){
-            const selectedDates=new Set(companyDateRows.map(companyIsoDate).filter(Boolean));
-            x.MeasurementDateExclusions=dfV120633DateList([...(real.MeasurementDateExclusions||[]),...draft.MeasurementDateExclusions]).filter(date=>!selectedDates.has(date));
+          const draft=x,real=await dfV73EnsureRealCompany(c);
+          if(!ownsEditor())return;
+          x=companyClone(real);x.ContractOnly=false;promoted=true;
+          for(const key of ['Name','Address','BizNo','Representative','EnvironmentManager','Phone','Email','Industry','Grade','CompanyMemo']){
+            if(String(draft[key]??'')!==String(c[key]??''))x[key]=draft[key];
+          }
+          if(datesChanged){
+            for(const key of ['ManualMeasurementDates','MeasurementDateExclusions']){
+              const original=new Set(c[key]||[]),wanted=new Set(draft[key]||[]),merged=new Set(real[key]||[]);
+              for(const day of original)if(!wanted.has(day))merged.delete(day);
+              for(const day of wanted)if(!original.has(day))merged.add(day);
+              x[key]=dfV120633DateList([...merged]);
+            }
           }
           delete x.ContractId;delete x.ContractNo;delete x.ContractName;
-          if(real.Facilities?.length&&!c.Facilities?.length){
-            facilities=[...companyClone(real.Facilities),...facilities];companyFacilityRebuildCompany(x,facilities);draw();
-            throw Error('연결된 업체의 기존 시설을 함께 불러왔습니다. 입력 내용과 시설을 확인한 뒤 다시 저장해주세요.');
+          // A contract placeholder never supplied the server's facility baseline.
+          // Preserve every owned facility and append only the user's distinct draft IDs.
+          const owned=x.Facilities||[],draftIds=new Set(facilities.map(f=>String(f.Id)));
+          for(const draftFacility of facilities){
+            const persisted=owned.find(f=>String(f.Id)===String(draftFacility.Id));
+            if(persisted)draftFacility.OnlineId=persisted.OnlineId;
           }
+          facilities=facilities.concat(owned.filter(f=>!draftIds.has(String(f.Id))));
           companyFacilityRebuildCompany(x,facilities);
         }
         await dfV68SyncCompany(x,{baseOnly});
+        if(!sameSession())return;
         const real=(companyState.db.Companies||[]).find(z=>String(z.Id)===String(x.Id));
         if(real)Object.assign(real,x);else companyState.db.Companies.push(x);
-        companyState.selectedId=x.Id;companySaveDb();dfV120633MatchCache=null;
-        for(const el of editorBody.querySelectorAll('[data-v75-base]'))el.defaultValue=el.value=String(x[el.dataset.v75Base]??'');
-        companyDateHistory=dfV442CompanyDateHistory(x,companyDateEditorYear);companyDateRows=companyDateHistory.dates.slice();renderDateDraft();
-        facilityListChanged=false;rememberFields();
+        companySaveDb();dfV120633MatchCache=null;
+        if(!ownsEditor())return;
+        companyState.selectedId=x.Id;
         let refreshed=true;try{await dfV73BuildCompanyStatusFromContracts();companyRender();}catch(e){refreshed=false;window.DF_DIAG?.warn('COMPANY-REFRESH','업체 저장 완료 · 후속 목록 갱신 실패',e.code||e.message);}
+        if(!ownsEditor())return;
+        if(needsSiteRebind){
+          // Re-register attachments, photo actions and the half-year editor with the saved site ID.
+          const opened=new Set([...editorBody.querySelectorAll('[data-v399-facility-id][open]')].map(el=>el.dataset.v399FacilityId));
+          const scroll=editorBody.scrollTop;
+          dfV75OpenCompanyEditor(real||x,false);
+          for(const card of editorBody.querySelectorAll('[data-v399-facility-id]'))card.open=opened.has(card.dataset.v399FacilityId);
+          editorBody.scrollTop=scroll;
+        }else if(!baseOnly){
+          // Server verification may have returned facilities another user added during editing.
+          facilities=companyClone(x.Facilities||[]);
+          companyDateHistory=dfV442CompanyDateHistory(x,companyDateEditorYear);companyDateRows=companyDateHistory.dates.slice();
+          facilityListChanged=false;drawn=false;draw();
+        }else{
+          for(const el of editorBody.querySelectorAll('[data-v75-base]'))el.defaultValue=el.value=String(x[el.dataset.v75Base]??'');
+          rememberFields();
+        }
+        const result=editorBody.querySelector('[data-company-save-result]');if(result)result.textContent=baseOnly?'업체정보 저장 완료':'저장 완료 · 시설 '+x.Facilities.length+'개';
         DFCompanySaveGuard.capture(x);const status=document.getElementById('companyOnlineState');if(status){status.textContent=refreshed?'온라인 저장완료':'온라인 저장완료 · 목록 새로고침 필요';status.className='company-online-state '+(refreshed?'ok':'warn');}
       }catch(e){
+        if(!ownsEditor()||e.code==='DF_SITE_CANCELLED')return;
+        if(promoted){facilityListChanged=true;draw();}
         window.DF_DIAG?.warn('COMPANY-SAVE','업체 저장 미완료',String(x.Name||'')+' / '+(e.message||e));
         alert('업체 저장을 완료하지 못했습니다. 입력한 내용은 유지됩니다.\n'+(e.message||e));
       }finally{controls.forEach((el,i)=>el.disabled=disabled[i]);button.disabled=false;button.textContent='저장';}
@@ -6627,7 +6799,13 @@ function dfV79NumOrNull(v){
 function dfV95NormalizeItemCycles(raw,items,defaultCycle){
   const list=[];
   if(Array.isArray(raw)){
-    raw.forEach(x=>{if(x&&typeof x==='object'&&String(x.Item||x.item||'').trim())list.push({Item:String(x.Item||x.item||'').trim(),Cycle:String(x.Cycle||x.cycle||defaultCycle||'반기 1회').trim()})});
+    raw.forEach(x=>{
+      if(!x||typeof x!=='object')return;
+      const item=String(x.Item||x.item||'').trim();if(!item)return;
+      const entry={Item:item,Cycle:String(x.Cycle||x.cycle||defaultCycle||'반기 1회').trim()};
+      if(Object.hasOwn(x,'Limit')||Object.hasOwn(x,'limit'))entry.Limit=x.Limit??x.limit??'';
+      list.push(entry);
+    });
   }else if(raw&&typeof raw==='object'){
     Object.entries(raw).forEach(([item,cycle])=>{if(String(item||'').trim())list.push({Item:String(item).trim(),Cycle:String(cycle||defaultCycle||'반기 1회').trim()})});
   }
@@ -6767,13 +6945,33 @@ async function dfV68SyncCompany(c,{baseOnly=false}={}){
       if(item.renamed)DFCompanySaveGuard.verifyFacilityName(row,item.old.id,item.desired.name);
       DFCompanySaveGuard.facilitySaved(c,item.f,row);
     }
-    for(const item of inserts){item.row.company_id=saved.id;const row=await request(client.from('facilities').insert(item.row).select('*').single(),'시설 추가');DFCompanySaveGuard.facilitySaved(c,item.f,row);}
+    for(const item of inserts){
+      item.row.company_id=saved.id;
+      const matches=row=>!!row?.id&&row.company_id===saved.id&&row.legacy_id===item.row.legacy_id&&
+        Object.entries(item.row).every(([key,value])=>DFCompanySaveGuard.equal(row[key],value));
+      let row;
+      try{row=await request(client.from('facilities').insert(item.row).select('*').single(),'시설 추가');}
+      catch(error){
+        requireSession();
+        // If the write committed but its response was lost, accept only a row
+        // belonging to this site with this draft ID and identical saved fields.
+        row=await request(client.from('facilities').select('*').eq('company_id',saved.id).eq('legacy_id',item.row.legacy_id).maybeSingle(),'추가한 시설 확인');
+        if(!matches(row))throw error;
+      }
+      if(!row?.id||row.company_id!==saved.id||row.legacy_id!==item.row.legacy_id)throw Error('추가한 시설과 사업장 연결을 확인하지 못했습니다.');
+      DFCompanySaveGuard.facilitySaved(c,item.f,row);
+    }
     for(const row of remove){
       const query=DFCompanySaveGuard.conditional(client.from('facilities').delete().eq('company_id',saved.id).eq('id',row.id),row,Object.keys(row));
       await request(query.select('id').single(),'삭제한 시설 반영');c._loadedFacilityRows=c._loadedFacilityRows.filter(x=>x.id!==row.id);
     }
     // Facility triggers and linked writers can advance the parent timestamp.
     const rows=await request(client.from('facilities').select('*').eq('company_id',saved.id),'저장한 시설 확인');
+    for(const item of inserts){
+      const inserted=rows.find(r=>r.id===item.f.OnlineId&&r.company_id===saved.id&&r.legacy_id===item.row.legacy_id);
+      if(!inserted||DFCompanySaveGuard.facilityName(inserted)!==String(item.row.name||'').trim())
+        throw Error('추가한 시설을 서버에서 다시 확인하지 못했습니다. 업체와 입력 내용을 확인한 뒤 다시 저장해주세요.');
+    }
     for(const item of updates.filter(x=>x.renamed))DFCompanySaveGuard.verifyFacilityName(rows.find(r=>r.id===item.old.id),item.old.id,item.desired.name);
     const latest=await request(client.from('companies').select('*').eq('id',saved.id).single(),'저장한 업체 확인');
     DFCompanySaveGuard.finish(c,latest,rows);

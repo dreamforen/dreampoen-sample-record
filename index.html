@@ -56,6 +56,16 @@
 <link rel="stylesheet" href="outgoing_letters.css?v=472">
 <link rel="stylesheet" href="contract_editor.css?v=421">
 <link rel="stylesheet" href="sample_record_teams.css?v=430">
+<style>
+#dfRegisteredSiteFinder[hidden] {display:none}
+#dfFacilitySiteChoice {box-sizing:border-box;width:min(520px,94vw);max-height:85dvh;margin:auto;padding:22px;border:1px solid #b9cdd2;border-radius:10px;background:#fff;color:#263d46}
+#dfFacilitySiteChoice::backdrop {background:#19333d55}
+#dfFacilitySiteChoice h2 {margin:0;font-size:19px}
+#dfFacilitySiteChoice p {margin:8px 0 16px;font-size:14px}
+#dfFacilitySiteChoice label {display:grid;gap:6px;font-weight:600}
+#dfFacilitySiteChoice select {width:100%;padding:7px;border:1px solid #adc3cc;border-radius:5px;background:#fff;font:inherit}
+#dfFacilitySiteChoice footer {display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+</style>
 </head>
 
 <body class="df-auth-locked">
@@ -262,6 +272,7 @@
       <div class="v75-company-head-actions">
         <span id="companyOnlineState" class="v75-state">온라인 DB</span>
         <span id="companyContractFilterState" class="v75-state">계약DB 연결중</span>
+        <button type="button" id="dfRegisteredSiteFinder" class="company-btn secondary" hidden>등록 사업장 찾기</button>
         <button type="button" class="company-btn secondary" id="companyOnlineRefresh">새로고침</button>
         <button type="button" class="company-btn primary" id="companyAddBtn">+ 업체 추가</button>
       </div>
@@ -1019,7 +1030,7 @@
 <script src="menu_permissions.js?v=456"></script>
 <script src="contract_multisite_scope.js?v=contract396"></script>
 <script src="contract_multisite.js?v=contract396"></script>
-<script src="contract_sites.js?v=453"></script>
+<script src="contract_sites.js?v=478"></script>
 <script src="contract_workflow_model.js?v=457"></script>
 <script src="contract_editor.js?v=457"></script>
 <script src="contract_facilities.js?v=414"></script>
@@ -1043,7 +1054,8 @@
 <script src="bid_analysis_sources.js?v=bid-analysis-20261125"></script>
 <script src="bid_analysis.js?v=bid-444"></script>
 <script src="company_document_upload.js?v=462"></script>
-<script src="app.js?v=464"></script>
+<script src="app.js?v=478"></script>
+<script src="company_directory.js?v=478"></script>
 <script src="erp_import_model.js?v=erp357"></script>
 <script src="erp_transaction_identity.js?v=erp357"></script>
 <script src="erp_file_router.js?v=erp357"></script>
