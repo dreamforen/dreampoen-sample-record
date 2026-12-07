@@ -478,38 +478,98 @@ function dfHide(){document.getElementById('dfCloudOverlay').hidden=true;dfUnlock
 function dfStatus(t,s=''){const b=document.getElementById('dfCloudStatus'),x=document.getElementById('dfCloudStatusText');if(x)x.textContent=t;if(b)b.className='df-cloud-status'+(s?' '+s:'')}
 function dfShowSession(){const box=document.getElementById('dfUserSession'),name=document.getElementById('dfUserSessionName');if(box)box.hidden=false;if(name)name.textContent=dfCloudProfile?.name||dfCloudUser?.email||'사용자'}
 function dfHideSession(){dfV71CloseCompanyFilePreview();const box=document.getElementById('dfUserSession');if(box)box.hidden=true}
-async function dfLoadActiveProfile(user){
-  const p=await dfSupabase.from('profiles').select('*').eq('id',user.id).maybeSingle();
+let dfAuthGeneration=0;
+function dfAuthStage(stage){window.dispatchEvent(new CustomEvent('df-auth-progress',{detail:{stage}}));}
+function dfAuthCurrent(client,generation){return client===dfSupabase&&generation===dfAuthGeneration;}
+async function dfAuthWait(operation,stage,limit=12000){
+  const controller=new AbortController();
+  let timer;
+  try{
+    return await Promise.race([Promise.resolve().then(()=>operation(controller.signal)),new Promise((_,reject)=>{
+      timer=setTimeout(()=>{
+        reject(Object.assign(Error(stage+' 시간이 길어지고 있습니다.'),{code:'DF_AUTH_WAIT'}));
+        controller.abort();
+      },limit);
+    })]);
+  }finally{clearTimeout(timer);}
+}
+function dfSessionRetry(show=false,reload=false){
+  let button=document.getElementById('dfSessionRetry');
+  if(!button&&show){
+    button=document.createElement('button');button.id='dfSessionRetry';button.type='button';
+    button.className='company-btn secondary';
+    document.getElementById('dfLoginMessage').insertAdjacentElement('afterend',button);
+  }
+  if(!button)return;
+  button.hidden=!show;
+  if(show){
+    button.textContent=reload?'페이지 다시 열기':'저장된 로그인 다시 확인';
+    button.onclick=()=>{if(reload)location.reload();else void dfBoot();};
+  }
+}
+async function dfLoadActiveProfile(user,client){
+  const p=await dfAuthWait(signal=>client.from('profiles').select('*').eq('id',user.id).abortSignal(signal).maybeSingle(),'직원 권한 확인');
   if(p.error)throw p.error;
   if(!p.data)throw Object.assign(Error('회원 프로필이 아직 생성되지 않았습니다. 관리자에게 문의하세요.'),{code:'DF_PROFILE_MISSING'});
+  if(p.data.id!==user.id)throw Error('현재 로그인 계정의 직원 정보를 확인하지 못했습니다.');
   if(p.data.retired_at)throw Object.assign(Error('삭제 처리된 직원 계정입니다. 관리자에게 문의하세요.'),{code:'DF_PROFILE_DISABLED'});
   if(!p.data.active)throw Object.assign(Error('관리자 승인 대기 중인 계정입니다.'),{code:'DF_PROFILE_DISABLED'});
   return p.data;
 }
-async function dfCompleteLogin(user){
-  const profile=await dfLoadActiveProfile(user);
+async function dfCompleteLogin(user,client,generation){
+  dfAuthStage('profile');
+  const profile=await dfLoadActiveProfile(user,client);
+  if(!dfAuthCurrent(client,generation))return;
+  dfAuthStage('storage');
   const storageChanged=window.DF_COMPANY_STORAGE?.status().owner!==(dfCfg()?.url+'|'+user.id);
   if(window.DF_COMPANY_STORAGE)await window.DF_COMPANY_STORAGE.activate(user.id,dfCfg()?.url||'');
+  if(!dfAuthCurrent(client,generation))return;
   dfCloudProfile=profile;dfCloudUser=user;dfApplyRoleAccess(profile);dfStatus('온라인 연결됨 · '+user.email+dfAuthStorageNote(),'online');dfShowSession();
   if(storageChanged&&window.DF_COMPANY_STORAGE){currentRecordId=null;analysisSelectedRecordId=null;loadAnalysisRecord(null,{preserveLab:false});dfRestoreWorkingDraft();await window.DF_COMPANY_ARCHIVE?.activate();}
+  if(!dfAuthCurrent(client,generation))return;
   dfHide();
-  // v112.7: 새 로그인은 홈, 새로고침은 직전 화면 유지.
-  setTimeout(()=>window.dfV1101OpenRoleHome?.(false),0);
-  setTimeout(()=>{try{window.dfRepositorySync?.({quiet:true})}catch(e){console.warn('자료실 초기 동기화',e)}},350);
+  setTimeout(()=>{if(dfAuthCurrent(client,generation))window.dfV1101OpenRoleHome?.(false);},0);
+  setTimeout(()=>{if(dfAuthCurrent(client,generation))try{window.dfRepositorySync?.({quiet:true})}catch(e){console.warn('자료실 초기 동기화',e)}},350);
+}
+async function dfAuthFailure(error,client,generation,manual,signInUncertain=false){
+  if(!dfAuthCurrent(client,generation))return;
+  dfCloudUser=null;dfCloudProfile=null;dfHideSession();dfStatus('로그인 상태 확인 필요');
+  const disabled=/^DF_PROFILE_/.test(error?.code||'');
+  let reload=signInUncertain;
+  if(disabled){
+    dfLogin(error.message,'bad');
+    try{await dfAuthWait(()=>client.auth.signOut(),'로그아웃 처리');}
+    catch{reload=true;}
+    if(!dfAuthCurrent(client,generation))return;
+  }
+  const message=manual?dfLoginErrorText(error):error?.message||'저장된 로그인 상태를 확인하지 못했습니다.';
+  dfLogin(message+(reload?' 페이지를 다시 열어 계정 상태를 확인해 주세요.':''),'bad');
+  dfSessionRetry(!disabled||reload,reload||!client);
+  if(reload||!client){const button=document.getElementById('dfLoginBtn');button.dataset.sessionReload='1';button.disabled=true;}
+  window.DF_DIAG?.warn('SESSION','로그인 상태 확인 실패',error?.code||'SESSION_ERROR');
 }
 async function dfBoot(){
-  dfLockApp();const c=dfCfg();
-  if(!dfValid(c)){dfStatus('온라인 DB 설정 필요');dfSetup();return}
+  const generation=++dfAuthGeneration,c=dfCfg(),login=document.getElementById('dfLoginBtn');
+  delete login.dataset.sessionReload;dfSessionRetry();dfLockApp();dfAuthStage('session');
+  if(!dfValid(c)){dfStatus('온라인 DB 설정 필요');dfSetup();return;}
+  login.disabled=true;
+  dfMsg('dfLoginMessage','저장된 로그인을 확인하고 있습니다.');
+  let client=dfSupabase;
   try{
-    dfSupabase=dfClient(c);
-    const authStorage=dfAuthStorageByClient.get(dfSupabase);
-    await authStorage?.ready();
-    const remember=document.getElementById('dfRememberLogin');if(remember)remember.checked=authStorage?.remembered()!==false;
-    const {data:{session},error}=await dfSupabase.auth.getSession();if(error)throw error;
-    if(session?.user){
-      try{await dfCompleteLogin(session.user)}catch(e){if(/^DF_PROFILE_/.test(e.code||''))await dfSupabase.auth.signOut();dfCloudUser=null;dfCloudProfile=null;dfHideSession();dfStatus('로그인 상태 확인 필요');dfLogin(e.message,'bad');window.DF_DIAG?.warn('SESSION','프로필 확인 실패 · 일시적 조회 오류는 세션 유지',e.code||e.message)}
-    }else{dfStatus('DB 연결됨 · 로그인 필요');dfLogin()}
-  }catch(e){dfStatus('온라인 DB 연결 오류','error');dfSetup();dfMsg('dfSetupMessage','연결 실패: '+e.message,'bad')}
+    client=dfSupabase=dfClient(c);
+    const authStorage=dfAuthStorageByClient.get(client);
+    const result=await dfAuthWait(async signal=>{
+      await authStorage?.ready();
+      if(signal.aborted||!dfAuthCurrent(client,generation))return null;
+      const remember=document.getElementById('dfRememberLogin');if(remember)remember.checked=authStorage?.remembered()!==false;
+      return client.auth.getSession();
+    },'저장된 로그인 확인');
+    if(!dfAuthCurrent(client,generation)||!result)return;
+    if(result.error)throw result.error;
+    if(result.data.session?.user){await dfCompleteLogin(result.data.session.user,client,generation);}
+    else{dfMsg('dfLoginMessage','');dfStatus('로그인 필요');dfLogin();}
+  }catch(error){await dfAuthFailure(error,client,generation,false);}
+  finally{if(dfAuthCurrent(client,generation)&&client&&!login.dataset.sessionReload)login.disabled=false;}
 }
 document.addEventListener('DOMContentLoaded',()=>{
   dfLockApp();
@@ -519,11 +579,28 @@ document.addEventListener('DOMContentLoaded',()=>{
   document.getElementById('dfBackToSetup')?.addEventListener('click',dfSetup);
   document.getElementById('dfGoSignup')?.addEventListener('click',dfSignup);
   document.getElementById('dfGoLogin')?.addEventListener('click',()=>dfLogin());
-  document.getElementById('dfLoginBtn')?.addEventListener('click',async()=>{const email=document.getElementById('dfLoginEmail').value.trim(),password=document.getElementById('dfLoginPassword').value;if(!email||!password){dfMsg('dfLoginMessage','이메일과 비밀번호를 입력하세요.','bad');return}try{dfMsg('dfLoginMessage','로그인 중...');try{sessionStorage.removeItem('dreampoen_current_view_v1101')}catch(_){}await dfAuthStorageByClient.get(dfSupabase)?.setRemember(document.getElementById('dfRememberLogin')?.checked!==false);const {data,error}=await dfSupabase.auth.signInWithPassword({email,password});if(error)throw error;await dfCompleteLogin(data.user)}catch(e){if(/^DF_PROFILE_/.test(e.code||''))try{await dfSupabase.auth.signOut()}catch(_){ }dfMsg('dfLoginMessage',dfLoginErrorText(e),'bad')}});
+  document.getElementById('dfLoginBtn')?.addEventListener('click',async event=>{
+    const button=event.currentTarget,email=document.getElementById('dfLoginEmail').value.trim(),password=document.getElementById('dfLoginPassword').value;
+    if(!email||!password){dfMsg('dfLoginMessage','이메일과 비밀번호를 입력하세요.','bad');return;}
+    const client=dfSupabase,generation=++dfAuthGeneration;let signingIn=false;
+    dfSessionRetry();button.disabled=true;
+    try{
+      dfMsg('dfLoginMessage','로그인 중...');try{sessionStorage.removeItem('dreampoen_current_view_v1101')}catch(_){}
+      await dfAuthWait(()=>dfAuthStorageByClient.get(client)?.setRemember(document.getElementById('dfRememberLogin')?.checked!==false),'로그인 설정 확인');
+      if(!dfAuthCurrent(client,generation))return;
+      signingIn=true;
+      const {data,error}=await dfAuthWait(()=>client.auth.signInWithPassword({email,password}),'로그인 응답 확인',30000);
+      signingIn=false;
+      if(!dfAuthCurrent(client,generation))return;
+      if(error)throw error;
+      await dfCompleteLogin(data.user,client,generation);
+    }catch(error){await dfAuthFailure(error,client,generation,true,signingIn&&error?.code==='DF_AUTH_WAIT');}
+    finally{if(dfAuthCurrent(client,generation)&&!button.dataset.sessionReload)button.disabled=false;}
+  });
   document.getElementById('dfLoginPassword')?.addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('dfLoginBtn')?.click()});
   document.getElementById('dfSignupBtn')?.addEventListener('click',async()=>{const name=document.getElementById('dfSignupName').value.trim(),email=document.getElementById('dfSignupEmail').value.trim(),pw=document.getElementById('dfSignupPassword').value,pw2=document.getElementById('dfSignupPassword2').value;if(!name||!email||!pw||!pw2){dfMsg('dfSignupMessage','이름, 이메일, 비밀번호를 모두 입력하세요.','bad');return}if(pw.length<6){dfMsg('dfSignupMessage','비밀번호는 6자 이상 입력하세요.','bad');return}if(pw!==pw2){dfMsg('dfSignupMessage','비밀번호 확인이 일치하지 않습니다.','bad');return}try{dfMsg('dfSignupMessage','회원가입 처리 중...');const {data,error}=await dfSupabase.auth.signUp({email,password:pw,options:{data:{name}}});if(error)throw error;if(data.session){await dfSupabase.auth.signOut()}dfMsg('dfSignupMessage','가입 신청 완료 ✓ 인증메일을 확인한 뒤 관리자 승인을 기다려주세요.','ok')}catch(e){dfMsg('dfSignupMessage','회원가입 실패: '+e.message,'bad')}});
   document.getElementById('dfForgotPassword')?.addEventListener('click',async()=>{const email=document.getElementById('dfLoginEmail').value.trim();if(!email){dfMsg('dfLoginMessage','먼저 이메일 주소를 입력한 뒤 비밀번호 찾기를 눌러주세요.','bad');return}try{const redirectTo=location.protocol==='http:'||location.protocol==='https:'?location.href.split('#')[0]:undefined;const opts=redirectTo?{redirectTo}:undefined;const {error}=await dfSupabase.auth.resetPasswordForEmail(email,opts);if(error)throw error;dfMsg('dfLoginMessage','비밀번호 재설정 메일을 보냈습니다. 이메일을 확인해주세요.','ok')}catch(e){dfMsg('dfLoginMessage','재설정 메일 전송 실패: '+e.message,'bad')}});
-  document.getElementById('dfLogoutBtn')?.addEventListener('click',async()=>{try{await window.DF_COMPANY_STORAGE?.flush();await dfSupabase?.auth.signOut();await window.DF_COMPANY_STORAGE?.deactivate();}catch(error){alert(error.message);return;}{try{sessionStorage.removeItem('dreampoen_current_view_v1101')}catch(e){}dfCloudUser=null;dfCloudProfile=null;dfHideSession();dfStatus('DB 연결됨 · 로그인 필요');dfLogin('로그아웃되었습니다.','ok')}});
+  document.getElementById('dfLogoutBtn')?.addEventListener('click',async()=>{try{await window.DF_COMPANY_STORAGE?.flush();++dfAuthGeneration;await dfSupabase?.auth.signOut();await window.DF_COMPANY_STORAGE?.deactivate();}catch(error){alert(error.message);return;}{try{sessionStorage.removeItem('dreampoen_current_view_v1101')}catch(e){}dfCloudUser=null;dfCloudProfile=null;dfHideSession();dfStatus('DB 연결됨 · 로그인 필요');dfLogin('로그아웃되었습니다.','ok')}});
   dfBoot();
 });
 
