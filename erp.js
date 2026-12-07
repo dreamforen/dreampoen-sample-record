@@ -268,10 +268,10 @@
     return `<details class="erp-txn-more" data-manual-bank-evidence><summary>통장 원본 연결 확인</summary><small>${details}</small><small>확인 ${esc(manualStamp(link.at)||'일시 미등록')}<br>${esc(link.reason||'')}</small>${bank?.updated_at&&permit('update')?'<label>다시 확인하는 사유<input type="text" data-bank-reopen-reason maxlength="1000" placeholder="두 글자 이상 입력해주세요."></label><button type="button" class="company-btn secondary" data-bank-reopen data-df-menu-module="billing" data-df-menu-action="update" data-df-menu-legacy="true">통장 대조 다시 확인</button><small role="status" data-bank-reopen-status></small>':''}</details>`;
   }
   const manualCreateRpc='df_erp_create_manual_receipt_v367',manualSaveRpc='df_erp_save_manual_settlement';
-  const pendingManualRequests=new Map();
+  const pendingManualRequests=new Map(),manualWrites=new Map();
   const manualCheckpointKey=(client,actor,customer)=>'df-erp-manual-v479:'+JSON.stringify([client.supabaseUrl||'',actor,customer]);
   function manualCheckpoint(key,request){
-    if(request)pendingManualRequests.set(key,request);else pendingManualRequests.delete(key);
+    if(request)pendingManualRequests.set(key,request);else{pendingManualRequests.delete(key);manualWrites.delete(key);}
     try{if(request)sessionStorage.setItem(key,JSON.stringify(request));else sessionStorage.removeItem(key);}catch{/* In-memory recovery is available if browser storage is disabled. */}
     const check=el('dfErpDetailModal')?.querySelector('[data-manual-checkpoint]');
     if(check?.dataset.manualCheckpoint===key)check.hidden=!request;
@@ -282,17 +282,55 @@
     return [manualCreateRpc,manualSaveRpc].includes(value?.rpc)&&value.payload?.p_customer_key===customerKeyValue&&value.payload.p_request_id?value:null;
   }
   async function manualResponse(query,readOnly){
-    const controller=readOnly?new AbortController():null;let timer;
+    const controller=new AbortController();let timer;
     try{
       const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{
-        reject(Error('서버 응답이 지연되고 있습니다.'));controller?.abort();
-      },15000);});
-      const result=await Promise.race([controller&&query.abortSignal?query.abortSignal(controller.signal):query,deadline]);
+        reject(Object.assign(Error('서버 응답 시간이 초과됐습니다.'),{code:'DF_TIMEOUT'}));controller.abort();
+      },readOnly?15000:75000);});
+      const result=await Promise.race([query.abortSignal?query.abortSignal(controller.signal):query,deadline]);
       if(result.error)throw Object.assign(new Error(result.error.message||'서버 응답을 확인하지 못했습니다.'),{code:result.error.code,httpStatus:result.status});
       return result.data;
     }finally{clearTimeout(timer);}
   }
   const manualRpc=(client,name,values)=>manualResponse(client.rpc(name,values),name==='df_erp_manual_settlement_context');
+  function startManualWrite(key,client,request,retry){
+    const previous=manualWrites.get(key);
+    if(previous&&!previous.done)return previous;
+    const write={id:request.payload.p_request_id,started:Date.now(),retry,done:false,data:null,error:null};
+    manualWrites.set(key,write);
+    write.complete=(async()=>{
+      try{write.data=await manualRpc(client,request.rpc,request.payload);}
+      catch(error){write.error=error;}
+      finally{write.done=true;}
+    })();
+    return write;
+  }
+  function manualErrorCode(error){
+    const code=String(error?.code||'');
+    if(/^(?:[0-9A-Z]{5}|PGRST\d{3}|DF_TIMEOUT)$/.test(code))return code;
+    if(/서버 응답이 지연되어|시간.*초과|timed? ?out/i.test(error?.message||''))return 'DF_TIMEOUT';
+    if(error?.httpStatus>=100)return 'HTTP '+error.httpStatus;
+    return 'NETWORK';
+  }
+  function manualLockError(error){
+    return /^(55P03|40P01)$/.test(error?.code)||error?.code==='40001'&&/저장이 진행 중|could not serialize|lock/i.test(error.message);
+  }
+  function manualDiagnostic(error,rpc){
+    const code=manualErrorCode(error),raw=error?.message||'';
+    let message;
+    if(manualLockError(error))message='다른 거래가 입금 원장을 사용 중이어서 이번 저장 요청이 중단됐습니다.';
+    else if(code==='57014')message='데이터베이스가 처리 중인 요청을 취소했습니다.';
+    else if(code==='42501'||code==='HTTP 403')message='이 계정에 필요한 ERP 권한이 없습니다.';
+    else if(code==='PGRST301'||code==='HTTP 401')message='로그인 세션을 다시 확인해주세요.';
+    else if(code==='PGRST202')message=rpc===manualCreateRpc?'실제 입금 등록 함수가 없습니다. 89번 SQL 적용 상태를 확인해주세요.':'수동 입금처리 함수가 없습니다. 83번 SQL 적용 상태를 확인해주세요.';
+    else if(/ERP_MANUAL_RECEIPT_DUPLICATE|ERP_MANUAL_BANK_EXISTS/.test(raw))message='같은 날짜와 금액의 입금이 원장에 있습니다. 기존 입금내역에서 업체 연결을 확인해주세요.';
+    else if(code==='40001')message='계산서·입금 내역이 변경돼 서버가 저장을 중단했습니다. 최신 내역을 확인해주세요.';
+    else if(code==='DF_TIMEOUT'||/지연|timed? ?out/i.test(raw))message='제한 시간 안에 서버의 처리 결과를 받지 못했습니다.';
+    else if(code==='NETWORK'||code.startsWith('08'))message='서버 연결이 끊겨 처리 결과를 받지 못했습니다.';
+    else if(code==='P0001'&&/^(실제 입금|수동 처리|같은 업체|입금을 등록할|통장의 실제|원 단위|계산서의|이미 연결|[0-9]+번 )/.test(raw)&&/^[가-힣A-Za-z0-9· ,.…\-]{1,200}$/.test(raw))message=raw;
+    else message='서버가 요청 오류를 반환했습니다.';
+    return message+' ('+code+')';
+  }
   function manualSaveProof(payment,request,actor){
     const p=request.payload,direct=request.rpc===manualCreateRpc;
     if(payment?.unique_key!==(direct?'PAY:MANUAL:367:'+p.p_request_id:p.p_payment_key))return '';
@@ -331,7 +369,7 @@
       const retained=state.payments.filter(row=>!scoped||row.status!=='matched'||row.matched_customer_key!==customerKeyValue);
       const currentPayments=new Map(retained.map(row=>[row.unique_key,row]));
       payments.forEach(row=>currentPayments.set(row.unique_key,row));
-      currentPayments.set(saved.unique_key,saved);
+      if(saved)currentPayments.set(saved.unique_key,saved);
       state.payments=[...currentPayments.values()];
       if(scoped)state.invoices=state.invoices.filter(row=>row.customer_key!==customerKeyValue).concat(context.invoices);
       if(loadedActor===actor)++loadEpoch;
@@ -343,55 +381,81 @@
         request.payload.p_enabled?'확인한 입금을 수동 반영했습니다.':'수동 입금처리를 취소했습니다.';
       setStatus(message,proof==='changed');
     };
-    const rejected=error=>/^(?:[0-9A-Z]{5}|PGRST\d{3})$/.test(error?.code||'')&&!/^(08|40003$)/.test(error.code)&&!(error.httpStatus>=500&&error.code.startsWith('PGRST'));
-    const recover=async(request)=>{
+    const rejected=error=>[401,403].includes(error?.httpStatus)||/^(?:[0-9A-Z]{5}|PGRST\d{3})$/.test(error?.code||'')&&!/^(08|40003$)/.test(error.code)&&!(error.httpStatus>=500&&error.code.startsWith('PGRST'));
+    const recover=(request,send=false)=>{
       if(!current())return;
       const card=modal.querySelector('.company-modal'),p=request.payload,direct=request.rpc===manualCreateRpc;
-      card.innerHTML=`<div class="company-modal-head"><h2>수동 입금처리 결과 확인</h2><button type="button" class="company-modal-close" aria-label="닫기">×</button></div><div class="company-modal-body"><p>${esc(state.customers.find(c=>c.customer_key===customerKeyValue)?.company_name||customerKeyValue)} · ${direct?esc(p.p_payment_date)+' · '+esc(p.p_depositor_name)+' · ':''}${p.p_enabled===false?'수동처리 취소':money(p.p_amount)}</p><p>사유 · ${esc(p.p_reason)}</p><p role="status" data-manual-error></p><button type="button" class="company-btn secondary" data-manual-refresh>저장 결과 다시 확인</button> <button type="button" class="company-btn primary" data-manual-retry disabled>같은 요청 재시도</button></div>`;
+      card.innerHTML=`<div class="company-modal-head"><h2>수동 입금처리 결과 확인</h2><button type="button" class="company-modal-close" aria-label="닫기">×</button></div><div class="company-modal-body"><p>${esc(state.customers.find(c=>c.customer_key===customerKeyValue)?.company_name||customerKeyValue)} · ${direct?esc(p.p_payment_date)+' · '+esc(p.p_depositor_name)+' · ':''}${p.p_enabled===false?'수동처리 취소':money(p.p_amount)}</p><p>사유 · ${esc(p.p_reason)}</p><p role="status" data-manual-error></p><button type="button" class="company-btn secondary" data-manual-refresh>저장 결과 다시 확인</button> <button type="button" class="company-btn primary" data-manual-retry disabled>같은 요청 재시도</button><p><small>요청번호 ${esc(p.p_request_id)}</small></p></div>`;
       const status=card.querySelector('[data-manual-error]'),check=card.querySelector('[data-manual-refresh]'),retry=card.querySelector('[data-manual-retry]');
-      // Closing a pending transaction keeps its original request for reconciliation on reopening.
-      modal._erpRequestClose=close;card.querySelector('.company-modal-close').onclick=close;
-      let busy=false,serverError=null;
-      async function verify(resend=false){
-        if(busy||!current())return;
-        if(resend&&(!requireAction('update')||(direct&&!requireAction('create'))))return;
-        busy=true;check.disabled=true;retry.disabled=true;let mayRetry=false;
+      const visible=()=>current()&&status.isConnected;
+      let readVersion=0,slowTimer,write=manualWrites.get(checkpointKey);
+      const stop=()=>{clearTimeout(slowTimer);++readVersion;};
+      modal._erpRequestClose=()=>{stop();close();};card.querySelector('.company-modal-close').onclick=modal._erpRequestClose;
+      const writeMessage=()=>{
+        if(write?.error)return '저장 응답 · '+manualDiagnostic(write.error,request.rpc)+' ';
+        if(write&&!write.done)return '저장 요청을 보냈고 서버의 응답을 기다리고 있습니다. ';
+        if(write?.done)return '서버 응답에서 입금 반영을 확인하지 못했습니다. ';
+        return '';
+      };
+      async function verify(){
+        if(!visible())return;
+        const version=++readVersion,valid=()=>visible()&&readVersion===version;
+        check.disabled=true;retry.disabled=true;
+        status.textContent=writeMessage()+'원장에서 저장 이력을 조회하고 있습니다…';
         try{
-          if(resend){
-            status.textContent='같은 요청번호로 저장 결과를 확인하고 있습니다…';
-            try{
-              const data=await manualRpc(client,request.rpc,p);if(!current())return;
-              const proof=manualSaveProof(data?.payment,request,actor);
-              if(proof){finish(data.payment,request,proof,data.context);return;}
-            }catch(error){if(!current())return;serverError=rejected(error)?error:null;}
-          }
-          status.textContent='입금 원장에서 이 요청의 저장 결과를 확인하고 있습니다…';
-          const context=await readContext();if(!current())return;
+          const context=await readContext();if(!valid())return;
           const key=direct?'PAY:MANUAL:367:'+p.p_request_id:p.p_payment_key;
           let saved=context.payments.find(row=>row.unique_key===key);
-          if(!saved&&serverError){
-            // The scoped context omits payments that were excluded or reassigned after this request.
+          const serverError=write?.error;
+          if(!saved&&write?.retry&&serverError&&rejected(serverError)){
+            // Resolve an audited receipt even if it was later excluded or reassigned.
             saved=await manualResponse(client.from('erp_payments').select('*').eq('unique_key',key).maybeSingle(),true);
-            if(!current())return;
+            if(!valid())return;
           }
           const proof=manualSaveProof(saved,request,actor);
-          if(proof){finish(saved,request,proof,context);return;}
-          const blockedResult=serverError?errorMessage(serverError,request.rpc):'';
-          const lockConflict=/^(55P03|40P01|57014)$/.test(serverError?.code)||serverError?.code==='40001'&&/저장이 진행 중|could not serialize|lock/i.test(blockedResult);
-          if(serverError&&!lockConflict){
-            manualCheckpoint(checkpointKey,null);
+          if(proof){stop();finish(saved,request,proof,context);return;}
+          // A success received while the dialog was closed proves the request committed,
+          // even if an operator subsequently moved or excluded the payment.
+          if(manualSaveProof(write?.data?.payment,request,actor)){stop();finish(saved,request,'changed',context);return;}
+          if(serverError&&rejected(serverError)&&!manualLockError(serverError)&&serverError.code!=='57014'){
+            const explanation=manualDiagnostic(serverError,request.rpc)+' · 요청번호 '+p.p_request_id;
             const original={mode:direct?'direct':'existing',invoice:p.p_invoice_key,payment:p.p_payment_key||'',amount:p.p_amount,directAmount:p.p_amount,paymentDate:p.p_payment_date,depositorName:p.p_depositor_name,confirmed:p.p_confirmed,reason:p.p_reason};
-            await manualSettlementModal(customerKeyValue,request.invoiceKey,request.cancelKey,original,context);
-            const message=modal.querySelector('[data-manual-error]');
-            if(message&&actor===actorId()&&client===dfSupabase)message.textContent=blockedResult;
+            stop();manualCheckpoint(checkpointKey,null);
+            const next=manualSettlementModal(customerKeyValue,request.invoiceKey,request.cancelKey,original,context),nextToken=modal._erpManualToken;
+            await next;
+            if(nextToken===modal._erpManualToken&&actor===actorId()&&client===dfSupabase&&!modal.hidden){
+              const message=modal.querySelector('[data-manual-error]')||modal.querySelector('.company-modal-body');
+              if(message)message.textContent=explanation;
+            }
             return;
           }
-          status.textContent=(blockedResult?blockedResult+' ':'')+'아직 이 요청의 저장 이력이 확인되지 않았습니다. 다시 조회하거나 같은 요청번호로 재시도할 수 있습니다.';
-          mayRetry=true;
-        }catch(error){if(current())status.textContent='입금 원장을 확인하지 못했습니다. '+errorMessage(error)+' 연결 후 저장 결과를 다시 확인해주세요.';}
-        finally{busy=false;if(current()){check.disabled=false;retry.disabled=!mayRetry;}}
+          const active=write&&!write.done;
+          status.textContent=writeMessage()+'원장 조회 결과, 이 요청의 저장 이력은 아직 없습니다. '+(active?'서버 응답이 도착하면 다시 확인합니다.':'같은 요청번호로 재시도할 수 있습니다.');
+          retry.disabled=!!active;
+        }catch(error){if(valid())status.textContent=writeMessage()+'원장 조회 실패 · '+manualDiagnostic(error,'df_erp_manual_settlement_context')+' 연결 후 저장 결과를 다시 확인해주세요.';}
+        finally{if(valid())check.disabled=false;}
       }
-      check.onclick=()=>verify();retry.onclick=()=>verify(true);await verify();
+      function observe(activeWrite,reopened=false){
+        write=activeWrite;clearTimeout(slowTimer);++readVersion;
+        retry.disabled=true;check.disabled=false;status.textContent='저장 중… 서버 응답을 기다리고 있습니다.';
+        if(!write.done)slowTimer=setTimeout(verify,Math.max(0,15000-(Date.now()-write.started)));
+        write.complete.then(()=>{
+          if(!visible()||write!==activeWrite)return;
+          clearTimeout(slowTimer);++readVersion;
+          const data=write.data,proof=manualSaveProof(data?.payment,request,actor);
+          if(proof&&!reopened){finish(data.payment,request,proof,data.context);return;}
+          void verify();
+        });
+      }
+      function submitWrite(retryAttempt){
+        if(!visible()||write&&!write.done||!requireAction('update')||direct&&!requireAction('create'))return;
+        observe(startManualWrite(checkpointKey,client,request,retryAttempt));
+      }
+      check.onclick=()=>{if(!check.disabled)void verify();};
+      retry.onclick=()=>{if(!retry.disabled)submitWrite(true);};
+      if(send)submitWrite(false);
+      else if(write?.id===p.p_request_id)observe(write,true);
+      else{write=null;void verify();}
     };
     try{
       const pending=readManualCheckpoint(checkpointKey,customerKeyValue);
@@ -480,14 +544,9 @@
           if(pending){await recover(pending);return;}
           request={rpc:direct?manualCreateRpc:manualSaveRpc,payload:{...values,p_request_id:crypto.randomUUID()},invoiceKey:invoiceKeyValue,cancelKey:cancelPaymentKey};
           manualCheckpoint(checkpointKey,request);
-          saving=true;lock(true);errorBox.textContent='저장 중…';
-          const data=await manualRpc(client,request.rpc,request.payload);if(!current())return;
-          const proof=manualSaveProof(data?.payment,request,actor);
-          if(proof)finish(data.payment,request,proof,data.context);else await recover(request);
+          saving=true;lock(true);recover(request,true);
         }catch(error){
           if(!current())return;
-          if(request&&!rejected(error)){await recover(request);return;}
-          if(request)manualCheckpoint(checkpointKey,null);
           errorBox.textContent=errorMessage(error,request?.rpc);lock(false);
         }
         finally{saving=false;}
