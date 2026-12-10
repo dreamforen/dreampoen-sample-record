@@ -8,7 +8,7 @@
  const clean=value=>String(value??'').trim();
  function session(){try{return {client:typeof dfSupabase!=='undefined'?dfSupabase:null,userId:typeof dfCloudUser!=='undefined'?dfCloudUser?.id||'':''};}catch(_){return {client:null,userId:''};}}
  function legacy(action){try{return action==='view'||dfCloudProfile?.role==='admin'||dfCloudProfile?.access_permissions?.quality_edit===true;}catch(_){return action==='view';}}
- function can(action){const me=session();try{if(typeof dfCloudProfile!=='undefined'&&dfCloudProfile?.active===false)return false;}catch(_){}return !!me.userId&&!!me.client&&(typeof global.dfMenuCan==='function'?global.dfMenuCan('doc-hub',action,()=>legacy(action)):legacy(action));}
+ function can(action){const me=session();try{if(typeof dfCloudProfile!=='undefined'&&dfCloudProfile?.active===false)return false;}catch(_){}return !!me.userId&&!!me.client&&(typeof global.dfMenuCan==='function'?global.dfMenuCan('official-test-methods',action,()=>global.dfMenuCan('doc-hub',action,()=>legacy(action))):legacy(action));}
  const repo=()=>M().repository({getSession:session,can});
  function ticket(){return {epoch:S.epoch,actor:S.actor,client:S.client};}
  function valid(t){const me=session();return S.opened&&t.epoch===S.epoch&&t.actor===me.userId&&t.client===me.client&&can('view');}

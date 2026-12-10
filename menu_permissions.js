@@ -16,7 +16,52 @@
     ['contract','계약관리·계약문서 작성','영업·회계'],['bid','입찰관리','영업·회계'],['billing','매출·수금 ERP','영업·회계'],['sales-quotes','견적서','영업·회계'],['sales-statements','거래명세서','영업·회계'],['sales-history','영업문서 이력','영업·회계'],['sales-prices','단가표','영업·회계'],['sales-settings','영업문서 설정','영업·회계'],
     ['board','게시판','기타'],['settings','환경설정','기타']
   ];
-  var ALIASES = {'measurement-trends':'measurement-reports','filter-labels':'measurement-reports',companies:'company',contracts:'contract',bids:'bid',erp:'billing',reports:'measurement-reports',halfyear:'halfyear-reports',methods:'measurement-methods',lab:'analysis',filter_ledger:'filter-ledger',quality_forms:'quality-forms','official-test-methods':'doc-hub','schedule-add':'schedule',progress:'company'};
+  var ALIASES = {'measurement-trends':'measurement-reports','filter-labels':'measurement-reports',companies:'company',contracts:'contract',bids:'bid',erp:'billing',reports:'measurement-reports',halfyear:'halfyear-reports',methods:'measurement-methods',lab:'analysis',filter_ledger:'filter-ledger',quality_forms:'quality-forms','schedule-add':'schedule',progress:'company'};
+  // 새로 만든 메뉴는 화면에서 자동으로 찾아 권한 목록에 더한다.
+  // (사이드바 메뉴 data-view, 또는 data-df-menu-key를 붙인 버튼)
+  var EXTRA = [], EXTRA_KEYS = {};
+  var KNOWN = {'official-test-methods':['공정시험법','품질문서'],'sales-letters':['발송용 공문','영업·회계']};
+  function allModules(){ return MODULES.concat(EXTRA); }
+  function hasModule(key){ return MODULES.some(function(m){return m[0]===key;}) || !!EXTRA_KEYS[key]; }
+  function labelOf(el){
+    var strong=el.querySelector&&el.querySelector('strong');
+    var text=(strong?strong.textContent:el.textContent)||'';
+    return text.replace(/\s+/g,' ').trim().slice(0,40);
+  }
+  function groupOf(el){
+    if(el.dataset&&el.dataset.dfMenuGroup)return el.dataset.dfMenuGroup;
+    var hub=el.closest&&el.closest('.df-view');
+    var head=hub&&hub.querySelector('h1');
+    if(head)return (head.textContent||'').replace(/\s+/g,' ').trim().slice(0,20);
+    var group=el.closest&&el.closest('.df-nav-group');
+    var parent=group&&group.querySelector('.df-nav-parent span');
+    return parent?(parent.textContent||'').replace(/\s+/g,' ').trim().slice(0,20):'새 메뉴';
+  }
+  function addModule(key,label,group){
+    key=String(key||'').trim();
+    if(!key||hasModule(key)||ADMIN_ONLY.indexOf(key)>=0)return false;
+    var known=KNOWN[key];
+    EXTRA_KEYS[key]=true;EXTRA.push([key,(known&&known[0])||label||key,(known&&known[1])||group||'기타']);
+    return true;
+  }
+  function discover(){
+    var found=false;
+    document.querySelectorAll('[data-df-menu-key]').forEach(function(el){
+      if(addModule(el.dataset.dfMenuKey,el.dataset.dfMenuLabel||labelOf(el),groupOf(el)))found=true;
+    });
+    document.querySelectorAll('.df-nav-item[data-view]').forEach(function(el){
+      var key=canonical(el.dataset.view);
+      if(ALIASES[el.dataset.view])return;
+      if(addModule(key,labelOf(el),groupOf(el)))found=true;
+    });
+    return found;
+  }
+  function registerModules(list){
+    var found=false;
+    (list||[]).forEach(function(m){if(Array.isArray(m)&&addModule(m[0],m[1],m[2]))found=true;});
+    if(found)queueUi();
+    return found;
+  }
   var ADMIN_ONLY = ['employees','settings','leave'];
   var PRESETS = {none:[false,false,false,false,false],read:[true,false,false,false,false],write:[true,true,false,false,false],register:[true,true,false,false,true],edit:[true,true,true,false,false],all:[true,true,true,true,true]};
   var PRESET_NAMES = {inherit:'기존 설정 유지',none:'접근 차단',read:'조회만',write:'작성만',register:'작성·파일등록',edit:'작성·수정',all:'전체 허용',custom:'직접 설정'};
@@ -29,20 +74,20 @@
   function identity() { var u=user(),p=profile(); return !signedOut && u && p && (!authUserId || authUserId===u.id) && p.active !== false && (!p.id || p.id === u.id) ? String(u.id || '') : ''; }
   function isAdmin() { return !!identity() && String(profile().role).toLowerCase() === 'admin'; }
   function canonical(module) { return ALIASES[module] || String(module || ''); }
-  function moduleName(module) { var found=MODULES.find(function(m){return m[0]===canonical(module);}); return found ? found[1] : String(module); }
+  function moduleName(module) { var found=allModules().find(function(m){return m[0]===canonical(module);}); return found ? found[1] : String(module); }
   function escape(value) { return String(value == null ? '' : value).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
   function evaluateLegacy(value) { try { return typeof value === 'function' ? value() === true : value === true; } catch (_) { return false; } }
   function ownRules() { return rules.get(identity()) || {}; }
-  function configured(module) { return state === 'ready' && stateUser === identity() && Object.prototype.hasOwnProperty.call(ownRules(),canonical(module)); }
+  function configured(module) { var own=ownRules(); return state==='ready' && stateUser===identity() && (Object.prototype.hasOwnProperty.call(own,String(module||''))||Object.prototype.hasOwnProperty.call(own,canonical(module))); }
   function can(module, action, legacy) {
-    module=canonical(module); action=action || 'view';
+    var raw=String(module||''); module=canonical(module); action=action || 'view';
     if (!identity() || ACTIONS.indexOf(action)<0) return false;
     if (isAdmin()) return true;
     if (ADMIN_ONLY.indexOf(module)>=0 || (module==='approval' && action==='delete')) return false;
     // Identity, request failures and in-flight loads must never expose legacy
     // privileges while the employee's explicit restrictions are unknown.
     if (state!=='ready' || stateUser!==identity()) return false;
-    var explicit=ownRules()[module];
+    var own=ownRules(),explicit=own[raw]||own[module];
     return explicit ? explicit.view===true && explicit[action]===true : evaluateLegacy(legacy);
   }
   function granted(module, action) { return can(module,action,false); }
@@ -93,7 +138,7 @@
     document.querySelectorAll('.df-nav-item[data-view]').forEach(function(button){
       var module=canonical(button.dataset.view);
       if(button.dataset.view==='measurement-trends'&&(!can('company','view',function(){return legacyView('company');})||!can('measurement-reports','view',function(){return legacyView('measurement-reports');}))){button.hidden=true;button.dataset.dfMenuHidden='1';button.setAttribute('aria-disabled','true');button.classList.remove('df-menu-delegated-nav');return;}
-      if(!MODULES.some(function(m){return m[0]===module;}))return;
+      if(!hasModule(module))return;
       if(configured(module) && !isAdmin()){
         var allow=can(module,'view',false);
         if(button.hidden===allow)button.hidden=!allow;
@@ -127,7 +172,7 @@
   }
   function queueUi() {
     if(uiQueued)return;uiQueued=true;
-    Promise.resolve().then(function(){uiQueued=false;updateNav();ensureEmployeeButtons();apply(document);});
+    Promise.resolve().then(function(){uiQueued=false;discover();updateNav();ensureEmployeeButtons();apply(document);});
   }
   function rulePreset(rule) {
     if(!rule)return 'inherit';
@@ -182,7 +227,7 @@
     return '<tr data-df-permission-row="'+id+'"><th scope="row"><strong>'+escape(module[1])+'</strong><small>'+escape(module[2])+'</small></th><td><select data-df-permission-preset aria-label="'+escape(module[1])+' 빠른 설정">'+options(preset,false)+'</select></td>'+ACTIONS.map(function(a){return '<td><label'+(id==='approval'&&a==='delete'?' title="관리자 전용"':'')+'><input type="checkbox" data-df-permission-action="'+a+'" aria-label="'+escape(module[1])+' '+ACTION_NAMES[a]+'"'+(rule&&rule[a]&&!(id==='approval'&&a==='delete')?' checked':'')+(!rule?' disabled':'')+'><span class="df-menu-permissions-mobile-label">'+ACTION_NAMES[a]+'</span></label></td>';}).join('')+'</tr>';
   }
   function renderEditor() {
-    document.getElementById('dfMenuPermissionsRows').innerHTML=MODULES.map(rowHtml).join('');
+    document.getElementById('dfMenuPermissionsRows').innerHTML=allModules().map(rowHtml).join('');
     filterRows();
   }
   function setRule(module,rule) {
@@ -215,7 +260,7 @@
         mine.busy=false;el.querySelector('#dfMenuPermissionsRetry').hidden=false;el.querySelector('#dfMenuPermissionsRetry').disabled=false;return false;
       }
       var saved=rules.get(mine.employee)||{};
-      MODULES.forEach(function(m){mine.values[m[0]]=saved[m[0]]?Object.assign({},saved[m[0]]):null;});
+      discover();allModules().forEach(function(m){mine.values[m[0]]=saved[m[0]]?Object.assign({},saved[m[0]]):null;});
       renderEditor();busyEditor(false);setMessage('설정하지 않은 메뉴는 기존 권한을 유지합니다.',false);return true;
     });
   }
@@ -303,8 +348,8 @@
     // Registered before the final route controller. Only explicit known
     // navigation/action targets are intercepted; unrelated controls are intact.
     window.addEventListener('click',function(event){
-      var button=event.target.closest?.('.df-nav-item[data-view],[data-lab-module]');
-      if(button){var module=canonical(button.dataset.view||button.dataset.labModule);if(!requirePermission(module,'view',legacyView(module))){event.preventDefault();event.stopImmediatePropagation();return;}}
+      var button=event.target.closest?.('.df-nav-item[data-view],[data-lab-module],[data-df-menu-key]');
+      if(button){var module=button.dataset.dfMenuKey||canonical(button.dataset.view||button.dataset.labModule);if(!requirePermission(module,'view',legacyView(module))){event.preventDefault();event.stopImmediatePropagation();return;}}
       checkActionEvent(event);
     },true);
     window.addEventListener('change',checkActionEvent,true);window.addEventListener('drop',checkActionEvent,true);window.addEventListener('submit',checkActionEvent,true);
@@ -317,7 +362,7 @@
     setInterval(checkIdentity,1000);
     checkIdentity();queueUi();
   }
-  window.DFMenuPermissions=Object.freeze({version:'120.37.30',can:can,granted:granted,require:requirePermission,configured:configured,refresh:refresh,canonical:canonical,isAdmin:isAdmin,openEditor:openEditor,employeeRules:employeeRules,registerActions:registerActions,apply:apply,modules:Object.freeze(MODULES.map(function(m){return Object.freeze({id:m[0],label:m[1],group:m[2]});})),getStatus:function(){return {status:state,userId:stateUser,error:lastError};}});
+  window.DFMenuPermissions=Object.freeze({version:'120.39.5',registerModules:registerModules,can:can,granted:granted,require:requirePermission,configured:configured,refresh:refresh,canonical:canonical,isAdmin:isAdmin,openEditor:openEditor,employeeRules:employeeRules,registerActions:registerActions,apply:apply,get modules(){return Object.freeze(allModules().map(function(m){return Object.freeze({id:m[0],label:m[1],group:m[2]});}));},getStatus:function(){return {status:state,userId:stateUser,error:lastError};}});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })(window,document);
 
