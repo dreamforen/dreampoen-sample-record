@@ -1,0 +1,72 @@
+/* 계약 편집 > 설비 · 측정주기 창 — 모양만 정리 (동작·연동 코드는 그대로) */
+.df-contract-settings-dialog.df-contract-settings-dialog{
+  width:min(880px,calc(100vw - 32px));max-width:880px;max-height:calc(100dvh - 48px);
+  border:0;border-radius:14px;box-shadow:0 18px 48px #10253a40,0 2px 8px #10253a1f;
+}
+.df-contract-settings-dialog::backdrop{background:#14293b66}
+.df-contract-settings-dialog>header{padding:14px 20px;background:#fff}
+.df-contract-settings-dialog>header h2{font-size:16px;font-weight:700;letter-spacing:-.01em}
+.df-contract-settings-dialog>header button{width:30px;height:30px;padding:0;border:0;border-radius:8px;background:#f1f5f8;font-size:16px;line-height:1}
+.df-contract-settings-dialog>header button:hover{background:#e4ecf2}
+.df-contract-settings-dialog>footer{padding:10px 20px;background:#fff}
+.df-contract-settings-dialog>footer button{padding:6px 16px;border-radius:8px}
+
+/* 안쪽: 설비·측정주기를 위에, 부가정보를 아래에 */
+.df-contract-settings-dialog .df-contract-settings-content{display:flex;flex-direction:column;gap:18px;padding:16px 20px 20px;background:#fafcfd}
+.df-contract-settings-dialog [data-cycle-host]{order:1}
+.df-contract-settings-dialog [data-custom-host]{order:2}
+.df-contract-settings-dialog [data-custom-host] .contract-editor-section{padding:14px 16px;border:1px solid #e1e9ef;border-radius:12px;background:#fff}
+.df-contract-settings-dialog [data-custom-host] h3{margin:0 0 8px;font-size:14px;color:#1c425c}
+
+/* 설비 영역 */
+.df-contract-settings-dialog .v1203-cycle-section{display:flex;flex-wrap:wrap;gap:10px;margin:0;padding:14px 16px 16px;border:1px solid #e1e9ef;border-radius:12px;background:#fff}
+.df-contract-settings-dialog .v1203-cycle-section>*{flex:1 0 100%;min-width:0;margin:0}
+.df-contract-settings-dialog .v1203-cycle-section-head{margin:0;align-items:center}
+.df-contract-settings-dialog .v1203-cycle-section-head h3{margin:0;font-size:14px;color:#1c425c}
+.df-contract-settings-dialog .v1203-cycle-section-head p{margin-top:2px;font-size:12px;color:#5d7486}
+.df-contract-settings-dialog .v1203-cycle-badge{padding:3px 9px;font-weight:600;background:#eef4f9;color:#35607f}
+
+/* 설비 추가 줄 */
+.df-contract-settings-dialog [data-contract-facilities-toolbar]{margin:0;padding:0;justify-content:space-between}
+.df-contract-settings-dialog [data-contract-facilities-toolbar] small{font-size:12px;color:#5d7486}
+.df-contract-settings-dialog [data-contract-facility-add]{padding:5px 14px;border-radius:8px;background:#235e87;border-color:#235e87;color:#fff;font-weight:600}
+.df-contract-settings-dialog [data-contract-facility-add]:hover{background:#1c4d70}
+
+/* 설비 고르기: 한 줄 */
+.df-contract-settings-dialog [data-contract-facility-picker]:not([hidden]){display:flex!important;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border:1px solid #cfe0ec;border-radius:10px;background:#f3f8fc}
+.df-contract-settings-dialog [data-contract-facility-picker] input[type=search]{flex:1 1 200px;min-width:0;height:34px;padding:0 10px;border:1px solid #c3d4e0;border-radius:8px;font-size:13px;background:#fff}
+.df-contract-settings-dialog [data-contract-facility-picker] select{flex:1 1 220px;min-width:0;height:34px;padding:0 8px;border:1px solid #c3d4e0;border-radius:8px;font-size:13px;background:#fff}
+.df-contract-settings-dialog [data-contract-facility-picker] button{height:34px;padding:0 16px;border-radius:8px;white-space:nowrap}
+.df-contract-settings-dialog [data-contract-facility-pick-save]{background:#235e87;border-color:#235e87;color:#fff;font-weight:600}
+.df-contract-settings-dialog [data-contract-facility-pick-save]:disabled{background:#9db6c7;border-color:#9db6c7}
+
+/* 표: 좁고 가볍게 */
+.df-contract-settings-dialog .v1203-cycle-list{max-height:min(46vh,420px);border-color:#e1e9ef;border-radius:10px}
+.df-contract-settings-dialog .v1203-cycle-row{grid-template-columns:minmax(150px,1.3fr) repeat(6,40px) minmax(150px,1.4fr);min-width:0;font-size:12px}
+.df-contract-settings-dialog .v1203-cycle-row.header{background:#f4f8fb;color:#4b6578;font-size:11.5px}
+.df-contract-settings-dialog .v1203-cycle-row.header .v1203-cycle-cell{padding:7px 4px;text-align:center}
+.df-contract-settings-dialog .v1203-cycle-row.header .v1203-cycle-cell:first-child,
+.df-contract-settings-dialog .v1203-cycle-row.header .v1203-cycle-cell:last-child{text-align:left;padding-left:10px}
+.df-contract-settings-dialog .v1203-cycle-cell{padding:7px 4px}
+.df-contract-settings-dialog .v1203-cycle-fac{padding-left:10px}
+.df-contract-settings-dialog .v1203-cycle-fac strong{font-size:13px;color:#173b55}
+.df-contract-settings-dialog .v1203-cycle-fac small{display:inline;margin:0 6px 0 0;font-size:11px;color:#8aa0b0}
+.df-contract-settings-dialog .v1203-cycle-check input{width:16px;height:16px;accent-color:#235e87}
+.df-contract-settings-dialog .v1203-cycle-note{padding-right:10px}
+.df-contract-settings-dialog .v1203-cycle-note input{min-width:0;padding:5px 8px;border-color:#d5e0e8;border-radius:7px}
+/* 삭제: 눈에 덜 띄는 글자 버튼 */
+.df-contract-settings-dialog [data-contract-facility-remove]{height:auto!important;margin:2px 0 0!important;padding:1px 6px!important;border:0!important;background:transparent!important;color:#b4493f;font-size:11px!important;line-height:16px!important;border-radius:6px}
+.df-contract-settings-dialog [data-contract-facility-remove]:hover{background:#fbeeec!important}
+
+/* 저장 줄 2개: 나란히 */
+.df-contract-settings-dialog .v1203-cycle-section>.v1203-cycle-actions{flex:1 1 calc(50% - 5px);min-width:300px;margin:0;padding:8px 10px;border:1px solid #e6edf2;border-radius:10px;background:#f8fbfd;align-items:center}
+.df-contract-settings-dialog [data-contract-facility-actions]{order:1}
+.df-contract-settings-dialog .v1203-cycle-actions:has(#v1203CycleSave),.df-contract-settings-dialog .v1203-cycle-actions:has([data-multisite-cycle-save]){order:2}
+.df-contract-settings-dialog .v1203-cycle-section>.v1203-cycle-actions small{font-size:11.5px;color:#5d7486}
+.df-contract-settings-dialog .v1203-cycle-actions .company-btn.primary{height:32px;padding:0 14px;border-radius:8px;white-space:nowrap}
+.df-contract-settings-dialog .v1203-cycle-empty{padding:16px;font-size:13px}
+
+@media(max-width:720px){
+  .df-contract-settings-dialog .v1203-cycle-list{overflow:auto}
+  .df-contract-settings-dialog .v1203-cycle-row{min-width:640px}
+}

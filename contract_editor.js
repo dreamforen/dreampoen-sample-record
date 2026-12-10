@@ -63,7 +63,7 @@
     const numberChanged=()=>{if(subtitle)subtitle.textContent=[clean(number.value),clean(body.querySelector('#ct_requester_name')?.value)||clean(body.querySelector('#ct_target_name')?.value)].filter(Boolean).join(' · ')||'새 계약';};if(number)number.addEventListener('input',numberChanged);
     const custom=body.querySelector('[data-contract-custom-section]');
     const toolbar=body.ownerDocument.createElement('div');toolbar.className='df-contract-settings-bar';
-    toolbar.innerHTML='<button type="button" class="company-btn secondary" data-contract-settings>추가항목 · 시설별 측정주기</button>';
+    toolbar.innerHTML='<button type="button" class="company-btn secondary" data-contract-settings>설비 · 측정주기</button>';
     if(existing?.id){
       const add=body.ownerDocument.createElement('button');add.type='button';add.className='company-btn secondary';add.dataset.contractNewSameCompany='';add.textContent='같은 업체 새 계약';
       const allowed=()=>{try{return !busy()&&!!global.dfMenuCan?.('contract','create',global.dfV68IsAdmin?.());}catch(_){return false;}};add.disabled=!allowed();
@@ -79,7 +79,7 @@
     }
     body.querySelector('.contract-editor-actions')?.before(toolbar);
     const dialog=body.ownerDocument.createElement('dialog');dialog.className='df-contract-settings-dialog';dialog.id='dfContractSettings';
-    dialog.innerHTML='<header><h2>추가항목 · 시설별 측정주기</h2><button type="button" data-settings-close aria-label="설정 닫기">×</button></header><div class="df-contract-settings-content"><div data-custom-host></div><div data-cycle-host></div></div><footer><small>추가항목은 계약 저장 시 반영됩니다.</small><button type="button" data-settings-close>닫기</button></footer>';
+    dialog.innerHTML='<header><h2>설비 · 측정주기</h2><button type="button" data-settings-close aria-label="설정 닫기">×</button></header><div class="df-contract-settings-content"><div data-custom-host></div><div data-cycle-host></div></div><footer><small>부가정보는 계약을 저장할 때 함께 반영됩니다.</small><button type="button" data-settings-close>닫기</button></footer>';
     state.dialog=dialog;if(custom)dialog.querySelector('[data-custom-host]').append(custom);body.append(dialog);
     toolbar.querySelector('button').onclick=()=>{dialog.showModal();dialog.querySelector('h2').focus?.();};
     const close=()=>{if(busy())return;dialog.close();};

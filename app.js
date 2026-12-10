@@ -7124,9 +7124,9 @@ function dfV70ContractForm(r=null){
     <label>담당자 연락처<input id="ct_contact_phone" value="${dfV70ContractFormValue(extra.contact_phone||'')}"></label>
     <label class="span-2">계약 메모<textarea id="ct_memo">${dfV70ContractFormValue(extra.memo||'')}</textarea></label>
   </div>
-  <div class="contract-editor-section" data-contract-custom-section><h3>추가 항목</h3>
+  <div class="contract-editor-section" data-contract-custom-section><h3>부가정보</h3>
     <div class="contract-custom-list" id="contractCustomList">${rows}</div>
-    <button type="button" class="company-btn secondary" id="contractCustomAdd">+ 항목 추가</button>
+    <button type="button" class="company-btn secondary" id="contractCustomAdd">+ 부가정보 추가</button>
     <div class="contract-doc-note">앞으로 계약에 새 정보가 생기면 항목명과 내용을 자유롭게 추가할 수 있습니다.</div>
   </div>`;
 }
@@ -8709,7 +8709,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     const body=document.getElementById('contractModalBody'); if(!body)return;
     const sec=document.createElement('div');sec.className='v1203-cycle-section';sec.id='v1203ContractCycleSection';
     if(!r?.id){sec.innerHTML='<div class="v1203-cycle-section-head"><div><h3>시설별 측정주기 기준</h3><p>신규 계약을 먼저 저장한 뒤 기존 시설을 연결하고 측정주기를 설정합니다.</p></div></div><div class="v1203-cycle-empty">계약 저장 후 설정할 수 있습니다.</div>';body.insertBefore(sec,body.querySelector('.contract-editor-actions'));window.DFContractEditor?.attachCycles(sec);return}
-    sec.innerHTML='<div class="v1203-cycle-section-head"><div><h3>시설별 측정주기 기준</h3><p>시설정보는 업체현황 DB를 읽기만 합니다. 여기서는 계약상 측정주기와 참고사항만 저장합니다.</p></div><span class="v1203-cycle-badge">불러오는 중</span></div><div class="v1203-cycle-empty">시설과 계약주기를 확인하는 중입니다.</div>';
+    sec.innerHTML='<div class="v1203-cycle-section-head"><div><h3>계약 설비</h3><p>업체현황 정보는 바뀌지 않고, 이 계약의 측정주기만 저장됩니다.</p></div><span class="v1203-cycle-badge">불러오는 중</span></div><div class="v1203-cycle-empty">시설과 계약주기를 확인하는 중입니다.</div>';
     body.insertBefore(sec,body.querySelector('.contract-editor-actions'));window.DFContractEditor?.attachCycles(sec);
     if(!(await tableReady())){sec.querySelector('.v1203-cycle-empty').innerHTML='<b>SQL 설치 필요</b><br>11_v1203_contract_facility_cycles.sql을 먼저 실행하세요.';return}
     const c=contractCompany(r);
@@ -8725,9 +8725,9 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     const map=new Map((data||[]).filter(x=>String(x.company_legacy_id)===String(c.Id)).map(x=>[x.facility_key,x]));
     sec.querySelector('.v1203-cycle-badge').textContent=`시설 ${fs.length}개 · 설정 ${map.size}개`;
-    sec.innerHTML=`<div class="v1203-cycle-section-head"><div><h3>시설별 측정주기 기준</h3><p><b>${esc(c.Name)}</b> · 등록 설비 선택 / 새 설비 등록</p></div><span class="v1203-cycle-badge">시설 ${fs.length}개 · 설정 ${map.size}개</span></div>
+    sec.innerHTML=`<div class="v1203-cycle-section-head"><div><h3>계약 설비</h3><p><b>${esc(c.Name)}</b></p></div><span class="v1203-cycle-badge">시설 ${fs.length}개 · 설정 ${map.size}개</span></div>
       <div class="v1203-cycle-list"><div class="v1203-cycle-row header"><div class="v1203-cycle-cell">시설</div><div class="v1203-cycle-cell">월1</div><div class="v1203-cycle-cell">월2</div><div class="v1203-cycle-cell">분기</div><div class="v1203-cycle-cell">반기</div><div class="v1203-cycle-cell">연1</div><div class="v1203-cycle-cell">기타</div><div class="v1203-cycle-cell">비고 / 참고사항</div></div>${fs.map(f=>cycleRowHtml(f,map.get(facilityKey(f))||{})).join('')}</div>
-      <div class="v1203-cycle-actions"><small>측정주기는 계약관리 기준으로 저장합니다.</small><button type="button" class="company-btn primary" id="v1203CycleSave">측정주기 저장</button></div>`;
+      <div class="v1203-cycle-actions"><small>체크한 측정주기와 비고를 저장합니다.</small><button type="button" class="company-btn primary" id="v1203CycleSave">측정주기 저장</button></div>`;
     document.getElementById('v1203CycleSave')?.addEventListener('click',()=>saveContractCycles(r,c));
     window.DFContractFacilities?.mount({contract:r,section:sec,sites:[c],appendFacility:(company,f)=>{
       if(!DFContractSites.same(company,c))throw Error('설비의 소속 사업장이 다릅니다.');

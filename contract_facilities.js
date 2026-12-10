@@ -99,7 +99,7 @@
       site.options=options;
       addButton.addEventListener('click',()=>{if(!interact())return;picker.hidden=!picker.hidden;picker.style.display=picker.hidden?'none':'grid';if(!picker.hidden){options();search.focus();}});
       search.addEventListener('input',options);select.addEventListener('change',selection);close.addEventListener('click',()=>{picker.hidden=true;picker.style.display='none';});
-      add.addEventListener('click',()=>{if(!interact()||!select.value)return;if(select.value==='__new__'||site.pendingNew){registerNew(site);return;}site.chosen.add(select.value);change();options();});
+      add.addEventListener('click',()=>{if(!interact()||!select.value)return;if(select.value==='__new__'||site.pendingNew){registerNew(site);return;}site.chosen.add(select.value);change();search.value='';options();});
       site.decorate=e=>{
         const remove=doc.createElement('button');remove.type='button';remove.className='company-btn secondary';remove.textContent='삭제';remove.dataset.contractFacilityRemove=e.id;remove.style.cssText='height:24px;font-size:11px;line-height:18px;padding:2px 8px;margin-top:4px';
         remove.addEventListener('click',()=>{if(!interact())return;if(!global.confirm('이 설비를 해당 계약 목록에서 제외할까요?\n업체현황의 설비 원본과 기존 측정기록·주기는 유지됩니다.'))return;site.chosen.delete(e.id);change();});
