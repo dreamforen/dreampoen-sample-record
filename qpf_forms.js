@@ -43,6 +43,7 @@
     folderSortDirection:"asc",
     folderLoading:false,
     selectedKey:"",
+    checked:new Set(),
     loading:false,
     saving:false,
     syncing:false,
@@ -202,19 +203,33 @@
           '<label>작성 연도<select id="qpfYear"></select></label>',
           '<label class="qpf-search-label">대장 검색<input id="qpfLedgerSearch" type="search" placeholder="측정번호 · 업체 · 시설 · 항목 · 담당자 검색"></label>',
           '<button type="button" class="qpf-button" id="qpfMissingDispatch" aria-pressed="false">발송일 누락만</button>',
-          '<button type="button" class="qpf-button" id="qpfReload">새로고침</button>',
-          '<button type="button" class="qpf-button" id="qpfScheduleSync">9/17 이후 완료 일정</button>',
-          '<span class="qpf-toolbar-separator" aria-hidden="true"></span>',
-          '<button type="button" class="qpf-button" id="qpfExcelImport">Excel 원본 업로드</button>',
+        '</div>',
+        '<div class="qpf-ledger-actions" aria-label="대장 작업">',
+          '<div class="qpf-tool-group" role="group" aria-label="자료 가져오기">',
+            '<button type="button" class="qpf-button" id="qpfReload">새로고침</button>',
+            '<button type="button" class="qpf-button" id="qpfScheduleSync" title="2026-09-17 이후 완료된 일정을 대장에 반영합니다">완료 일정 가져오기</button>',
+            '<button type="button" class="qpf-button" id="qpfExcelImport">Excel 업로드</button>',
+          '</div>',
           '<input id="qpfExcelFile" type="file" accept=".xlsx,.xls,.xlsm" hidden>',
-          '<button type="button" class="qpf-button" id="qpfAddRowAbove">+ 위에 행 추가</button>',
-          '<button type="button" class="qpf-button" id="qpfAddRow">+ 아래에 행 추가</button>',
-          '<button type="button" class="qpf-button primary" id="qpfSave">저장</button>',
-          '<button type="button" class="qpf-button danger" id="qpfArchive">선택 행 삭제</button>',
-          '<span class="qpf-toolbar-separator" aria-hidden="true"></span>',
-          '<button type="button" class="qpf-button" id="qpfPreview">현재 쪽 미리보기</button>',
-          '<button type="button" class="qpf-button" id="qpfPrint">현재 쪽 인쇄</button>',
-          '<button type="button" class="qpf-button" id="qpfPreviewAll">전체 미리보기</button>',
+          '<div class="qpf-tool-group" role="group" aria-label="행 편집">',
+            '<button type="button" class="qpf-button" id="qpfAddRowAbove">+ 위에 추가</button>',
+            '<button type="button" class="qpf-button" id="qpfAddRow">+ 아래에 추가</button>',
+            '<button type="button" class="qpf-button danger" id="qpfArchive">선택 행 삭제</button>',
+          '</div>',
+          '<div class="qpf-tool-group" role="group" aria-label="출력">',
+            '<button type="button" class="qpf-button" id="qpfPrint" title="현재 쪽을 인쇄 미리보기 창으로 열어 인쇄합니다">현재 쪽 인쇄</button>',
+            '<button type="button" class="qpf-button" id="qpfPreviewAll">전체 미리보기</button>',
+          '</div>',
+          '<button type="button" class="qpf-button primary qpf-save-main" id="qpfSave">저장</button>',
+        '</div>',
+        '<div class="qpf-bulk" id="qpfBulk" aria-label="선택 행 일괄 날짜">',
+          '<span class="qpf-bulk-count" id="qpfBulkCount">선택 0행</span>',
+          '<button type="button" class="qpf-button" id="qpfBulkClear">선택 해제</button>',
+          '<span class="qpf-bulk-sep" aria-hidden="true"></span>',
+          '<label class="qpf-bulk-field">일괄 날짜<select id="qpfBulkField"><option value="dispatch_date">발송일</option><option value="measurement_date">측정일</option><option value="sample_receipt_date">시료 접수일</option></select></label>',
+          '<input type="date" id="qpfBulkDate" aria-label="일괄 적용할 날짜">',
+          '<button type="button" class="qpf-button primary" id="qpfBulkApply">선택 행에 적용</button>',
+          '<small class="qpf-bulk-hint">행 왼쪽 체크칸으로 고른 뒤 적용하고, 저장을 눌러 확정하세요.</small>',
         '</div>',
         '<div class="qpf-ledger-status"><span id="qpfLedgerMessage"></span><span id="qpfLedgerMeta"></span></div>',
         '<div id="qpfReadonlyNotice" class="qpf-readonly-notice" hidden>열람 전용 계정입니다. 작성·수정은 “품질문서 수정·업로드” 권한이 필요합니다.</div>',
@@ -584,6 +599,7 @@
     state.missingDispatchOnly=false;
     state.page=0;
     state.selectedKey="";
+    state.checked.clear();
     var folder=byId("qpfFolderPane");
     var ledger=byId("qpfLedgerPane");
     if(folder)folder.hidden=true;
@@ -598,7 +614,7 @@
 
   function updatePermissionUi(){
     var editable=canEdit();
-    [["qpfAddRowAbove",canAction("create")],["qpfAddRow",canAction("create")],["qpfSave",editable],["qpfArchive",canAction("delete")],["qpfScheduleSync",canSync()],["qpfExcelImport",canAction("upload")]].forEach(function(pair){
+    [["qpfAddRowAbove",canAction("create")],["qpfAddRow",canAction("create")],["qpfSave",editable],["qpfBulkApply",editable],["qpfArchive",canAction("delete")],["qpfScheduleSync",canSync()],["qpfExcelImport",canAction("upload")]].forEach(function(pair){
       var el=byId(pair[0]);
       if(el)el.disabled=!pair[1];
     });
@@ -686,6 +702,9 @@
     if(field.type==="date"){
       return '<input type="date" data-qpf-field="'+field.key+'" value="'+escapeAttr(String(value).slice(0,10))+'"'+(disabled?" disabled":"")+">";
     }
+    if(field.key==="request_org"){
+      return '<textarea rows="2" data-qpf-field="'+field.key+'" title="'+escapeAttr(value)+'"'+(disabled?" disabled":"")+'>'+escapeAttr(value)+'</textarea>';
+    }
     return '<input type="text" data-qpf-field="'+field.key+'" value="'+escapeAttr(value)+'" title="'+escapeAttr(value)+'"'+(disabled?" disabled":"")+'>';
   }
   function rowHtml(row,slot,disabled){
@@ -695,7 +714,8 @@
     if(row&&row.source_type==="schedule")classes.push("schedule-source");
     if(row&&rowHasData(row)&&!text(row.dispatch_date))classes.push("missing-dispatch");
     if(row&&state.selectedKey===row._key)classes.push("selected");
-    return '<tr class="'+classes.join(" ")+'" data-qpf-row="'+escapeAttr(key)+'">'+FIELD_DEFS.map(function(field){
+    var pick=row?'<label class="qpf-pick" title="일괄 적용 선택"><input type="checkbox" data-qpf-pick'+(state.checked.has(row._key)?" checked":"")+(disabled?" disabled":"")+' aria-label="행 선택"></label>':"";
+    return '<tr class="'+classes.join(" ")+'" data-qpf-row="'+escapeAttr(key)+'"><td class="qpf-pick-cell">'+pick+"</td>"+FIELD_DEFS.map(function(field){
       return "<td>"+inputHtml(row,field,disabled)+"</td>";
     }).join("")+"</tr>";
   }
@@ -728,13 +748,14 @@
         signatureHtml(!canAction(state.signature.id?"update":"create")),
       "</div>",
       '<table class="qpf-ledger-table">',
-        colgroupHtml(),
-        "<thead><tr>",FIELD_DEFS.map(function(field){return "<th>"+field.label+"</th>";}).join(""),"</tr></thead>",
+        colgroupHtml().replace("<colgroup>",'<colgroup><col class="qpf-col-pick">'),
+        '<thead><tr><th class="qpf-pick-head"><input type="checkbox" id="qpfPickAll" title="현재 쪽 전체 선택" aria-label="현재 쪽 전체 선택"></th>',FIELD_DEFS.map(function(field){return "<th>"+field.label+"</th>";}).join(""),"</tr></thead>",
         "<tbody>",body.join(""),"</tbody>",
       "</table>"
     ].join("");
     var pageInput=byId("qpfPageInput");
     var pageTotal=byId("qpfPageTotal");
+    paintBulk();
     if(pageInput){pageInput.value=String(state.page+1);pageInput.max=String(pageCount);}
     if(pageTotal)pageTotal.textContent="/ "+pageCount+"쪽";
     var missingButton=byId("qpfMissingDispatch");
@@ -802,6 +823,80 @@
     updateMeta(filteredRows().length,Math.max(1,Math.ceil(filteredRows().length/PAGE_SIZE)));
   }
 
+  function pageDataRows(){
+    return filteredRows().slice(state.page*PAGE_SIZE,(state.page+1)*PAGE_SIZE).filter(function(row){return row&&rowHasData(row);});
+  }
+  function paintBulk(){
+    var present=new Set(state.rows.map(function(row){return row._key;}));
+    state.checked.forEach(function(key){if(!present.has(key))state.checked.delete(key);});
+    var count=byId("qpfBulkCount");
+    if(count)count.textContent="선택 "+state.checked.size+"행";
+    var apply=byId("qpfBulkApply");
+    if(apply)apply.disabled=!canEdit()||!state.checked.size;
+    var clear=byId("qpfBulkClear");
+    if(clear)clear.disabled=!state.checked.size;
+    var all=byId("qpfPickAll");
+    if(all){
+      var pageRows=pageDataRows(),n=pageRows.filter(function(row){return state.checked.has(row._key);}).length;
+      all.checked=!!pageRows.length&&n===pageRows.length;
+      all.indeterminate=n>0&&n<pageRows.length;
+      all.disabled=!pageRows.length||!canEdit();
+    }
+  }
+  function applyBulkDate(){
+    if(!canEdit())return window.alert("작성·수정 권한이 없습니다.");
+    var field=byId("qpfBulkField").value,date=text(byId("qpfBulkDate").value);
+    var label={dispatch_date:"발송일",measurement_date:"측정일",sample_receipt_date:"시료 접수일"}[field];
+    if(!label)return;
+    if(!date)return window.alert("적용할 날짜를 먼저 선택해주세요.");
+    var targets=state.rows.filter(function(row){return state.checked.has(row._key)&&canRow(row);});
+    if(!targets.length)return window.alert("체크한 행이 없습니다. 행 왼쪽 체크칸을 먼저 선택해주세요.");
+    if(!window.confirm("체크한 "+targets.length+"행의 "+label+"을 "+date+"(으)로 바꿉니다.\n저장 버튼을 눌러야 최종 반영됩니다."))return;
+    targets.forEach(function(row){
+      if(field==="dispatch_date"&&state.missingDispatchOnly&&!text(row.dispatch_date))row._dispatchPendingVisible=true;
+      row[field]=date;row._dirty=true;
+    });
+    document.querySelectorAll("#qpfFormPage tr[data-qpf-row]").forEach(function(tr){
+      var row=findRow(tr.dataset.qpfRow);
+      if(!row||!state.checked.has(row._key))return;
+      var input=tr.querySelector('[data-qpf-field="'+field+'"]');
+      if(input&&canRow(row))input.value=date;
+      tr.classList.toggle("missing-dispatch",rowHasData(row)&&!text(row.dispatch_date));
+    });
+    var rows=filteredRows();
+    updateMeta(rows.length,Math.max(1,Math.ceil(rows.length/PAGE_SIZE)));
+    setStatus(targets.length+"행의 "+label+"을 "+date+"(으)로 바꿨습니다. 저장을 눌러 확정하세요.","warn");
+  }
+  function bindBulk(){
+    byId("qpfFormPage").addEventListener("change",function(event){
+      var box=event.target.closest&&event.target.closest("[data-qpf-pick]");
+      if(!box)return;
+      var tr=box.closest("tr[data-qpf-row]"),row=tr&&findRow(tr.dataset.qpfRow);
+      if(!row)return;
+      if(box.checked)state.checked.add(row._key);else state.checked.delete(row._key);
+      paintBulk();
+    });
+    byId("qpfFormPage").addEventListener("change",function(event){
+      if(!event.target||event.target.id!=="qpfPickAll")return;
+      var on=event.target.checked;
+      pageDataRows().forEach(function(row){if(on)state.checked.add(row._key);else state.checked.delete(row._key);});
+      document.querySelectorAll("#qpfFormPage [data-qpf-pick]").forEach(function(box){
+        var tr=box.closest("tr[data-qpf-row]"),row=tr&&findRow(tr.dataset.qpfRow);
+        box.checked=!!row&&state.checked.has(row._key);
+      });
+      paintBulk();
+    });
+    byId("qpfFormPage").addEventListener("keydown",function(event){
+      if(event.key==="Enter"&&event.target&&event.target.tagName==="TEXTAREA"&&event.target.dataset.qpfField)event.preventDefault();
+    });
+    byId("qpfBulkClear").addEventListener("click",function(){
+      state.checked.clear();
+      document.querySelectorAll("#qpfFormPage [data-qpf-pick]").forEach(function(box){box.checked=false;});
+      paintBulk();
+    });
+    byId("qpfBulkApply").addEventListener("click",applyBulkDate);
+  }
+
   function goToPage(){
     var input=byId("qpfPageInput");
     var pageCount=Math.max(1,Math.ceil(filteredRows().length/PAGE_SIZE));
@@ -857,8 +952,7 @@
       if(results[1].error)throw results[1].error;
       state.rows=sortRowsNewestFirst((results[0]||[]).map(hydrateRow));
       state.signature=ledgerSignature(results[1].data);
-      state.page=options.preservePosition?state.page:0;
-      state.selectedKey=options.preservePosition?state.selectedKey:"";
+      if(options.resetPosition){state.page=0;state.selectedKey="";}
       renderLedger();
       if(!options.keepStatus)setStatus("온라인 최신본을 불러왔습니다.","ok");
       diagnostic("info","대장 불러오기 완료",state.year+"년 / "+state.rows.length+"건");
@@ -1402,7 +1496,7 @@
   function refreshVisibleLedger(){
     if(!state.active||state.view!=="ledger"||document.hidden||!canAction("view")||
       state.loading||state.saving||state.syncing||state.importing||hasDirty()||
-      document.activeElement?.matches("#qpfFormPage input:not(:disabled)"))return;
+      document.activeElement?.matches("#qpfFormPage input:not(:disabled),#qpfFormPage textarea:not(:disabled)"))return;
     return loadRows({background:true,keepStatus:true,preservePosition:true});
   }
 
@@ -1571,7 +1665,7 @@
       state.year=next;
       state.query="";
       state.missingDispatchOnly=false;
-      state.page=0;
+      state.page=0;state.selectedKey="";state.checked.clear();
       var search=byId("qpfLedgerSearch");
       if(search)search.value="";
       await loadRows({force:true});
@@ -1603,8 +1697,8 @@
     byId("qpfAddRowAbove").addEventListener("click",function(){addRow("before");});
     byId("qpfAddRow").addEventListener("click",function(){addRow("after");});
     byId("qpfSave").addEventListener("click",saveAll);
+    bindBulk();
     byId("qpfArchive").addEventListener("click",archiveSelected);
-    byId("qpfPreview").addEventListener("click",function(){openPrint(false,"current");});
     byId("qpfPrint").addEventListener("click",function(){openPrint(true,"current");});
     byId("qpfPreviewAll").addEventListener("click",function(){openPrint(false,"all");});
     byId("qpfPrevPage").addEventListener("click",function(){if(state.page>0){state.page-=1;renderLedger();}});

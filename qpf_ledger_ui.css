@@ -1,0 +1,122 @@
+/* 시료 접수 및 발송 대장 — 화면 정리 (흰색 바탕 · 파란 포인트) / 인쇄용 양식은 그대로 */
+#qpfLedgerPane{--qpf-green:#235e87;--qpf-green-dark:#1b4a6b;--lg-line:#dde3ea;--lg-soft:#f6f8fa;--lg-ink:#243445;--lg-mute:#6b7b8c;--lg-accent:#235e87}
+
+/* ── 위쪽 도구 ── */
+#qpfLedgerPane .qpf-ledger-toolbar{
+  padding:12px 14px;border:1px solid var(--lg-line);border-radius:12px 12px 0 0;background:#fff;align-items:flex-end;gap:10px;
+}
+#qpfLedgerPane .qpf-ledger-toolbar label{text-align:left;color:var(--lg-mute);font-size:11.5px;font-weight:700;gap:4px}
+#qpfLedgerPane .qpf-ledger-toolbar input[type="search"],
+#qpfLedgerPane .qpf-ledger-toolbar select{height:36px;border:1px solid #d3dae2;border-radius:9px;font-size:13px;background:#fff;color:var(--lg-ink)}
+#qpfLedgerPane .qpf-ledger-toolbar input[type="search"]:focus,
+#qpfLedgerPane .qpf-ledger-toolbar select:focus{outline:2px solid #bcd3e4;outline-offset:0;border-color:var(--lg-accent)}
+#qpfLedgerPane .qpf-button{border-color:#d3dae2;color:var(--lg-ink);background:#fff}
+#qpfLedgerPane .qpf-button:hover{border-color:#9fb6c8;background:var(--lg-soft)}
+#qpfLedgerPane .qpf-button.primary{border-color:var(--lg-accent);background:var(--lg-accent);color:#fff}
+#qpfLedgerPane .qpf-button.primary:hover{background:var(--qpf-green-dark)}
+#qpfLedgerPane .qpf-button.danger{border-color:#e0c3c3;color:#a23d3d}
+#qpfLedgerPane .qpf-button:disabled{opacity:.45}
+#qpfLedgerPane #qpfMissingDispatch{min-height:36px;border-radius:9px;font-weight:700}
+#qpfLedgerPane #qpfMissingDispatch.active{border-color:#d99a9a;background:#fff4f4;color:#a23d3d;box-shadow:none}
+
+#qpfLedgerPane .qpf-ledger-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;border:1px solid var(--lg-line);border-top:0;background:#fff}
+#qpfLedgerPane .qpf-tool-group{display:inline-flex;align-items:center;border:1px solid #d3dae2;border-radius:10px;background:#fff;overflow:hidden}
+#qpfLedgerPane .qpf-tool-group .qpf-button{min-height:34px;border:0;border-radius:0;background:transparent;padding:7px 13px;font-weight:700}
+#qpfLedgerPane .qpf-tool-group .qpf-button+.qpf-button{border-left:1px solid var(--lg-line)}
+#qpfLedgerPane .qpf-tool-group .qpf-button:hover{background:var(--lg-soft)}
+#qpfLedgerPane .qpf-tool-group .qpf-button.danger{color:#a23d3d}
+#qpfLedgerPane .qpf-tool-group .qpf-button.danger:hover{background:#fdf3f3}
+#qpfLedgerPane .qpf-save-main{margin-left:auto;min-height:36px;padding:8px 28px;border-radius:10px;font-size:13px;font-weight:800;box-shadow:0 2px 6px #235e8733}
+
+/* ── 일괄 날짜 줄 ── */
+#qpfLedgerPane .qpf-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 14px;border:1px solid var(--lg-line);border-top:0;border-radius:0 0 12px 12px;background:var(--lg-soft)}
+#qpfLedgerPane .qpf-bulk-count{display:inline-flex;align-items:center;height:26px;padding:0 11px;border-radius:999px;background:#e7eff6;color:var(--lg-accent);font-size:12px;font-weight:800;white-space:nowrap}
+#qpfLedgerPane .qpf-bulk .qpf-button{min-height:32px;padding:5px 12px;border-radius:8px;font-weight:700}
+#qpfLedgerPane .qpf-bulk-sep{width:1px;height:22px;background:#d6dde5;margin:0 2px}
+#qpfLedgerPane .qpf-bulk-field{display:inline-flex;align-items:center;gap:7px;color:var(--lg-mute);font-size:12px;font-weight:700}
+#qpfLedgerPane .qpf-bulk select,#qpfLedgerPane .qpf-bulk input[type="date"]{height:32px;border:1px solid #d3dae2;border-radius:8px;background:#fff;padding:0 8px;font:inherit;font-size:12.5px;color:var(--lg-ink)}
+#qpfLedgerPane .qpf-bulk select:focus,#qpfLedgerPane .qpf-bulk input[type="date"]:focus{outline:2px solid #bcd3e4;outline-offset:0}
+#qpfLedgerPane .qpf-bulk-hint{flex:1 1 220px;color:#8795a4;font-size:11.5px;text-align:right}
+
+#qpfLedgerPane .qpf-ledger-status{margin-top:10px;color:var(--lg-mute)}
+#qpfLedgerPane .qpf-ledger-status .ok{color:#2f6b8f}
+
+/* ── 표 바깥: 흰색 ── */
+#qpfLedgerPane .qpf-form-scroll{background:#fff;border:1px solid var(--lg-line);border-radius:12px;padding:12px}
+#qpfLedgerPane .qpf-form-page{box-shadow:none;padding:0 0 12px}
+
+/* 결재란: 오른쪽 위에 작게 */
+#qpfLedgerPane .qpf-form-heading{height:80px}
+#qpfLedgerPane .qpf-signature-table{position:absolute;top:6px;right:6px;left:auto;bottom:auto;width:232px;min-width:0;max-width:232px;height:66px;margin:0}
+#qpfLedgerPane .qpf-signature-table th,#qpfLedgerPane .qpf-signature-table td{min-width:0;width:auto}
+#qpfLedgerPane .qpf-signature-table input{min-width:0}
+
+/* ── 표: 체크칸을 별도 열로, 폭은 화면에서만 조정 ── */
+@media screen{
+#qpfLedgerPane .qpf-ledger-table col.qpf-col-pick{width:32px!important}
+#qpfLedgerPane .qpf-ledger-table col:nth-child(2){width:calc((100% - 32px)*.060)!important}
+#qpfLedgerPane .qpf-ledger-table col:nth-child(3){width:calc((100% - 32px)*.066)!important}
+#qpfLedgerPane .qpf-ledger-table col:nth-child(4){width:calc((100% - 32px)*.066)!important}
+#qpfLedgerPane .qpf-ledger-table col:nth-child(5){width:calc((100% - 32px)*.085)!important}
+#qpfLedgerPane .qpf-ledger-table col:nth-child(6){width:calc((100% - 32px)*.110)!important}
+#qpfLedgerPane .qpf-ledger-table col:nth-child(7){width:calc((100% - 32px)*.140)!important}
+#qpfLedgerPane .qpf-ledger-table col:nth-child(8){width:calc((100% - 32px)*.120)!important}
+#qpfLedgerPane .qpf-ledger-table col:nth-child(9){width:calc((100% - 32px)*.044)!important}
+#qpfLedgerPane .qpf-ledger-table col:nth-child(10){width:calc((100% - 32px)*.044)!important}
+#qpfLedgerPane .qpf-ledger-table col:nth-child(11){width:calc((100% - 32px)*.050)!important}
+#qpfLedgerPane .qpf-ledger-table col:nth-child(12){width:calc((100% - 32px)*.050)!important}
+#qpfLedgerPane .qpf-ledger-table col:nth-child(13){width:calc((100% - 32px)*.080)!important}
+#qpfLedgerPane .qpf-ledger-table col:nth-child(14){width:calc((100% - 32px)*.085)!important}
+}
+
+#qpfLedgerPane .qpf-ledger-table th.qpf-pick-head,#qpfLedgerPane .qpf-ledger-table td.qpf-pick-cell{padding:0;min-width:0;text-align:center;background:#fafbfc}
+#qpfLedgerPane .qpf-ledger-table .qpf-pick{display:flex;align-items:center;justify-content:center;width:100%;height:38px;margin:0;cursor:pointer}
+#qpfLedgerPane .qpf-ledger-table .qpf-pick-head input,
+#qpfLedgerPane .qpf-ledger-table .qpf-pick input{display:inline-block;width:14px;height:14px;min-width:0;min-height:0;margin:0;padding:0;accent-color:var(--lg-accent);cursor:pointer;box-shadow:none}
+#qpfLedgerPane .qpf-ledger-table th.qpf-pick-head{height:51px}
+#qpfLedgerPane .qpf-ledger-table th.qpf-pick-head input{vertical-align:middle}
+
+/* 두 줄 입력(의뢰기관) */
+#qpfLedgerPane .qpf-ledger-table textarea{display:block;width:100%;min-width:0;height:38px;margin:0;padding:7px 3px 0;border:0;outline:0;resize:none;overflow:hidden;background:transparent;color:#000;text-align:center;font:8.6px/1.25 "Malgun Gothic","맑은 고딕",sans-serif}
+#qpfLedgerPane .qpf-ledger-table textarea:focus{background:#fff;box-shadow:inset 0 0 0 2px #7fa6c4}
+#qpfLedgerPane .qpf-ledger-table td:has(textarea){vertical-align:middle}
+
+/* 날짜칸: 끝까지 보이도록 */
+#qpfLedgerPane .qpf-ledger-table input[type="date"]{min-width:0;padding:0 1px;font-size:8.4px}
+#qpfLedgerPane .qpf-ledger-table td:nth-child(13) input[type="date"]{font-size:9.2px;padding:0 2px}
+#qpfLedgerPane .qpf-ledger-table input:focus{background:#fff;box-shadow:inset 0 0 0 2px #7fa6c4}
+
+/* 선택·강조: 연두 대신 옅은 푸른 회색 */
+#qpfLedgerPane .qpf-ledger-table tbody tr:hover td{background:#f7f9fb}
+#qpfLedgerPane .qpf-ledger-table tbody tr.selected td{background:#eef3f8}
+#qpfLedgerPane .qpf-ledger-table tbody tr.schedule-source td:first-child{box-shadow:inset 3px 0 #6f9bbd}
+#qpfLedgerPane .qpf-ledger-table tbody tr:has([data-qpf-pick]:checked) td{background:#eaf1f8}
+#qpfLedgerPane .qpf-ledger-table tbody tr:has([data-qpf-pick]:checked).selected td{background:#e1ebf5}
+#qpfLedgerPane .qpf-ledger-table tbody tr.missing-dispatch td:nth-child(13){background:#fff0f0}
+
+/* ── 아래 쪽 이동 ── */
+#qpfLedgerPane .qpf-pagination .qpf-button{min-height:34px;border-radius:9px;font-weight:700}
+#qpfLedgerPane .qpf-page-label{color:var(--lg-mute)}
+#qpfLedgerPane .qpf-page-label input{border-color:#d3dae2;color:var(--lg-ink)}
+#qpfLedgerPane .qpf-page-label input:focus{outline:2px solid #bcd3e4}
+#qpfLedgerPane .qpf-ledger-help{max-width:980px;color:#8a97a5}
+
+/* ── 엑셀 끌어놓기: 한 줄 작은 칸 ── */
+#qpfLedgerPane .qpf-ledger-actions .df-file-drop{display:inline-flex;flex:0 0 auto;flex-direction:row;align-items:center;gap:8px;margin:0;padding:6px 14px;min-height:34px;border:1px dashed #b9c6d3;border-radius:10px;background:#fff}
+#qpfLedgerPane .qpf-ledger-actions .df-file-drop:hover,#qpfLedgerPane .qpf-ledger-actions .df-file-drop.dragging{border-color:var(--lg-accent);background:#f3f8fc}
+#qpfLedgerPane .qpf-ledger-actions .df-file-drop strong{font-size:11.5px;font-weight:600;color:var(--lg-mute)}
+#qpfLedgerPane .qpf-ledger-actions .df-file-drop small,
+#qpfLedgerPane .qpf-ledger-actions .df-file-drop button{display:none}
+
+@media(max-width:850px){
+  #qpfLedgerPane .qpf-save-main{margin-left:0;flex:1 1 100%}
+  #qpfLedgerPane .qpf-bulk-hint{text-align:left}
+}
+@media print{
+  body.qpf-browser-printing .qpf-ledger-actions,
+  body.qpf-browser-printing .qpf-bulk,
+  body.qpf-browser-printing .qpf-pick,
+  body.qpf-browser-printing .qpf-pick-head,
+  body.qpf-browser-printing .qpf-pick-cell,
+  body.qpf-browser-printing .qpf-col-pick{display:none!important}
+}
