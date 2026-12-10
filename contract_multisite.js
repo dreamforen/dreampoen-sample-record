@@ -21,14 +21,15 @@
     const entries=Array.isArray(raw)?raw.map(value=>({value})):raw===undefined?[]:[{value:raw}];
     const state={entries,edited:false,can,enabled};states.set(section,state);
     const details=doc.createElement('details');details.className='contract-editor-section';details.dataset.additionalSites='';
-    const summary=doc.createElement('summary');summary.textContent='추가 공장 연결';details.appendChild(summary);
-    const searchLabel=doc.createElement('label');searchLabel.textContent='공장 검색';
+    const summary=doc.createElement('summary');summary.textContent='같은 계약의 다른 공장';details.appendChild(summary);
+    const searchLabel=doc.createElement('label');searchLabel.textContent='공장 찾기';
     const search=doc.createElement('input');search.type='search';search.placeholder='공장명 · 사업자번호 · 주소';search.dataset.additionalSearch='';search.disabled=!can;searchLabel.appendChild(search);details.appendChild(searchLabel);
-    const selectLabel=doc.createElement('label');selectLabel.textContent='추가할 공장';
+    const selectLabel=doc.createElement('label');selectLabel.textContent='추가할 공장 고르기';
     const select=doc.createElement('select');select.dataset.additionalSelect='';select.disabled=!can;selectLabel.appendChild(select);details.appendChild(selectLabel);
     const add=doc.createElement('button');add.type='button';add.className='company-btn secondary';add.dataset.additionalAdd='';add.textContent='공장 추가';details.appendChild(add);
     const list=doc.createElement('div');list.dataset.additionalList='';details.appendChild(list);
     const note=doc.createElement('p');note.dataset.additionalNote='';note.setAttribute('role','status');details.appendChild(note);
+    details.open=true;
     section.appendChild(details);
     const chosen=()=>new Set(state.entries.filter(e=>typeof e.value==='string').map(e=>clean(e.value)));
     const primaryId=()=>{
@@ -54,8 +55,8 @@
         const remove=doc.createElement('button');remove.type='button';remove.className='company-btn secondary';remove.dataset.additionalRemove='';remove.textContent='연결 제외';remove.disabled=!can;
         remove.addEventListener('click',()=>{if(!can)return;state.entries=state.entries.filter(x=>x!==entry);changed(section,state);draw();});row.appendChild(remove);list.appendChild(row);
       }
-      summary.textContent='추가 공장 연결'+(invalid?' · 연결 확인 필요 '+invalid+'개':'');
-      note.textContent=invalid?'확인이 필요한 공장 '+invalid+'개 · 연결을 수정하려면 해당 공장을 제외한 뒤 다시 선택해주세요.':state.entries.length?'추가 공장 '+state.entries.length+'개 · 계약 저장 시 적용됩니다.':'추가 연결된 공장이 없습니다.';
+      summary.textContent='같은 계약의 다른 공장'+(state.entries.length?' · '+state.entries.length+'곳':'')+(invalid?' · 확인 필요 '+invalid+'곳':'');
+      note.textContent=invalid?'확인이 필요한 공장 '+invalid+'개 · 연결을 수정하려면 해당 공장을 제외한 뒤 다시 선택해주세요.':state.entries.length?'다른 공장 '+state.entries.length+'곳 · 계약을 저장하면 적용돼요.':'1공장·2공장처럼 한 계약에 공장이 여럿이면 여기서 추가하세요.';
       drawOptions();
     }
     search.addEventListener('input',drawOptions);select.addEventListener('change',()=>{add.disabled=!can||!select.value||state.entries.length>=MAX_SITES;});

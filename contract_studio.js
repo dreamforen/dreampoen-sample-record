@@ -639,7 +639,7 @@
   const keepPackage=clean(existing?.extra_data?.contract_document_package_id);
   const payload=W.project(common,{existing,source:null,packageId:keepPackage||'studio:'+id,contractNo,today:t});
   payload.field=clean(d.field)||'대기';payload.grade=clean(d.grade);payload.authority=clean(d.authority);
-  if(!existing){payload.source_file='계약작성';if(S.copiedFrom?.id)payload.extra_data={...payload.extra_data,copied_from_contract_id:S.copiedFrom.id};}
+  if(!existing){payload.source_file='계약작성';if(S.copiedFrom?.id)payload.extra_data={...payload.extra_data,copied_from_contract_id:S.copiedFrom.id};if(S.copiedFrom?.extra_sites?.length){const mine=new Set([String(company.id)]);payload.extra_data.site_group_version=1;payload.extra_data.additional_site_company_ids=S.copiedFrom.extra_sites.filter(i=>!mine.has(String(i)));}}
   const snapshot=clone(d);snapshot.contract_no=contractNo;
   payload.extra_data={...payload.extra_data,site_company_id:String(company.id),manual_company_legacy_id:clean(company.legacy_id)||String(company.id),site_link_version:2,manual_company_linked_at:new Date().toISOString(),
    contract_studio_v1:{version:1,saved_at:new Date().toISOString(),saved_by:u.id,data:snapshot}};
@@ -715,7 +715,7 @@
    if(act==='open-contract')return run(async()=>{const row=await pickContract();if(!row)return;await loadCompanies();S.data=await fromContractRow(row);
      // 계약은 매번 새로 작성한다: 불러온 내용은 복사만 하고, 반영하면 새 계약번호로 따로 저장된다.
      const t=today();Object.assign(S.data,{contract_no:'',contract_date:t,signing_date:t,plan_year_month:t.slice(0,7),start_date:t,end_date:'',receipt_no:'',receipt_date:''});
-     S.contract=null;S.copiedFrom={id:row.id,contract_no:row.contract_no||''};S.company=await linkedCompanyFor(row);S.dirty=true;saveDraft();render();
+     S.contract=null;S.copiedFrom={id:row.id,contract_no:row.contract_no||'',extra_sites:(root.DFContractSites?.additionalIds?.(row)||[]).slice(0,50)};S.company=await linkedCompanyFor(row);S.dirty=true;saveDraft();render();
      setStatus((row.target_name||row.requester_name||'')+' 계약 내용을 새 계약으로 불러왔습니다. 계약일·기간·금액을 확인하세요. 반영하면 새 계약번호로 저장되고 기존 계약('+(row.contract_no||'')+')은 그대로 남습니다.','ok');});
    if(act==='print')return run(async()=>{if(S.tab==='ledger')await loadContracts();print();setStatus('인쇄 창에서 "PDF로 저장"을 고르면 PDF 파일이 됩니다.');});
    if(act==='hwp')return run(async()=>{download(await hwpBlob(S.tab),fileName(S.tab,'hwp'));setStatus(fileName(S.tab,'hwp')+' 파일을 만들었습니다.','ok');},'한글 파일을 만드는 중…');

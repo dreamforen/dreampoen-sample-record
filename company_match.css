@@ -1,0 +1,62 @@
+/* 업체 매칭·점검 + 사업장 연결 화면 */
+html.mc-locked body{overflow:hidden}
+.mc-root{position:fixed;right:0;bottom:0;z-index:90000;background:#f6f7f9;color:#1f2937;font-size:14px;overflow:auto}
+.mc-root[hidden]{display:none}
+.mc-shell{max-width:1100px;margin:0 auto;padding:22px 24px 48px}
+.mc-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.mc-top h2{margin:0;font-size:20px}.mc-top p{margin:4px 0 0;color:#6b7280}
+.mc-top-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mc-sum span{padding:4px 10px;border-radius:999px;font-weight:600;font-size:12px;margin-right:4px}
+.mc-sum .ok{background:#e8f5ec;color:#15693a}.mc-sum .bad{background:#fdeaea;color:#b42318}.mc-sum .warn{background:#fff3dc;color:#9a5b00}
+.mc-tabs{display:flex;gap:6px;margin:18px 0 10px;border-bottom:1px solid #e5e7eb;align-items:center}
+.mc-tabs button[data-tab]{border:0;background:none;padding:10px 14px;font-weight:600;color:#6b7280;border-bottom:2px solid transparent;cursor:pointer}
+.mc-tabs button.on{color:#1d4ed8;border-color:#1d4ed8}
+.mc-undo{margin-left:auto;border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12px}
+.mc-msg{min-height:20px;margin:6px 0;font-weight:600;color:#4b5563}.mc-msg.ok{color:#15693a}.mc-msg.bad{color:#b42318}
+.mc-btn{border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:7px 12px;cursor:pointer;font-size:13px}
+.mc-btn:hover{background:#f3f4f6}.mc-btn.primary{background:#1d4ed8;border-color:#1d4ed8;color:#fff}.mc-btn.primary:hover{background:#1e40af}
+.mc-btn.danger{color:#b42318;border-color:#f3c5c0}.mc-btn.ghost{border-color:transparent;color:#6b7280}
+.mc-link{border:0;background:none;color:#1d4ed8;cursor:pointer;text-decoration:underline;padding:0}
+.mc-group h3{margin:22px 0 8px;font-size:15px}.mc-group h3 span{background:#e5e7eb;border-radius:999px;padding:1px 8px;font-size:12px;margin-left:4px}
+.mc-card{background:#fff;border:1px solid #e5e7eb;border-left:4px solid #9ca3af;border-radius:10px;padding:14px 16px;margin-bottom:10px}
+.mc-card.bad{border-left-color:#d92d20}.mc-card.warn{border-left-color:#f79009}.mc-card.info{border-left-color:#2e90fa}
+.mc-card header{display:flex;gap:10px;align-items:center}.mc-card h4{margin:0;font-size:14px}.mc-card p{margin:8px 0 0}
+.mc-sub{color:#6b7280;font-size:12px}
+.mc-tag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;white-space:nowrap}
+.mc-tag.bad{background:#fdeaea;color:#b42318}.mc-tag.warn{background:#fff3dc;color:#9a5b00}.mc-tag.info{background:#e6f1fe;color:#175cd3}.mc-tag.ok{background:#e8f5ec;color:#15693a}.mc-tag.mute{background:#eef0f3;color:#6b7280}
+.mc-hint{margin-top:8px;padding:8px 10px;background:#f6f7f9;border-radius:8px;font-size:13px}
+.mc-check,.mc-dup,.mc-sites,.mc-list{list-style:none;margin:10px 0 0;padding:0}
+.mc-check li,.mc-dup li{padding:8px 0;border-top:1px solid #f0f1f3}
+.mc-check label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.mc-check span,.mc-dup li,.mc-site{display:block}
+.mc-check b,.mc-dup b,.mc-site b{display:block}
+.mc-check small,.mc-dup small,.mc-site small{display:block;color:#6b7280;font-size:12px}
+.mc-check em,.mc-dup em,.mc-site em{display:block;font-style:normal;color:#475467;font-size:12px;margin-top:2px}
+.mc-actions{display:flex;gap:8px;margin-top:12px}
+.mc-pick{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.mc-pick input{flex:1 1 180px;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px}
+.mc-pick select{flex:2 1 280px;padding:7px 8px;border:1px solid #d1d5db;border-radius:8px;min-width:0}
+.mc-empty{background:#fff;border:1px dashed #d1d5db;border-radius:10px;padding:28px;text-align:center;color:#6b7280}.mc-empty b{color:#1f2937}
+.mc-foot{margin-top:18px;color:#6b7280;font-size:12px}
+.mc-split{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start}
+.mc-split aside{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:10px;max-height:70vh;overflow:auto}
+.mc-search{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #d1d5db;border-radius:8px}
+.mc-list{margin-top:8px}.mc-list button{display:grid;width:100%;text-align:left;border:0;background:none;padding:8px;border-radius:8px;cursor:pointer;gap:1px}
+.mc-list button:hover{background:#f3f4f6}.mc-list button.on{background:#e6f1fe}
+.mc-list span{color:#6b7280;font-size:12px}.mc-list em{font-style:normal;font-size:11px;font-weight:600}
+.mc-list em.ok{color:#15693a}.mc-list em.bad{color:#b42318}.mc-list em.mute{color:#9ca3af}
+.mc-detail{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:16px 18px}
+.mc-detail header{display:flex;gap:10px;align-items:center}.mc-detail h3{margin:0}.mc-detail h4{margin:18px 0 6px;font-size:13px}.mc-detail h4 span{color:#6b7280}
+.mc-site{border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px}.mc-site.main{background:#f5f8ff;border-color:#c7d7fe}.mc-site.none{color:#9ca3af}
+.mc-sites li{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;margin-bottom:6px}
+.mc-sites b{display:block}.mc-sites small{display:block;color:#6b7280;font-size:12px}
+@media(max-width:800px){.mc-split{grid-template-columns:1fr}.mc-shell{padding:14px}}
+/* 계약 편집창의 '이 계약의 업체' 영역 */
+#dfContractSiteSection .df-site-help{margin:6px 0 10px;color:#6b7280;font-size:12px;line-height:1.5}
+#dfContractSiteSection summary{font-weight:700}
+#dfContractSiteSection summary small{margin-left:8px;color:#1d4ed8;font-weight:600}
+#dfContractSiteSection .df-site-rename{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;background:#f6f7f9;border-radius:8px}
+#dfContractSiteSection .df-site-rename input{margin-top:3px}
+#dfContractSiteSection .df-site-rename b{display:block;font-size:13px}
+#dfContractSiteSection .df-site-rename small{display:block;color:#6b7280;font-size:12px;margin-top:2px;line-height:1.45}
+#dfContractSiteSection .df-site-match-btn{margin-top:10px}
