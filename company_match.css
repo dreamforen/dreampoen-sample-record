@@ -60,3 +60,18 @@ html.mc-locked body{overflow:hidden}
 #dfContractSiteSection .df-site-rename b{display:block;font-size:13px}
 #dfContractSiteSection .df-site-rename small{display:block;color:#6b7280;font-size:12px;margin-top:2px;line-height:1.45}
 #dfContractSiteSection .df-site-match-btn{margin-top:10px}
+/* 업체 연결: 한 줄 + 팝업 */
+#dfContractSiteSection .df-site-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid #e5e7eb;border-radius:10px;background:#fff}
+#dfContractSiteSection .df-site-bar span{color:#6b7280;font-size:12px}
+#dfContractSiteSection .df-site-bar b{font-size:14px}#dfContractSiteSection .df-site-bar b.bad{color:#b42318}
+#dfContractSiteSection .df-site-bar small{color:#1d4ed8;font-weight:600}
+#dfContractSiteSection .df-site-bar button{margin-left:auto}
+.df-site-pop{position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:20px}
+.df-site-pop[hidden]{display:none}
+.df-site-pop-box{background:#fff;border-radius:14px;width:min(640px,100%);max-height:86vh;overflow:auto;padding:18px 20px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.df-site-pop-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.df-site-pop-head h3{margin:0}
+.df-site-pop-box [data-additional-entry]{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0}
+.df-site-pop-box [data-additional-entry] strong{flex:1 1 200px}.df-site-pop-box [data-additional-entry] p{flex:1 1 100%;margin:0;color:#6b7280;font-size:12px;order:3}
+.df-site-pop-box [data-additional-remove]{color:#b42318}
+
+.mc-list .mc-dt{color:#9ca3af;font-size:11px}.mc-card header .mc-sub{margin-left:auto}

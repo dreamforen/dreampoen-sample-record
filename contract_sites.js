@@ -249,7 +249,7 @@
     const body=document.getElementById('contractModalBody');if(!body)return;
     const state={existing,ready:false};editing=state;
     const section=document.createElement('section');section.id='dfContractSiteSection';section.className='contract-editor-section df-contract-site-section';
-    section.innerHTML='<details data-site-connection><summary>이 계약의 업체 <small data-site-summary>불러오는 중…</small></summary><p class="df-site-help">계약서의 사업장이 업체현황의 어느 업체와 이어지는지 정하는 곳입니다. 보통은 건드리지 않아도 자동으로 이어집니다.</p><label>다른 업체로 바꾸려면 검색<input type="search" data-site-search placeholder="업체 이름 · 사업자번호 · 주소"></label><label>대표 업체<select disabled><option value="">사업장 불러오는 중…</option></select></label><p data-site-note role="status"></p></details><label class="df-site-rename"><input type="checkbox" data-site-rename><span><b>업체현황에도 같이 바꾸기</b><small>이 계약에서 이름·주소·사업자번호를 고치면, 연결된 업체 정보도 같은 내용으로 바뀝니다.</small></span></label><button type="button" class="company-btn secondary df-site-match-btn" data-site-match>업체 연결 점검 열기</button>';
+    section.innerHTML='<div class="df-site-bar"><span>이 계약의 업체</span><b data-site-name>불러오는 중…</b><small data-site-count></small><button type="button" class="company-btn secondary" data-site-open>업체 연결 바꾸기</button></div><div class="df-site-pop" data-site-pop hidden><div class="df-site-pop-box" role="dialog" aria-modal="true"><div class="df-site-pop-head"><h3>업체 연결</h3><button type="button" class="company-btn" data-site-close>확인</button></div><details data-site-connection open><summary>이 계약의 업체 <small data-site-summary>불러오는 중…</small></summary><p class="df-site-help">계약서의 사업장이 업체현황의 어느 업체와 이어지는지 정하는 곳입니다. 보통은 건드리지 않아도 자동으로 이어집니다.</p><label>다른 업체로 바꾸려면 검색<input type="search" data-site-search placeholder="업체 이름 · 사업자번호 · 주소"></label><label>대표 업체<select disabled><option value="">사업장 불러오는 중…</option></select></label><p data-site-note role="status"></p></details><label class="df-site-rename"><input type="checkbox" data-site-rename><span><b>업체현황에도 같이 바꾸기</b><small>이 계약에서 이름·주소·사업자번호를 고치면, 연결된 업체 정보도 같은 내용으로 바뀝니다.</small></span></label><button type="button" class="company-btn secondary df-site-match-btn" data-site-match>업체 연결 점검 열기</button></div></div>';
     body.querySelector('.contract-editor-actions')?.before(section);
     try{
       const [rows]=await Promise.all([dfV68FetchAll('companies','id,legacy_id,name,biz_no,address,active,updated_at'),loadLinks()]);
@@ -266,14 +266,19 @@
       sameSiteBox.disabled=!existing?.id||!can||!dfMenuCan('company','update',dfV68IsAdmin());
       if(!existing)section.querySelector('.df-site-rename').hidden=true;
       section.querySelector('[data-site-summary]').textContent=c?c.name:'연결 안 됨 — 확인 필요';
-      section.querySelector('[data-site-connection]').open=true;section.querySelector('[data-site-match]')?.addEventListener('click',()=>global.DF_MATCH_CENTER?.open({contractId:existing?.id}));
+      const pop=section.querySelector('[data-site-pop]'),bar=()=>{const x=rows.find(r=>online(r)===select.value)||(select.value==='__new__'?null:c);section.querySelector('[data-site-name]').textContent=select.value==='__new__'?'새 업체로 등록':x?x.name:'연결 안 됨 — 확인 필요';const n=section.querySelectorAll('[data-additional-entry]').length;section.querySelector('[data-site-count]').textContent=n?'+ 다른 공장 '+n+'곳':'';section.querySelector('[data-site-name]').classList.toggle('bad',!x&&select.value!=='__new__');};
+      section.querySelector('[data-site-open]').addEventListener('click',()=>{pop.hidden=false;});
+      section.querySelector('[data-site-close]').addEventListener('click',()=>{pop.hidden=true;bar();});
+      pop.addEventListener('click',e=>{if(e.target===pop){pop.hidden=true;bar();}});
+      state.bar=bar;bar();
+      section.querySelector('[data-site-connection]').open=true;section.querySelector('[data-site-match]')?.addEventListener('click',()=>global.DF_MATCH_CENTER?.open({contractId:existing?.id}));section.querySelector('[data-site-open]').disabled=!can;
       const hit=resolver(rows);
       const refresh=()=>{const x=rows.find(c=>online(c)===select.value),p=dfV70CollectContractForm(existing),similar=related(p,rows),note=section.querySelector('[data-site-note]');
         const shared=x?(typeof dfV68ContractState!=='undefined'?dfV68ContractState.rows:[]).filter(r=>clean(r.id)!==clean(existing?.id)&&same(hit(r),x)&&name(site(r).name)!==name(site(p).name)):[];
         note.textContent=select.value==='__new__'?'새 업체를 만들어 이 계약에 연결합니다. 기존 업체의 설비·측정 기록은 옮겨지지 않습니다.':x?`연결된 업체: ${label(x)}${name(site(p).name)!==name(site(x).name)?' — 계약서의 이름과 달라요. 맞는지 확인해 주세요.':''}${shared.length?' — 이 업체에 다른 이름의 계약이 '+shared.length+'건 더 있어요.':''}`:similar.length?'이름이나 번호가 같은 업체가 있어요. 위에서 맞는 업체를 골라 주세요.':'같은 업체가 있으면 자동으로 이어지고, 없으면 새 업체로 등록됩니다.';};
       select.onchange=()=>{section.dataset.siteChanged='true';sameSiteBox.checked=false;refresh();const cycle=document.getElementById('v1203ContractCycleSection');if(cycle)cycle.querySelectorAll('button,input').forEach(el=>el.disabled=true);};
       ['ct_target_name','ct_target_biz_no','ct_target_address','ct_requester_name'].forEach(id=>document.getElementById(id)?.addEventListener('input',refresh));refresh();
-      global.DFContractMultiSites?.mount({section,existing,rows,can,primarySelect:select});
+      global.DFContractMultiSites?.mount({section,existing,rows,can,primarySelect:select});state.bar?.();
       const additions=section.querySelector('[data-additional-sites]');
       if(additions)section.querySelector('[data-site-connection]').append(additions);
     }catch(e){if(editing===state){section.querySelector('[data-site-note]').textContent='사업장 연결을 불러오지 못했습니다. 계약창을 다시 열어주세요. '+e.message;}}

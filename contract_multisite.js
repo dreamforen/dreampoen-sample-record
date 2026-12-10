@@ -49,14 +49,14 @@
       for(const entry of state.entries){
         const id=typeof entry.value==='string'?clean(entry.value):'',c=uuid(id)?rows.find(x=>online(x)===id&&active(x)):null;
         const row=doc.createElement('article');row.className='contract-editor-section';row.dataset.additionalEntry='';
-        const title=doc.createElement('strong');title.textContent=c?clean(c.name??c.Name):'연결 확인 필요';row.appendChild(title);
-        const meta=doc.createElement('p');meta.textContent=c?label(c):'등록되지 않았거나 비활성화된 공장입니다. ID: '+(id||'유효하지 않은 ID');row.appendChild(meta);
+        const title=doc.createElement('strong');title.textContent=c?clean(c.name??c.Name):'없어진 공장';row.appendChild(title);
+        const meta=doc.createElement('p');meta.textContent=c?label(c):'업체현황에서 삭제되었거나 비활성인 공장이에요. 오른쪽 버튼으로 이 계약에서 빼주세요.';row.appendChild(meta);
         if(!c)invalid++;
-        const remove=doc.createElement('button');remove.type='button';remove.className='company-btn secondary';remove.dataset.additionalRemove='';remove.textContent='연결 제외';remove.disabled=!can;
+        const remove=doc.createElement('button');remove.type='button';remove.className='company-btn secondary';remove.dataset.additionalRemove='';remove.textContent=c?'제외':'삭제(제외)';remove.disabled=!can;
         remove.addEventListener('click',()=>{if(!can)return;state.entries=state.entries.filter(x=>x!==entry);changed(section,state);draw();});row.appendChild(remove);list.appendChild(row);
       }
       summary.textContent='같은 계약의 다른 공장'+(state.entries.length?' · '+state.entries.length+'곳':'')+(invalid?' · 확인 필요 '+invalid+'곳':'');
-      note.textContent=invalid?'확인이 필요한 공장 '+invalid+'개 · 연결을 수정하려면 해당 공장을 제외한 뒤 다시 선택해주세요.':state.entries.length?'다른 공장 '+state.entries.length+'곳 · 계약을 저장하면 적용돼요.':'1공장·2공장처럼 한 계약에 공장이 여럿이면 여기서 추가하세요.';
+      note.textContent=invalid?'없어진 공장 '+invalid+'곳이 있어요. "삭제(제외)"로 빼고, 계약을 저장하세요.':state.entries.length?'다른 공장 '+state.entries.length+'곳 · 계약을 저장하면 적용돼요.':'1공장·2공장처럼 한 계약에 공장이 여럿이면 여기서 추가하세요.';
       drawOptions();
     }
     search.addEventListener('input',drawOptions);select.addEventListener('change',()=>{add.disabled=!can||!select.value||state.entries.length>=MAX_SITES;});

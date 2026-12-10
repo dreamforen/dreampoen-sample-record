@@ -160,6 +160,7 @@
   /* ── 화면 ── */
   const usageText=(d,c)=>{const u=d.usage.get(c.id)||{cur:0,old:0};return '진행 계약 '+u.cur+' · 만료 계약 '+u.old+' · 설비 '+(d.facCount.get(c.id)||0);};
   const siteLine=c=>'<b>'+esc(cname(c))+'</b><small>'+esc([fmtBiz(c.biz_no)||'사업자번호 없음',clean(c.address)||'주소 없음'].join(' · '))+'</small>';
+  const stat=r=>{let l=isCur(r)?'진행 중':'만료·종료';try{const k=root.dfV68ContractStatus?.(r);if(k?.label)l=k.label;}catch(_){}return '<span class="mc-tag '+(isCur(r)?'ok':'mute')+'">'+esc(l)+'</span>';};
   const cdate=r=>(clean(r.start_date)||'?')+' ~ '+(clean(r.end_date)||'?');
   function companyOptions(d,q,pre){
     const k=N(q),seen=new Set(),list=[];
@@ -177,14 +178,14 @@
     const ig='<button type="button" class="mc-btn ghost" data-act="ignore" data-key="'+esc(it.key)+'">문제 없음</button>';
     if(it.type==='unlinked'){
       const r=it.contract;
-      return '<article class="mc-card bad"><header><span class="mc-tag bad">연결 안 됨</span><h4>'+esc(r.contract_no)+' · '+esc(contractSiteName(r))+'</h4></header>'+
+      return '<article class="mc-card bad"><header><span class="mc-tag bad">연결 안 됨</span><h4>'+esc(r.contract_no)+' · '+esc(contractSiteName(r))+'</h4>'+stat(r)+'</header>'+
         '<p>진행 중인 계약인데 어느 업체에도 연결되지 않아 업체현황에 나오지 않아요.</p><p class="mc-sub">계약기간 '+esc(cdate(r))+'</p>'+
         (it.cands.length?'<div class="mc-hint">비슷한 업체: '+it.cands.map(x=>esc(cname(x.c))+'('+x.why+')').join(', ')+'</div>':'<div class="mc-hint">비슷한 업체를 찾지 못했어요. 아래에서 직접 골라 주세요.</div>')+
         pickerHtml(d,r.id,it.cands,'이 업체로 연결')+'</article>';
     }
     if(it.type==='siblings'||it.type==='multiname'){
       const r=it.contract,title=it.type==='multiname'?'계약서에는 적혀 있는데 연결이 빠진 공장':'같은 업체의 다른 공장이 숨어 있을 수 있어요';
-      return '<article class="mc-card warn"><header><span class="mc-tag warn">공장 확인</span><h4>'+esc(r.contract_no)+' · '+esc(contractSiteName(r).replace(/\[\.\]/g,' / '))+'</h4></header>'+
+      return '<article class="mc-card warn"><header><span class="mc-tag warn">공장 확인</span><h4>'+esc(r.contract_no)+' · '+esc(contractSiteName(r).replace(/\[\.\]/g,' / '))+'</h4>'+stat(r)+'<small class="mc-sub">'+esc(cdate(r))+'</small></header>'+
         '<p>'+title+'. 지금 이 계약에 연결된 공장: <b>'+it.sites.map(c=>esc(cname(c))).join(', ')+'</b></p>'+
         '<ul class="mc-check">'+it.cands.map(x=>'<li><label><input type="checkbox" data-cand="'+esc(x.c.id)+'" checked><span>'+siteLine(x.c)+'<em>'+esc(x.why)+' · '+esc(usageText(d,x.c))+'</em></span></label></li>').join('')+'</ul>'+
         (it.lost?.length?'<div class="mc-hint">업체현황에서 못 찾은 이름: '+it.lost.map(esc).join(', ')+'</div>':'')+
@@ -192,7 +193,7 @@
     }
     if(it.type==='bizmismatch'){
       const r=it.contract;
-      return '<article class="mc-card warn"><header><span class="mc-tag warn">번호 다름</span><h4>'+esc(r.contract_no)+' · '+esc(contractSiteName(r))+'</h4></header>'+
+      return '<article class="mc-card warn"><header><span class="mc-tag warn">번호 다름</span><h4>'+esc(r.contract_no)+' · '+esc(contractSiteName(r))+'</h4>'+stat(r)+'</header>'+
         '<p>계약서의 사업자번호(<b>'+esc(fmtBiz(it.cbiz))+'</b>)와 연결된 업체(<b>'+esc(cname(it.site))+'</b>, '+esc(fmtBiz(it.site.biz_no))+')의 번호가 달라요.</p>'+
         '<div class="mc-actions"><button type="button" class="mc-btn" data-act="open-contract" data-id="'+esc(r.id)+'">이 계약 연결 확인하기</button>'+ig+'</div></article>';
     }
@@ -228,7 +229,7 @@
     let right='<div class="mc-empty"><b>왼쪽에서 계약을 고르세요.</b><p>그 계약에 묶인 공장을 보고, 바꾸거나 추가할 수 있어요.</p></div>';
     if(sel){
       const sites=d.sitesOf.get(sel.id)||[],extraIds=new Set(additional(sel)),primary=sites[0];
-      right='<div class="mc-detail"><header><h3>'+esc(sel.contract_no)+'</h3><span class="mc-tag '+(isCur(sel)?'ok':'mute')+'">'+(isCur(sel)?'진행 중':'만료·종료')+'</span></header>'+
+      right='<div class="mc-detail"><header><h3>'+esc(sel.contract_no)+'</h3>'+stat(sel)+'</header>'+
         '<p class="mc-sub">'+esc(contractSiteName(sel).replace(/\[\.\]/g,' / '))+' · '+esc(cdate(sel))+'</p>'+
         '<h4>대표 사업장</h4>'+(primary?'<div class="mc-site main">'+siteLine(primary)+'<em>'+esc(usageText(d,primary))+'</em></div>':'<div class="mc-site none">연결된 업체가 없어요</div>')+
         pickerHtml(d,sel.id,candidatesFor(d,sel),primary?'대표 사업장 바꾸기':'이 업체로 연결')+
@@ -239,7 +240,7 @@
         '<button type="button" class="mc-btn primary" data-act="add-one" data-id="'+esc(sel.id)+'">공장 추가</button></div></div>';
     }
     return '<div class="mc-split"><aside><input type="search" class="mc-search" placeholder="계약번호·업체명 검색" data-contract-q value="'+esc(S.q)+'"><ul class="mc-list">'+
-      list.map(r=>{const s=d.sitesOf.get(r.id)||[];return '<li><button type="button" class="'+(r.id===S.sel?'on':'')+'" data-act="pick-contract" data-id="'+esc(r.id)+'"><b>'+esc(r.contract_no)+'</b><span>'+esc(contractSiteName(r).replace(/\[\.\]/g,' / '))+'</span><em class="'+(s.length?(isCur(r)?'ok':'mute'):'bad')+'">'+(s.length?(isCur(r)?'진행 · 공장 '+s.length:'만료'):'연결 안 됨')+'</em></button></li>';}).join('')+'</ul></aside><section>'+right+'</section></div>';
+      list.map(r=>{const s=d.sitesOf.get(r.id)||[];return '<li><button type="button" class="'+(r.id===S.sel?'on':'')+'" data-act="pick-contract" data-id="'+esc(r.id)+'"><b>'+esc(r.contract_no)+'</b><span>'+esc(contractSiteName(r).replace(/\[\.\]/g,' / '))+'</span><em class="'+(s.length?(isCur(r)?'ok':'mute'):'bad')+'">'+(s.length?(isCur(r)?'진행 · 공장 '+s.length:'만료·종료 · 공장 '+s.length):'연결 안 됨')+'</em><small class="mc-dt">'+esc(cdate(r))+'</small></button></li>';}).join('')+'</ul></aside><section>'+right+'</section></div>';
   }
   function render(){
     if(!host)return;
