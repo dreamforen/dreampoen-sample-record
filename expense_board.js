@@ -16,11 +16,12 @@
   const tabs=document.createElement('div');tabs.className='df-expense-tabs';tabs.setAttribute('role','tablist');tabs.innerHTML='<button type="button" role="tab" data-expense-mode="all">전체 결재</button><button type="button" role="tab" data-expense-mode="expense">지출품의서</button><button type="button" role="tab" data-expense-mode="leave">연차계</button>';summary.before(tabs);
   const actions=document.createElement('div');actions.className='df-ap-document-actions';actions.innerHTML='<button type="button" class="company-btn primary" id="dfExpenseNew" hidden>지출품의서 작성</button><button type="button" class="company-btn primary" id="dfApprovalNewLeave" hidden>연차계 작성</button>';tabs.after(actions);
   const controls=document.createElement('section');controls.id='dfExpenseControls';controls.className='df-expense-controls';controls.innerHTML='<nav id="dfExpenseCalendar" class="df-expense-calendar" aria-label="기안일 기준 월별 조회"></nav><div class="df-expense-actions"><span id="dfExpenseResultCount" aria-live="polite"></span><button type="button" class="company-btn secondary" id="dfExpenseSelectedPdf" disabled>선택자료 PDF</button><span id="dfExpenseSelectedCount" aria-live="polite"></span></div>';document.querySelector('.df-approval-toolbar').after(controls);
-  tabs.addEventListener('click',e=>{const b=e.target.closest('[data-expense-mode]');if(b)setMode(b.dataset.expenseMode);});
+  tabs.hidden=true;tabs.addEventListener('click',e=>{const b=e.target.closest('[data-expense-mode]');if(b)setMode(b.dataset.expenseMode);});
   $('dfExpenseCalendar').addEventListener('click',e=>{const b=e.target.closest('[data-expense-month]');if(!b)return;prefs.month=b.dataset.expenseMonth;resetSelection();h.render();});
   $('dfExpenseCalendar').addEventListener('change',e=>{if(e.target.id!=='dfExpenseYear')return;prefs.year=e.target.value;resetSelection();h.render();});
   $('dfExpenseNew').onclick=()=>h.startForm({template:'expense',lockTemplate:true});$('dfApprovalNewLeave').onclick=()=>h.startForm({template:'annual_leave',lockTemplate:true});
-  ['dfApprovalStatus','dfApprovalType','dfApprovalSearch'].forEach(id=>$(id).addEventListener(id==='dfApprovalSearch'?'input':'change',()=>{resetSelection();h.render();}));
+  ['dfApprovalStatus','dfApprovalSearch'].forEach(id=>$(id).addEventListener(id==='dfApprovalSearch'?'input':'change',()=>{resetSelection();h.render();}));
+  $('dfApprovalType').addEventListener('change',e=>{const v=e.target.value;mode=v==='expense'?'expense':v==='annual_leave'?'leave':'all';resetSelection();h.render();});
   $('dfExpenseSelectedPdf').onclick=()=>exportDocuments(M.selected(filtered,checked).map(e=>e.document));
   $('dfApprovalList').addEventListener('change',e=>{const b=e.target.closest('[data-expense-select]');if(!b)return;try{assert();if(!filtered.some(x=>x.id===b.dataset.expenseSelect))return;if(b.checked)checked.add(b.dataset.expenseSelect);else checked.delete(b.dataset.expenseSelect);selectionCount();}catch{resetSelection();selectionCount();}});
   $('dfApprovalList').addEventListener('click',e=>{const b=e.target.closest('[data-expense-page]');if(b){page=Number(b.dataset.expensePage);h.render();}});
@@ -30,9 +31,9 @@
  function category(d){return M.isLeave(d)?'연차계':M.isExpense(d)?'지출품의서':h.TYPES?.[d.doc_type]||'일반기안';}
  function details(d,e){if(M.isExpense(d))return money(e.amount);if(M.isLeave(d)){const f=h.decodeForm(d.content),p=f?.template==='annual_leave'?f.data:{};return esc(p.startDate||'—')+(p.endDate&&p.endDate!==p.startDate?' ~ '+esc(p.endDate):'')+(p.days!==undefined&&p.days!==''?'<small>'+esc(p.days)+'일</small>':'');}return '—';}
  function render(rows){syncOwner();if(!h)return false;const ready=!!h.me()&&h.state.owner===h.me()&&h.can('view');
-  document.querySelector('.df-approval-summary').hidden=true;$('dfApprovalType').hidden=mode!=='all';
+  document.querySelector('.df-approval-summary').hidden=true;$('dfApprovalType').hidden=false;
   document.querySelectorAll('[data-expense-mode]').forEach(b=>{const active=b.dataset.expenseMode===mode;b.classList.toggle('active',active);b.setAttribute('aria-selected',String(active));});
-  $('dfExpenseNew').hidden=!ready||!h.can('create')||mode==='leave';$('dfApprovalNewLeave').hidden=!ready||!h.can('create')||mode==='expense';$('dfApprovalNew').hidden=!ready||!h.can('create')||mode!=='all';
+  $('dfExpenseNew').hidden=true;$('dfApprovalNewLeave').hidden=true;$('dfApprovalNew').hidden=!ready||!h.can('create');
   if(!ready){filtered=[];resetSelection();$('dfApprovalList').innerHTML='<p class="df-expense-empty">결재자료를 불러오는 중입니다.</p>';$('dfExpenseResultCount').textContent='';selectionCount();return true;}
   const candidates=scopeDocs(rows).map(d=>M.entry(d,h.state)),all=scopeDocs(h.state.docs).map(d=>M.entry(d,h.state));
   const years=[...new Set([M.date(new Date().toISOString()).slice(0,4),...(prefs.year==='all'?[]:[prefs.year]),...all.map(e=>e.created.slice(0,4))].filter(Boolean))].sort().reverse();

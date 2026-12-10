@@ -104,3 +104,11 @@
 .df-expense-deposit-editor [role=status]{font-size:11px;color:#526f85}
 @media(max-width:1100px){#dfViewApproval .df-expense-month-buttons{grid-template-columns:repeat(7,minmax(40px,1fr))}}
 @media(max-width:650px){#dfViewApproval .df-expense-calendar{align-items:stretch}#dfViewApproval .df-expense-month-buttons{grid-template-columns:repeat(4,minmax(40px,1fr))}}
+
+/* v120.39.7 · 결재 상신 창 안의 문서 종류 탭 */
+.df-ap-kind-tabs{display:flex;gap:4px;margin:4px 0 14px;padding:4px;background:#f1f4f8;border-radius:10px;width:max-content;max-width:100%}
+.df-ap-kind-tabs button{border:0;background:transparent;padding:8px 18px;border-radius:7px;font-size:13px;font-weight:600;color:#5b6675;cursor:pointer}
+.df-ap-kind-tabs button.on{background:#fff;color:#1f3b5c;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+.df-ap-kind-tabs button:disabled:not(.on){opacity:.4;cursor:not-allowed}
+.df-ap-kind-tabs button:focus-visible{outline:2px solid #2563eb;outline-offset:1px}
+.df-expense-tabs[hidden]{display:none!important}
