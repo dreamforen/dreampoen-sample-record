@@ -1125,7 +1125,7 @@
       }
       if(!await checkReportDateWarning(w,ctx))return;
       var blob=generate?await generateHwpx(w.form):null;requireReportContext(ctx);if(state.wizard!==w)return;
-      var report=await persistReport();if(!generate){w.applied.clear();window.alert("입력값을 저장했습니다. 기존 접수·LAB 원본은 변경하지 않았습니다.");renderWizard();return;}var file=await storeGeneratedFile(report,blob);downloadBlob(blob,file.file_name);state.wizard=null;var refreshWarning=await refreshStoredReportFiles(report.id,ctx);render();window.alert("원본 양식의 HWPX를 생성하고 웹에 v"+file.version_no+"으로 저장했습니다.\n다운로드한 파일은 한글에서 자유롭게 수정할 수 있습니다."+refreshWarning);}
+      var report=await persistReport();if(!generate){w.applied.clear();window.alert("입력값을 저장했습니다. 기존 접수·LAB 원본은 변경하지 않았습니다.");renderWizard();return;}var file=await storeGeneratedFile(report,blob);downloadBlob(blob,file.file_name);state.wizard=null;var refreshWarning=await refreshStoredReportFiles(report.id,ctx);render();window.alert("원본 양식의 HWPX를 생성해 다운로드했습니다 (v"+file.version_no+").\n웹에는 입력값만 기록하고 파일은 저장하지 않습니다. 다운로드한 파일을 회사 폴더에 보관해주세요.\n목록에서 다시 받으면 저장된 입력값으로 같은 양식의 파일을 새로 만듭니다."+refreshWarning);}
     catch(error){window.alert((generate?"HWPX 생성·저장 실패":"입력값 저장 실패")+"\n\n"+migrationMessage(error));}
     finally{w.busy=false;if(state.wizard===w)renderWizard();else toggleWizardBusy(false);}
   }
@@ -1191,7 +1191,31 @@
     var db=database(),user=currentUser();if(!db||!user)throw new Error("온라인 DB에 로그인해주세요.");var version=allocatedVersion||await nextVersion(report.id),path=reportStoragePath(report,fileName),upload=await db.storage.from(BUCKET).upload(path,blob,{contentType:mime||blob.type||"application/octet-stream",upsert:false});if(upload.error)throw upload.error;
     var payload={report_id:report.id,source_receipt_no:report.source_receipt_no||report.report_no,company_id:report.company_id,company_name:report.company_name,report_year:report.report_year,file_name:fileName,storage_path:path,file_role:role,version_no:version,form_snapshot:formSnapshot||null,mime_type:mime||blob.type||"application/octet-stream",file_size:Number(blob.size)||0,created_by:user.id,updated_by:user.id},saved=await db.from(FILE_TABLE).insert(payload).select("*").single();if(saved.error)throw saved.error;if(!saved.data)throw Error("파일 저장 결과를 확인하지 못했습니다. 새로고침 후 확인해주세요.");rememberFile(saved.data);return saved.data;
   }
-  async function storeGeneratedFile(report,blob){var version=await nextVersion(report.id),name=generatedFileName(report,version);return uploadFileRecord(report,blob,name,"generated","application/hwp+zip",clone(report.form_data||{}),version);}
+  async function storeGeneratedFile(report,blob){var version=await nextVersion(report.id),name=generatedFileName(report,version);return recordGeneratedFile(report,blob,name,clone(report.form_data||{}),version);}
+  // v120.38 저장공간 절약: 자동 생성 성적서는 파일 저장소에 올리지 않는다.
+  // 입력값(form_snapshot)과 버전 기록만 남기고, 다시 받을 때는 저장된 입력값으로 같은 양식에서 새로 만든다.
+  var VIRTUAL_PREFIX="df-virtual:";
+  function isVirtualFile(file){return !!file&&String(file.storage_path||"").indexOf(VIRTUAL_PREFIX)===0;}
+  async function recordGeneratedFile(report,blob,fileName,formSnapshot,version){
+    needAction("upload");
+    blob=await prepareReportBlob(blob,fileName,"application/hwp+zip");
+    var db=database(),user=currentUser();if(!db||!user)throw new Error("온라인 DB에 로그인해주세요.");
+    var payload={report_id:report.id,source_receipt_no:report.source_receipt_no||report.report_no,company_id:report.company_id,company_name:report.company_name,report_year:report.report_year,file_name:fileName,storage_path:VIRTUAL_PREFIX+reportStoragePath(report,fileName),file_role:"generated",version_no:version,form_snapshot:formSnapshot||null,mime_type:"application/hwp+zip",file_size:Number(blob.size)||0,created_by:user.id,updated_by:user.id},saved=await db.from(FILE_TABLE).insert(payload).select("*").single();
+    if(saved.error)throw saved.error;if(!saved.data)throw Error("성적서 기록 결과를 확인하지 못했습니다. 새로고침 후 확인해주세요.");rememberFile(saved.data);return saved.data;
+  }
+  async function regeneratedBlob(file){
+    var snapshot=file&&file.form_snapshot;
+    if(!snapshot&&file&&file.id){var db=database();if(!db)throw new Error("온라인 DB에 로그인해주세요.");var r=await db.from(FILE_TABLE).select("form_snapshot").eq("id",file.id).maybeSingle();if(r.error)throw r.error;snapshot=r.data&&r.data.form_snapshot;}
+    var form=snapshot?clone(snapshot):null;
+    if(!form)throw Error("이 버전의 입력값이 없어 파일을 다시 만들 수 없습니다. 성적서를 열어 다시 생성해주세요.");
+    if(!isReference(form)){
+      var manager=templateManager();if(!manager)throw Error("기준 양식 구성요소를 불러오지 못했습니다. 새로고침 후 다시 시도해주세요.");
+      var ref=form.template_ref,id=ref&&(typeof ref==="string"?ref:ref.id);
+      if(id&&!manager.getById(id)&&typeof manager.load==="function")await manager.load();
+    }
+    var blob=await generateHwpx(form);
+    return blob;
+  }
   function downloadBlob(blob,name){var url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name||"성적서.hwpx";a.style.display="none";document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},30000);}
 
   function bindDrop(){
@@ -1215,7 +1239,7 @@
     var valid=rows.filter(function(file){return !retiredFile(file);});if(year===Number(state.year))state.files=state.files.filter(function(file){return String(file.report_id)!==String(reportId);}).concat(valid);if(h){h.revision++;h.data.files=h.data.files.filter(function(file){return String(file.report_id)!==String(reportId);}).concat(valid);}
     return rows;
   }
-  async function storedBlob(file){var db=database();if(!db||!file)throw new Error("파일 정보를 찾지 못했습니다.");var result=await db.storage.from(BUCKET).download(file.storage_path);if(result.error)throw result.error;return result.data;}
+  async function storedBlob(file){var db=database();if(!db||!file)throw new Error("파일 정보를 찾지 못했습니다.");if(isVirtualFile(file))return regeneratedBlob(file);var result=await db.storage.from(BUCKET).download(file.storage_path);if(result.error)throw result.error;return result.data;}
   function reportForFile(file){return historyData().reports.find(function(r){return String(r.id)===String(file&&file.report_id);})||null;}
   var downloadReadyBlobs=new WeakSet();
   async function prepareDownloadBlob(blob,file){
@@ -1339,6 +1363,6 @@
   };
   function init(){loadFilters();legacy=window.DF_REPORT_WRITER||{};
     if(referenceManager())referenceManager().configure({wizard:function(){return state.wizard;},database:database,currentUser:currentUser,needAction:needAction,persist:persistReport,render:renderWizard,download:downloadBlob,recovered:function(report){rememberReport(report);}});
-    if(templateManager())templateManager().configure({database:database,currentUser:currentUser,companies:sourceCompanies,downloadBlob:downloadBlob,onChanged:function(){render();}});window.DF_REPORT_WRITER=Object.assign({},legacy,{version:VERSION,navigation:navigation,openReports:openReports,healthHwpx:health,_hwpxTest:{readReportReception:readReportReception,checkReportDateWarning:checkReportDateWarning,folderHistory:{currentMonth:currentMonth,reset:resetFolderHistory,load:loadFolderPeriod,view:historyView,page:historyPage,data:historyData,render:renderCompanyFolder,open:openCompanyFolder,get:function(){return activeFolderHistory();}},folderLookup:folderLookup,loadData:loadData,refreshReportFiles:refreshReportFiles,syncCompanyBasics:syncCompanyBasics,loadCompanyBasics:loadCompanyBasics,findCompany:findCompany,companyGroups:companyGroups,mapTemplateValues:mapTemplateValues,unitIssues:unitIssues,onePageIssues:onePageIssues,setNamedCell:setNamedCell,replacePlaceholder:replacePlaceholder,generateHwpx:generateHwpx,embedCompanySeal:embedCompanySeal,currentDownloadBlob:currentDownloadBlob,compactResultTime:compactResultTime,formatMethod:formatMethod,withUnit:withUnit,resultUnit:resultUnit,reportStoragePath:reportStoragePath,completeReport:completeReport,reportCompletionIssues:reportCompletionIssues,invalidateCompletedReport:invalidateCompletedReport,persistReport:persistReport,state:state,applyCommonMethod:applyCommonMethod,applyCommonMethods:applyCommonMethods,updateResultField:updateResultField,openWizard:openWizard,renderWizard:renderWizard,reconnectTemplate:reconnectTemplate,archiveFile:archiveFile,nextVersion:nextVersion,uploadFileRecord:uploadFileRecord,storeGeneratedFile:storeGeneratedFile,prepareReportBlob:prepareReportBlob,createStandardizedVersion:createStandardizedVersion,latestBrandingCandidates:latestBrandingCandidates,applyReportBranding:applyReportBranding,saveWizard:saveWizard,uploadRevisions:uploadRevisions,openHwpxImagePreview:openHwpxImagePreview,renderCompanyFolder:renderCompanyFolder,bulkCandidates:bulkCandidates,bulkFileName:bulkFileName,downloadCompanyHwpx:downloadCompanyHwpx}});diag("info","HWPX 간편 성적서 모듈 준비 완료","시설별 원본 양식 자동 연결 · 셀 병합 보존 · 저장 파일 버전 유지");}
+    if(templateManager())templateManager().configure({database:database,currentUser:currentUser,companies:sourceCompanies,downloadBlob:downloadBlob,onChanged:function(){render();}});window.DF_REPORT_WRITER=Object.assign({},legacy,{version:VERSION,navigation:navigation,openReports:openReports,healthHwpx:health,_hwpxTest:{readReportReception:readReportReception,checkReportDateWarning:checkReportDateWarning,folderHistory:{currentMonth:currentMonth,reset:resetFolderHistory,load:loadFolderPeriod,view:historyView,page:historyPage,data:historyData,render:renderCompanyFolder,open:openCompanyFolder,get:function(){return activeFolderHistory();}},folderLookup:folderLookup,loadData:loadData,refreshReportFiles:refreshReportFiles,syncCompanyBasics:syncCompanyBasics,loadCompanyBasics:loadCompanyBasics,findCompany:findCompany,companyGroups:companyGroups,mapTemplateValues:mapTemplateValues,unitIssues:unitIssues,onePageIssues:onePageIssues,setNamedCell:setNamedCell,replacePlaceholder:replacePlaceholder,generateHwpx:generateHwpx,embedCompanySeal:embedCompanySeal,currentDownloadBlob:currentDownloadBlob,compactResultTime:compactResultTime,formatMethod:formatMethod,withUnit:withUnit,resultUnit:resultUnit,reportStoragePath:reportStoragePath,completeReport:completeReport,reportCompletionIssues:reportCompletionIssues,invalidateCompletedReport:invalidateCompletedReport,persistReport:persistReport,state:state,applyCommonMethod:applyCommonMethod,applyCommonMethods:applyCommonMethods,updateResultField:updateResultField,openWizard:openWizard,renderWizard:renderWizard,reconnectTemplate:reconnectTemplate,archiveFile:archiveFile,nextVersion:nextVersion,uploadFileRecord:uploadFileRecord,storeGeneratedFile:storeGeneratedFile,isVirtualFile:isVirtualFile,storedBlob:storedBlob,prepareReportBlob:prepareReportBlob,createStandardizedVersion:createStandardizedVersion,latestBrandingCandidates:latestBrandingCandidates,applyReportBranding:applyReportBranding,saveWizard:saveWizard,uploadRevisions:uploadRevisions,openHwpxImagePreview:openHwpxImagePreview,renderCompanyFolder:renderCompanyFolder,bulkCandidates:bulkCandidates,bulkFileName:bulkFileName,downloadCompanyHwpx:downloadCompanyHwpx}});diag("info","HWPX 간편 성적서 모듈 준비 완료","시설별 원본 양식 자동 연결 · 셀 병합 보존 · 저장 파일 버전 유지");}
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();
