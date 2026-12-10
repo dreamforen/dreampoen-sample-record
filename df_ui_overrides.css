@@ -1,0 +1,7 @@
+/* DREAMFOREN 화면 정리 (v120.38.2)
+ * 다시 보이게 하려면 해당 줄을 지우면 됩니다.
+ */
+/* 오른쪽 아래 오류진단 버튼·창 숨김 (기록은 계속 남음) */
+#dfDiagButton,#dfDiagPanel{display:none!important}
+/* 기존 계약작성 메뉴 숨김: 새 계약작성 화면으로 대체 */
+[data-menu-panel="contract-docs"] [data-dfcd-nav="documents"]{display:none!important}

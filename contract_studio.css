@@ -174,7 +174,7 @@ html.cs-locked,html.cs-locked body{overflow:hidden}
 .cs-dl dd{margin:0}
 
 /* 사이드 메뉴 버튼 */
-.df-cs-nav::after{content:"새";display:inline-block;margin-left:6px;padding:0 6px;border-radius:9px;background:#b8322a;color:#fff;font-size:10.5px;line-height:17px;vertical-align:1px}
+
 
 /* 좁은 화면: 입력/미리보기 전환 */
 @media (max-width:900px){
@@ -324,3 +324,5 @@ body.cs-print{margin:0;background:#fff}
 .cs-template-tips{max-width:1120px;margin:0 auto 16px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--ink);border-radius:8px;padding:4px 18px 12px}
 .cs-template-tips[hidden]{display:none}
 .cs-template-tips .cs-sec{border:0;padding:10px 0 0}
+
+.cs-modal-sub{font-size:13px;color:var(--muted);margin:-4px 0 6px!important}
