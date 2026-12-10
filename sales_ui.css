@@ -1,0 +1,73 @@
+/* 견적서 · 거래명세서 · 발송용 공문 — 목록 화면 정리 (동작·문서 양식은 그대로) */
+:is(#dfViewSalesQuotes,#dfViewSalesStatements,#dfViewSalesLetters){--sd-line:#e3e8ee;--sd-ink:#1f3447;--sd-mute:#6b7b8c;--sd-accent:#235e87}
+:is(#dfViewSalesQuotes,#dfViewSalesStatements,#dfViewSalesLetters) .df-sales-page{max-width:1280px;padding:28px 28px 40px}
+
+/* 제목줄 */
+:is(#dfViewSalesQuotes,#dfViewSalesStatements,#dfViewSalesLetters) .df-sales-head{align-items:flex-end;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--sd-line)}
+:is(#dfViewSalesQuotes,#dfViewSalesStatements,#dfViewSalesLetters) .df-sales-head h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--sd-ink)}
+:is(#dfViewSalesQuotes,#dfViewSalesStatements,#dfViewSalesLetters) .df-sales-head p{margin:5px 0 0;font-size:13px;color:var(--sd-mute)}
+:is(#dfViewSalesQuotes,#dfViewSalesStatements) .df-sales-head .company-btn{min-height:36px;padding:7px 16px;border-radius:9px;font-size:13px;font-weight:700}
+:is(#dfViewSalesQuotes,#dfViewSalesStatements) .df-sales-head .company-btn.primary{box-shadow:0 2px 6px #235e8733}
+
+/* 검색줄 */
+:is(#dfViewSalesQuotes,#dfViewSalesStatements) .df-sales-toolbar{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+:is(#dfViewSalesQuotes,#dfViewSalesStatements) .df-sales-toolbar input[type="search"]{flex:1 1 260px;height:38px;padding:0 12px;border:1px solid #d3dae2;border-radius:10px;background:#fff;font-size:13px}
+:is(#dfViewSalesQuotes,#dfViewSalesStatements) .df-sales-toolbar input[type="search"]:focus{outline:2px solid #bcd3e4;outline-offset:0;border-color:var(--sd-accent)}
+:is(#dfViewSalesQuotes,#dfViewSalesStatements) .df-sales-toolbar .company-btn{height:38px;min-height:38px;padding:0 14px;border-radius:10px;font-weight:700}
+.df-sales-status-select{display:none!important}
+
+/* 상태 탭 */
+.df-sales-tabs{display:flex;gap:2px;margin:0 0 12px;border-bottom:1px solid var(--sd-line)}
+.df-sales-tabs button{position:relative;margin:0 0 -1px;padding:9px 16px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--sd-mute);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.df-sales-tabs button:hover{color:var(--sd-ink)}
+.df-sales-tabs button.on{color:var(--sd-accent);border-bottom-color:var(--sd-accent)}
+
+/* 표 */
+:is(#dfSalesQuoteList,#dfSalesStatementList){border:1px solid var(--sd-line);border-radius:12px;background:#fff;overflow:auto}
+:is(#dfSalesQuoteList,#dfSalesStatementList) .df-sales-table{border-collapse:separate;border-spacing:0;min-width:980px}
+:is(#dfSalesQuoteList,#dfSalesStatementList) .df-sales-table th{padding:10px 10px;border:0;border-bottom:1px solid var(--sd-line);background:#f7f9fb;color:#587083;font-size:12px;font-weight:700}
+:is(#dfSalesQuoteList,#dfSalesStatementList) .df-sales-table td{padding:9px 10px;border:0;border-bottom:1px solid #eef2f6;color:var(--sd-ink);font-size:13px}
+:is(#dfSalesQuoteList,#dfSalesStatementList) .df-sales-table tbody tr:last-child td{border-bottom:0}
+:is(#dfSalesQuoteList,#dfSalesStatementList) .df-sales-table tbody tr:hover td{background:#f8fafc}
+:is(#dfSalesQuoteList,#dfSalesStatementList) .df-sales-table td:nth-child(2){font-weight:700;color:#1d4f73}
+:is(#dfSalesQuoteList,#dfSalesStatementList) .df-sales-table td:nth-child(1){color:#9aa7b4}
+
+/* 상태 칩 */
+:is(#dfSalesQuoteList,#dfSalesStatementList,#dfOutgoingList) .df-sales-status{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;background:#eef2f6;color:#587083}
+:is(#dfSalesQuoteList,#dfSalesStatementList,#dfOutgoingList) .df-sales-status.issued{background:#e8f1f8;color:#1d5a85}
+:is(#dfSalesQuoteList,#dfSalesStatementList) .df-sales-status.accepted{background:#e6f4ec;color:#23704a}
+:is(#dfSalesQuoteList,#dfSalesStatementList) .df-sales-status.cancelled{background:#f6eded;color:#9b4444}
+
+/* 행 버튼: 작고 조용하게 */
+:is(#dfSalesQuoteList,#dfSalesStatementList) .df-sales-row-actions{display:flex;justify-content:center;gap:4px}
+:is(#dfSalesQuoteList,#dfSalesStatementList) .df-sales-row-actions .company-btn{width:auto;min-width:0;height:28px;min-height:28px;margin:0;padding:0 11px;border:1px solid #d3dae2;border-radius:7px;background:#fff;color:#2c4a60;font-size:12px;font-weight:700;box-shadow:none}
+:is(#dfSalesQuoteList,#dfSalesStatementList) .df-sales-row-actions .company-btn:hover{background:#f3f6f9;border-color:#9fb6c8}
+:is(#dfSalesQuoteList,#dfSalesStatementList) .df-sales-row-actions .company-btn.primary{border-color:var(--sd-accent);background:var(--sd-accent);color:#fff}
+:is(#dfSalesQuoteList,#dfSalesStatementList) .df-sales-row-actions .company-btn.primary:hover{background:#1b4a6b}
+:is(#dfSalesQuoteList,#dfSalesStatementList) .df-sales-row-actions .company-btn.danger{border-color:transparent;background:transparent;color:#b0504a}
+:is(#dfSalesQuoteList,#dfSalesStatementList) .df-sales-row-actions .company-btn.danger:hover{background:#fbf0ee}
+
+/* 발송용 공문 */
+#dfViewSalesLetters .df-letter-tools{gap:8px;margin-bottom:12px}
+#dfViewSalesLetters .df-letter-tools :is(input,select){height:38px;padding:0 12px;border:1px solid #d3dae2;border-radius:10px;font-size:13px}
+#dfViewSalesLetters #dfOutgoingSearch:focus{outline:2px solid #bcd3e4;outline-offset:0;border-color:var(--sd-accent)}
+#dfViewSalesLetters .df-letter-all-state{display:none}
+#dfViewSalesLetters .df-letter-list-actions{margin-left:auto;gap:6px}
+#dfViewSalesLetters .df-letter-list-actions .company-btn{height:38px;min-height:38px;padding:0 14px;border-radius:10px;font-weight:700}
+#dfViewSalesLetters .df-letter-list-actions .company-btn.primary{box-shadow:0 2px 6px #235e8733}
+#dfViewSalesLetters .df-letter-list-status{margin:2px 2px 8px;font-size:12.5px;color:var(--sd-mute)}
+#dfViewSalesLetters .df-letter-list-status b{color:var(--sd-ink)}
+#dfOutgoingList.df-letter-list{border:1px solid var(--sd-line);border-radius:12px}
+#dfOutgoingList :is(th,td){padding:9px 10px}
+#dfOutgoingList th{background:#f7f9fb;color:#587083;font-size:12px;font-weight:700;border:0;border-bottom:1px solid var(--sd-line)}
+#dfOutgoingList td{border:0;border-bottom:1px solid #eef2f6;font-size:13px}
+#dfOutgoingList tbody tr:last-child td{border-bottom:0}
+#dfOutgoingList tbody tr:hover td{background:#f8fafc}
+.df-letter-empty{padding:44px 16px;color:#8795a4;font-size:13px}
+#dfOutgoingList .df-letter-row-actions .company-btn{height:28px;min-height:28px;padding:0 10px;border-radius:7px;font-size:12px;font-weight:700}
+
+@media(max-width:760px){
+  :is(#dfViewSalesQuotes,#dfViewSalesStatements,#dfViewSalesLetters) .df-sales-page{padding:18px 12px 28px}
+  :is(#dfViewSalesQuotes,#dfViewSalesStatements) .df-sales-head{align-items:flex-start;gap:10px}
+  .df-sales-tabs{overflow-x:auto}
+}
