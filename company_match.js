@@ -5,7 +5,7 @@
 (function(root){
   'use strict';
   const doc=root.document,VERSION='match-1.0.0',IGNORE_KEY='df_match_ignored_v1';
-  const S={open:false,busy:false,loaded:false,tab:'check',data:null,issues:[],sel:'',q:'',undo:[],msg:'',msgKind:'',ignored:new Set()};
+  const S={open:false,busy:false,loaded:false,tab:'check',data:null,issues:[],sel:'',q:'',undo:[],msg:'',msgKind:'',ignored:new Set(),pop:'',cq:''};
   let host=null;
   try{JSON.parse(root.localStorage.getItem(IGNORE_KEY)||'[]').forEach(k=>S.ignored.add(k));}catch(_){}
   const clean=v=>String(v??'').trim();
@@ -210,17 +210,33 @@
     }
     return '';
   }
+  function issueRow(d,it){
+    let who='',sum='',tag='';
+    if(it.contract){const r=it.contract;who='<b>'+esc(r.contract_no)+'</b><span>'+esc(contractSiteName(r).replace(/\[\.\]/g,' / '))+'</span>';tag=stat(r)+'<small class="mc-sub">'+esc(cdate(r))+'</small>';}
+    if(it.type==='unlinked')sum='업체 연결 안 됨';
+    else if(it.type==='siblings'||it.type==='multiname')sum='숨은 공장 '+it.cands.length+'곳: '+it.cands.map(x=>esc(cname(x.c))).join(', ');
+    else if(it.type==='bizmismatch')sum='사업자번호가 업체와 다름';
+    else if(it.type==='bizdup'){who='<b>'+esc(fmtBiz(it.biz))+'</b><span>사업자번호 중복</span>';sum=it.list.map(c=>esc(cname(c))).join(' / ');}
+    else if(it.type==='namedup'){who='<b>이름 비슷한 업체</b>';sum=it.list.map(c=>esc(cname(c))).join(' / ');}
+    else if(it.type==='bizbad'){who='<b>'+esc(cname(it.company))+'</b><span>사업자번호 형식</span>';sum=esc(it.company.biz_no);}
+    return '<li class="mc-row"><div class="mc-row-who">'+who+'</div><div class="mc-row-tag">'+tag+'</div><div class="mc-row-sum">'+sum+'</div><button type="button" class="mc-btn primary" data-act="open-issue" data-key="'+esc(it.key)+'">처리하기</button></li>';
+  }
+  function issueText(d,it){return N([it.contract?.contract_no,it.contract?contractSiteName(it.contract):'',(it.cands||[]).map(x=>x.c.name).join(' '),(it.list||[]).map(c=>c.name).join(' '),it.company?.name,(it.sites||[]).map(c=>c.name).join(' ')].join(' '));}
   function checkView(){
-    const d=S.data,vis=S.issues.filter(i=>!S.ignored.has(i.key));
+    const d=S.data,q=N(S.cq),vis=S.issues.filter(i=>!S.ignored.has(i.key)&&(!q||issueText(d,i).includes(q)));
     const groups=[['unlinked','연결이 끊긴 계약'],['multiname','계약서에 적힌 공장 중 빠진 것'],['siblings','숨어 있을 수 있는 공장'],['bizmismatch','사업자번호가 다른 연결'],['bizdup','사업자번호 중복'],['namedup','이름이 비슷한 업체'],['bizbad','사업자번호 형식']];
-    let html='';
+    let html='<input type="search" class="mc-search mc-checkq" placeholder="계약번호·업체명으로 찾기 (예: 미코)" data-check-q value="'+esc(S.cq)+'">';
+    let n=0;
     for(const [t,label] of groups){
-      const list=vis.filter(i=>i.type===t);if(!list.length)continue;
-      html+='<section class="mc-group"><h3>'+label+' <span>'+list.length+'</span></h3>'+list.map(i=>issueCard(d,i)).join('')+'</section>';
+      const list=vis.filter(i=>i.type===t);if(!list.length)continue;n+=list.length;
+      html+='<section class="mc-group"><h3>'+label+' <span>'+list.length+'</span></h3><ul class="mc-rows">'+list.map(i=>issueRow(d,i)).join('')+'</ul></section>';
     }
-    if(!html)html='<div class="mc-empty"><b>발견된 문제가 없어요.</b><p>진행 중인 계약은 모두 업체에 연결되어 있고, 숨은 공장도 보이지 않아요.</p></div>';
-    const hidden=S.issues.length-vis.length;
-    return html+(hidden?'<p class="mc-foot">"문제 없음"으로 숨긴 항목 '+hidden+'개 · <button type="button" class="mc-link" data-act="unignore">다시 보기</button></p>':'');
+    if(!n)html+='<div class="mc-empty"><b>'+(q?'찾는 항목이 없어요.':'발견된 문제가 없어요.')+'</b></div>';
+    const hidden=S.issues.length-S.issues.filter(i=>!S.ignored.has(i.key)).length;
+    html+=(hidden?'<p class="mc-foot">"문제 없음"으로 숨긴 항목 '+hidden+'개 · <button type="button" class="mc-link" data-act="unignore">다시 보기</button></p>':'');
+    const cur=S.pop&&S.issues.find(i=>i.key===S.pop&&!S.ignored.has(i.key));
+    if(cur)html+='<div class="mc-pop" data-mc-pop><div class="mc-pop-box"><button type="button" class="mc-btn mc-pop-x" data-act="close-pop">닫기</button>'+issueCard(d,cur)+'</div></div>';else S.pop='';
+    return html;
   }
   function contractView(){
     const d=S.data,q=N(S.q);
@@ -283,6 +299,8 @@
       if(a==='undo'){const last=S.undo[S.undo.length-1];if(last&&root.confirm('방금 한 작업을 되돌릴까요?\n'+last.text))run('되돌리기',actUndo);return;}
       if(a==='unignore'){S.ignored.clear();saveIgnored();render();return;}
       if(a==='ignore'){S.ignored.add(t.dataset.key);saveIgnored();render();return;}
+      if(a==='open-issue'){S.pop=t.dataset.key;render();return;}
+      if(a==='close-pop'){S.pop='';render();return;}
       if(a==='pick-contract'){S.sel=t.dataset.id;render();return;}
       if(a==='open-contract'){S.sel=t.dataset.id;S.tab='contract';render();return;}
       if(!contract)return;
@@ -311,6 +329,7 @@
     });
     host.addEventListener('input',e=>{
       if(e.target.matches('[data-contract-q]')){S.q=e.target.value;const pos=e.target.selectionStart;render();const i=host.querySelector('[data-contract-q]');if(i){i.focus();i.setSelectionRange(pos,pos);}return;}
+      if(e.target.matches('[data-check-q]')){S.cq=e.target.value;const pos=e.target.selectionStart;render();const i=host.querySelector('[data-check-q]');if(i){i.focus();i.setSelectionRange(pos,pos);}return;}
       if(e.target.matches('[data-pick-q]')){
         const box=e.target.closest('.mc-pick'),sel=box.querySelector('[data-pick-sel]'),d=S.data;
         const sitesIds=new Set((d.sitesOf.get(box.dataset.pickAdd||box.dataset.pick)||[]).map(c=>c.id));
