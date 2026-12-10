@@ -233,3 +233,94 @@ body.cs-print{margin:0;background:#fff}
 .cs-root .cs-fac td input:hover{border-color:var(--line)}
 .cs-root .cs-fac td input:focus{border-color:var(--ink-2);background:#fff}
 .cs-root .cs-pick-col input{width:16px;height:16px}
+
+/* ---- 기존 계약작성 원본 서식 편집기 스타일 (contract_writer.css에서 #cs-preview 범위로 옮김) ---- */
+#cs-preview .dfcw-editor{min-width:0;width:100%;overflow:visible}
+#cs-preview .dfcw-paper-scroll{width:100%;overflow-x:auto;overflow-y:visible}
+#cs-preview .dfcw-formatbar{position:sticky;top:110px;z-index:6;display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:7px 9px;margin-bottom:9px;background:#edf3f6;border:1px solid #cbd8e1;border-radius:6px}
+#cs-preview .dfcw-formatbar label{display:flex;align-items:center;gap:4px;font-size:12px}
+#cs-preview .dfcw-formatbar input,#cs-preview .dfcw-formatbar select{min-height:29px;padding:4px 6px;font-size:12px}
+#cs-preview .dfcw-formatbar input[type=number]{width:64px}
+#cs-preview .dfcw-formatbar button{padding:4px 7px;font-size:12px}
+#cs-preview .dfcw-formatbar button[aria-pressed=true]{background:#245e85;border-color:#245e85;color:#fff}
+#cs-preview .dfcw-editor iframe{display:block;border:0;background:#fff}
+@media(max-width:720px){#cs-preview .dfcw-formatbar{top:190px}
+}@media print{#cs-preview .dfcw-formatbar,#cs-preview .dfcw-heading,#cs-preview .dfcw-tabs,#cs-preview .dfcw-tools,#cs-preview .dfcw-rail,#cs-preview .dfcw-contract-select,#cs-preview .dfcw-ledger-tools{display:none!important}
+#cs-preview .dfcw-editor{overflow:visible}
+}#cs-preview .dfcw-spacing-panel[hidden]{display:none!important}
+#cs-preview .dfcw-spacing-panel{display:flex;width:100%;gap:5px;flex-wrap:wrap;padding-top:6px;border-top:1px solid #d7e1e8}
+#cs-preview .dfcw-spacing-panel label{display:flex;align-items:center;gap:4px;font-size:11px}
+#cs-preview .dfcw-spacing-panel input{width:72px}
+#cs-preview .dfcw-editor.dfcw-editing-layout{display:grid;grid-template-columns:minmax(0,1fr) 252px;gap:14px;align-items:start}
+#cs-preview .dfcw-editing-layout>.dfcw-paper-scroll{grid-column:1;grid-row:1;min-width:0}
+#cs-preview .dfcw-editing-layout>.dfcw-formatbar{grid-column:2;grid-row:1;position:sticky;top:110px;align-self:start;align-content:start;max-height:calc(100dvh - 126px);overflow:auto;box-sizing:border-box;margin:0;padding:12px;gap:7px}
+#cs-preview .dfcw-format-heading,#cs-preview .dfcw-format-target{flex-basis:100%;width:100%}
+#cs-preview .dfcw-format-heading{font-size:14px;color:#244d69}
+#cs-preview .dfcw-format-target{font-size:12px;overflow-wrap:anywhere;padding-bottom:6px;border-bottom:1px solid #d7e1e8}
+#cs-preview .dfcw-formatbar label{max-width:100%}
+#cs-preview .dfcw-formatbar select{max-width:168px}
+#cs-preview .dfcw-formatbar .dfcw-text-panel{display:grid;gap:5px;width:100%;font-size:12px}
+#cs-preview .dfcw-formatbar textarea{box-sizing:border-box;width:100%;min-width:0;resize:vertical;border:1px solid #c2d2dd;border-radius:5px;padding:7px 8px;color:#28495e;background:white;font:13px/1.55 Arial,'Malgun Gothic',sans-serif;white-space:pre-wrap}
+#cs-preview .dfcw-formatbar textarea[readonly]{background:#f6f8fa;color:#536d7d}
+#cs-preview .dfcw-formatbar .dfcw-spacing-panel{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#cs-preview .dfcw-formatbar .dfcw-spacing-panel label{display:grid;gap:3px;font-size:11px}
+#cs-preview .dfcw-formatbar .dfcw-spacing-panel input{width:100%}
+#cs-preview .dfcw-facility-panel{width:100%;border-top:1px solid #d7e1e8;padding-top:10px}
+#cs-preview .dfcw-facility-panel[hidden]{display:none!important}
+#cs-preview .dfcw-facility-panel label{display:grid;gap:4px;margin-top:7px;font-size:12px}
+#cs-preview .dfcw-facility-panel input,#cs-preview .dfcw-facility-panel select{width:100%;max-width:none}
+@media(max-width:900px){#cs-preview .dfcw-editor.dfcw-editing-layout{display:flex;flex-direction:column;gap:9px}
+#cs-preview .dfcw-editing-layout>.dfcw-formatbar{width:100%;top:110px;max-height:34dvh;padding:8px}
+#cs-preview .dfcw-formatbar .dfcw-spacing-panel{grid-template-columns:repeat(4,minmax(0,1fr))}
+#cs-preview .dfcw-formatbar .dfcw-text-panel{flex:1;min-width:220px}
+}@media(max-width:720px){#cs-preview .dfcw-editing-layout>.dfcw-formatbar{top:190px;max-height:30dvh}
+#cs-preview .dfcw-formatbar textarea{font-size:16px}
+#cs-preview .dfcw-formatbar .dfcw-spacing-panel{grid-template-columns:1fr 1fr}
+}@media print{#cs-preview .dfcw-editor.dfcw-editing-layout{display:block}
+#cs-preview .dfcw-editing-layout>.dfcw-formatbar{display:none!important}
+}#cs-preview .dfcw-editing-layout>.dfcw-formatbar.dfcw-follow-tools{position:relative!important;top:auto!important;transform:translate3d(0,var(--dfcw-tools-shift,0px),0);will-change:transform;overscroll-behavior:contain;scrollbar-gutter:stable}
+#cs-preview .dfcw-formatbar .dfcw-format-range{display:grid;grid-template-columns:minmax(0,1fr);width:100%;gap:4px;font-size:12px}
+#cs-preview .dfcw-format-range[hidden]{display:none!important}
+#cs-preview .dfcw-format-range select{width:100%;max-width:none}
+#cs-preview .dfcw-formatbar .dfcw-page-placement{display:grid;gap:4px;width:100%;padding:8px 0;border-block:1px solid #d7e1e8;font-size:12px}
+#cs-preview .dfcw-page-placement>span{display:flex;justify-content:space-between;align-items:center;color:#294d63;font-weight:600}
+#cs-preview .dfcw-page-placement small{color:#546c7b;font-size:11px;line-height:1.45;font-weight:400}
+#cs-preview .dfcw-page-placement select{box-sizing:border-box;width:100%;max-width:none}
+@media print{#cs-preview .dfcw-formatbar.dfcw-follow-tools{transform:none!important}
+}
+/* ---- v1.1: 본문 자리에 붙는 화면, 원본 서식 미리보기, 직접 수정·기본 양식 ---- */
+.cs-root{inset:auto;right:0;bottom:0;left:0;top:0}
+.cs-top{background:#fff;color:var(--ink);border-bottom:1px solid var(--line)}
+.cs-brand h1{color:var(--ink)}
+.cs-badge{color:var(--muted)}
+.cs-current{color:var(--muted)}
+.cs-cur-new{color:var(--muted)}
+.cs-cur-no{color:var(--ink)}
+.cs-stamp{border-color:var(--seal);color:var(--seal)}
+.cs-top-actions button{border-color:var(--line);color:var(--text);background:#fff}
+.cs-top-actions button:hover{background:#f3f6f9;border-color:var(--ink-2)}
+.cs-top-actions .cs-close{background:#f3f6f9;border-color:var(--line)}
+.cs-tabs{align-items:center}
+.cs-tabs-fill{flex:1}
+.cs-tabs .cs-direct-btn{border:1px solid var(--line);border-radius:6px;padding:6px 12px;margin:6px 0;color:var(--ink);font-weight:600}
+.cs-tabs .cs-direct-btn[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.cs-tabs .cs-direct-btn[hidden],.cs-tabs [data-tab][hidden]{display:none}
+.cs-body.cs-direct-mode{grid-template-columns:1fr}
+.cs-body.cs-direct-mode>.cs-form{display:none}
+.cs-tips{margin:0;padding-left:1.2em;font-size:13px;color:var(--muted);display:grid;gap:6px}
+.cs-tips b{color:var(--text)}
+#cs-preview:has(.dfcw-editor){width:812px}
+#cs-preview.cs-direct:has(.dfcw-editor){width:auto;max-width:1120px}
+#cs-preview:not(.cs-direct) .dfcw-formatbar{display:none!important}
+#cs-preview:not(.cs-direct) .dfcw-editor.dfcw-editing-layout{display:block}
+#cs-preview .dfcw-editor iframe{box-shadow:0 1px 2px rgba(23,61,89,.08),0 10px 30px rgba(23,61,89,.12);background:#fff}
+.df-cs-nav.cs-nav-on{background:#e6eef5;color:var(--ink,#173d59);font-weight:700}
+/* 계약체결 현황: 원본 엑셀 모양 */
+.cs-ledger .cs-ledger-title{text-align:left;font-family:"Gulim","굴림",sans-serif;font-size:21px;font-weight:700;margin:0 0 26px}
+.cs-ledger .cs-t{font-family:"Malgun Gothic","맑은 고딕",sans-serif}
+.cs-ledger .cs-t th{background:#ffe699}
+.cs-ledger .cs-t td,.cs-ledger .cs-t th{font-size:13px;padding:5px 4px;vertical-align:middle;border:1px solid #000}
+
+.cs-template-tips{max-width:1120px;margin:0 auto 16px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--ink);border-radius:8px;padding:4px 18px 12px}
+.cs-template-tips[hidden]{display:none}
+.cs-template-tips .cs-sec{border:0;padding:10px 0 0}
