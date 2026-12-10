@@ -1,0 +1,235 @@
+/* DREAMFOREN 계약작성 (새 화면) v1 — 입력은 왼쪽, 실제 종이 문서는 오른쪽 */
+.cs-root{--ink:#173d59;--ink-2:#2f5f84;--text:#1f2a37;--muted:#5f6b7a;--line:#d3dce4;--line-2:#e5ebf0;--desk:#e3e9ee;--paper:#fff;--seal:#b8322a;--seal-d:#952720;--mark:#ffef9e;--ok:#1d7a46;--bad:#b3261e;--warn:#9a5b00;
+ position:fixed;inset:0;z-index:90000;background:var(--desk);color:var(--text);font-family:"Pretendard","Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",sans-serif;font-size:14px;line-height:1.5}
+.cs-root[hidden]{display:none}
+html.cs-locked,html.cs-locked body{overflow:hidden}
+.cs-root *,.cs-root *::before,.cs-root *::after{box-sizing:border-box}
+.cs-shell{display:grid;grid-template-rows:auto auto 1fr auto;height:100%}
+.cs-root button{font:inherit;color:inherit;cursor:pointer}
+.cs-root :focus-visible{outline:2px solid var(--ink-2);outline-offset:2px}
+
+/* 상단 */
+.cs-top{display:flex;align-items:center;gap:20px;padding:12px 20px;background:var(--ink);color:#fff}
+.cs-brand{display:flex;align-items:baseline;gap:10px;flex:none}
+.cs-brand h1{margin:0;font-size:19px;font-weight:700;letter-spacing:-.01em}
+.cs-badge{font-size:12px;color:#c9d9e6}
+.cs-current{flex:1;display:flex;align-items:center;gap:10px;min-width:0;font-size:13px;color:#dbe6ef}
+.cs-cur-new{color:#c9d9e6}
+.cs-cur-no{font-weight:600;color:#fff}
+.cs-cur-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-stamp{display:inline-grid;place-items:center;width:34px;height:34px;border:2px solid #ffb4ac;border-radius:50%;color:#ffd5d0;font-size:11px;font-weight:700;transform:rotate(-12deg);flex:none}
+.cs-top-actions{display:flex;gap:8px;flex:none}
+.cs-top-actions button{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:6px;padding:6px 12px}
+.cs-top-actions button:hover{background:rgba(255,255,255,.1)}
+.cs-top-actions .cs-close{border-color:transparent;background:rgba(255,255,255,.14)}
+
+/* 탭 */
+.cs-tabs{display:flex;gap:2px;padding:0 20px;background:#fff;border-bottom:1px solid var(--line)}
+.cs-tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:12px 16px 10px;color:var(--muted);font-weight:600}
+.cs-tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.cs-tabs button:hover{color:var(--ink)}
+.cs-pane-switch{display:none}
+
+/* 본문 */
+.cs-body{display:grid;grid-template-columns:minmax(380px,480px) 1fr;min-height:0}
+.cs-form{overflow:auto;background:#fff;border-right:1px solid var(--line);padding:6px 22px 40px}
+.cs-desk{overflow:auto;padding:24px;position:relative}
+.cs-desk-in{width:794px;margin:0 auto;display:grid;gap:24px}
+
+.cs-sec{padding:18px 0 20px;border-bottom:1px solid var(--line-2);transition:opacity .2s}
+.cs-sec:last-child{border-bottom:0}
+.cs-sec h3{margin:0 0 12px;font-size:15px;color:var(--ink)}
+.cs-sec.cs-dim{opacity:.55}
+.cs-sec.cs-dim:focus-within,.cs-sec.cs-dim:hover{opacity:1}
+.cs-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
+.cs-grid2[hidden]{display:none}
+.cs-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.cs-field.cs-wide{grid-column:1/-1}
+.cs-field>span{font-size:12.5px;color:var(--muted)}
+.cs-field input,.cs-field select,.cs-field textarea,.cs-search input,.cs-modal-q{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px 10px;font:inherit;color:var(--text);background:#fff}
+.cs-field textarea{resize:vertical;min-height:58px}
+.cs-field input:focus,.cs-field select:focus,.cs-field textarea:focus,.cs-search input:focus,.cs-fac input:focus{border-color:var(--ink-2);outline:2px solid rgba(47,95,132,.18);outline-offset:0}
+.cs-hint{font-style:normal;font-size:12px;color:var(--ink-2);min-height:0}
+.cs-hint:empty{display:none}
+.cs-hint.cs-warn{color:var(--bad)}
+.cs-check{display:flex;align-items:center;gap:8px;margin:14px 0 10px;font-size:13.5px}
+.cs-note-line{margin:-4px 0 10px;font-size:12.5px;color:var(--muted)}
+
+/* 업체 검색·연결 */
+.cs-search{position:relative;margin-bottom:10px}
+.cs-dropdown{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:5;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 28px rgba(23,61,89,.16);max-height:320px;overflow:auto;padding:4px}
+.cs-dropdown button,.cs-pick{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:8px 10px}
+.cs-dropdown button:hover,.cs-dropdown button:focus-visible,.cs-pick:hover{background:#eef4f8}
+.cs-dropdown span,.cs-pick span{font-size:12px;color:var(--muted)}
+.cs-link{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:10px 12px;border-radius:8px;margin-bottom:12px;font-size:13px}
+.cs-link span{grid-column:1;color:var(--muted);font-size:12px}
+.cs-link button{grid-row:1/3;grid-column:2}
+.cs-link-none{background:#f6f8fa;border:1px dashed var(--line)}
+.cs-link-on{background:#eaf4ee;border:1px solid #b7d8c3}
+.cs-link-on strong::before{content:"연결됨 ";color:var(--ok);font-weight:600}
+.cs-ghost{background:none;border:1px solid var(--line);border-radius:6px;padding:4px 10px;font-size:12px}
+
+/* 시설표 */
+.cs-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+.cs-fac{width:100%;border-collapse:collapse;font-size:13px}
+.cs-fac th{background:#f3f6f9;color:var(--muted);font-weight:600;font-size:12px;padding:6px;border-bottom:1px solid var(--line);text-align:left}
+.cs-fac td{padding:3px;border-bottom:1px solid var(--line-2)}
+.cs-fac tr:last-child td{border-bottom:0}
+.cs-fac input{width:100%;min-width:64px;border:1px solid transparent;border-radius:4px;padding:6px;font:inherit;background:transparent}
+.cs-fac input:hover{border-color:var(--line)}
+.cs-fac td:nth-child(5) input{min-width:44px;text-align:center}
+.cs-rowtools{white-space:nowrap;text-align:right}
+.cs-rowtools button{background:none;border:0;color:var(--muted);padding:4px 6px;font-size:12px;border-radius:4px}
+.cs-rowtools button:hover{background:#f0f3f6;color:var(--text)}
+.cs-rowtools button:disabled{opacity:.3;cursor:default}
+.cs-row-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.cs-row-actions button,.cs-bar-actions button,.cs-modal-actions button{background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px 14px;font-weight:500}
+.cs-row-actions button:hover,.cs-bar-actions button:hover,.cs-modal-actions button:hover{border-color:var(--ink-2);color:var(--ink)}
+
+/* 하단 동작 */
+.cs-bar{display:flex;align-items:center;gap:16px;padding:10px 20px;background:#fff;border-top:1px solid var(--line)}
+.cs-status{flex:1;min-width:0;font-size:13px;color:var(--muted);white-space:pre-line}
+.cs-status[data-tone="ok"]{color:var(--ok)}
+.cs-status[data-tone="bad"]{color:var(--bad)}
+.cs-bar-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.cs-root .cs-primary{background:var(--ink);border-color:var(--ink);color:#fff}
+.cs-root .cs-primary:hover{background:var(--ink-2);color:#fff}
+.cs-root .cs-seal{background:var(--seal);border-color:var(--seal);color:#fff;font-weight:700}
+.cs-root .cs-seal:hover{background:var(--seal-d);border-color:var(--seal-d);color:#fff}
+.cs-busy .cs-bar-actions button,.cs-busy .cs-top-actions button{opacity:.55;pointer-events:none}
+
+/* 종이 */
+.cs-paper{background:var(--paper);width:794px;min-height:1123px;padding:58px 62px 50px;box-shadow:0 1px 2px rgba(23,61,89,.08),0 10px 30px rgba(23,61,89,.12);font-family:"Dotum","돋움","Malgun Gothic","맑은 고딕",sans-serif;font-size:13.5px;line-height:1.65;color:#111}
+.cs-flow{min-height:0}
+.cs-law{margin:0 0 6px;font-size:11.5px}
+.cs-law .cs-r{float:right;color:#4466aa}
+.cs-title{text-align:center;font-size:24px;letter-spacing:.06em;margin:4px 0 14px;font-weight:700}
+.cs-title-sm{font-size:19px}
+.cs-t{width:100%;border-collapse:collapse;margin-bottom:-1px;table-layout:fixed}
+.cs-t td,.cs-t th{border:1px solid #333;padding:5px 7px;vertical-align:top}
+.cs-t th{font-weight:600;text-align:center;vertical-align:middle;background:#f2f2f2}
+.cs-t-head td{border-top-width:2px}
+.cs-shade{background:#ececec}
+.cs-vtop{vertical-align:top}
+.cs-c{text-align:center;vertical-align:middle!important}
+.cs-l{text-align:left!important}
+.cs-rt{text-align:right}
+.cs-party b{display:block;margin-bottom:4px}
+.cs-party ol{margin:0;padding-left:1.4em}
+.cs-party li{margin:2px 0}
+.cs-rows td{padding:6px 8px}
+.cs-grid td{text-align:center;vertical-align:middle}
+.cs-notice td,.cs-notice th{font-size:12px}
+.cs-text{margin:14px 0;text-indent:.5em}
+.cs-attach{display:flex;gap:8px;margin:10px 0 24px}
+.cs-attach>span{flex:none}
+.cs-date{text-align:right;margin:18px 6px}
+.cs-sign{width:100%;border-collapse:collapse}
+.cs-sign td{padding:4px 6px;width:50%;vertical-align:top}
+.cs-sign small,.cs-rt small{color:#777}
+.cs-foot{text-align:right;font-size:11px;margin-top:20px;border-top:2px solid #333;padding-top:4px}
+.cs-recipient{font-size:17px;font-weight:700;line-height:1.35;margin:18px 0 24px}
+.cs-recipient small{font-size:13px;font-weight:400;margin-left:8px}
+.cs-cover{display:flex}
+.cs-cover-in{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.cs-cover h2{font-size:34px;letter-spacing:.08em;margin:0 0 18px}
+.cs-cover-sub{font-size:17px;margin:0 0 200px}
+.cs-cover-date{font-size:18px;margin:0 0 70px}
+.cs-cover-co{font-size:24px;font-weight:700;margin:0}
+.cs-pp{margin:2px 0;white-space:pre-wrap}
+.cs-h1{font-size:17px;font-weight:700;margin:22px 0 8px}
+.cs-h2{font-weight:700;margin-top:14px}
+.cs-flow .cs-t{margin:8px 0 12px}
+.cs-ledger-title{text-align:center;font-size:18px;margin:0 0 22px}
+.cs-ledger input[type="checkbox"]{margin-right:6px;vertical-align:-2px}
+.cs-ledger .cs-note{width:100%;border:1px solid transparent;font:inherit;font-size:12px;padding:2px;text-align:center}
+.cs-ledger .cs-note:hover,.cs-ledger .cs-note:focus{border-color:#bbb}
+.cs-ledger tr.cs-off td{color:#aaa;text-decoration:line-through}
+.cs-ledger tr.cs-off td input{text-decoration:none}
+.cs-empty{color:var(--muted);text-align:center;padding:24px}
+
+/* 입력값 자리 표시: 입력칸에 커서를 두면 종이 위 같은 자리가 형광펜처럼 표시된다 */
+.cs-v{border-radius:2px;transition:background-color .15s}
+.cs-ph{font-style:normal;color:#b3bcc6;border-bottom:1px dotted #b3bcc6}
+.cs-v.cs-on,tr.cs-on td{background:var(--mark);box-shadow:0 0 0 2px var(--mark)}
+[data-k="contract_management_required"].cs-on{background:var(--mark)}
+
+/* 모달 */
+.cs-modal-host{position:absolute;inset:0;pointer-events:none}
+.cs-modal-host:empty{display:none}
+.cs-scrim{position:absolute;inset:0;background:rgba(15,32,46,.45);pointer-events:auto}
+.cs-dialog{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100% - 32px));max-height:calc(100% - 64px);overflow:auto;background:#fff;border-radius:12px;padding:22px 24px;box-shadow:0 20px 60px rgba(15,32,46,.35);pointer-events:auto}
+.cs-dialog h4{margin:0 0 10px;font-size:17px;color:var(--ink)}
+.cs-dialog p{margin:0 0 14px;color:var(--text)}
+.cs-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap}
+.cs-cands{display:grid;gap:8px}
+.cs-cand{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.cs-cand input{grid-row:1/3;align-self:center}
+.cs-cand span{font-size:12px;color:var(--muted)}
+.cs-cand:has(input:checked){border-color:var(--ink-2);background:#eef4f8}
+.cs-pick-list{display:grid;gap:2px;margin-top:10px;max-height:52vh;overflow:auto}
+.cs-pick i{font-style:normal;font-size:11px;color:var(--ok)}
+.cs-dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;padding:12px 14px;background:#f6f8fa;border-radius:8px}
+.cs-dl dt{color:var(--muted)}
+.cs-dl dd{margin:0}
+
+/* 사이드 메뉴 버튼 */
+.df-cs-nav::after{content:"새";display:inline-block;margin-left:6px;padding:0 6px;border-radius:9px;background:#b8322a;color:#fff;font-size:10.5px;line-height:17px;vertical-align:1px}
+
+/* 좁은 화면: 입력/미리보기 전환 */
+@media (max-width:900px){
+ .cs-top{flex-wrap:wrap;gap:8px 12px;padding:10px 14px}
+ .cs-current{order:3;flex-basis:100%}
+ .cs-top-actions button{padding:5px 9px;font-size:13px}
+ .cs-tabs{overflow-x:auto;padding:0 8px}
+ .cs-tabs button{padding:10px 10px 8px;white-space:nowrap}
+ .cs-pane-switch{display:flex;gap:4px;padding:8px 14px;background:#fff;border-bottom:1px solid var(--line)}
+ .cs-pane-switch button{flex:1;border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px}
+ .cs-pane-switch button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+ .cs-shell{grid-template-rows:auto auto auto 1fr auto}
+ .cs-body{grid-template-columns:1fr}
+ .cs-body[data-pane-active="form"] .cs-desk,.cs-body[data-pane-active="preview"] .cs-form{display:none}
+ .cs-form{border-right:0;padding:4px 14px 30px}
+ .cs-desk{padding:12px}
+ .cs-grid2{grid-template-columns:1fr}
+ .cs-bar{flex-direction:column;align-items:stretch;gap:8px;padding:8px 12px}
+ .cs-bar-actions{justify-content:stretch}
+ .cs-bar-actions button{flex:1 1 40%}
+}
+@media (prefers-reduced-motion:reduce){.cs-sec,.cs-v{transition:none}}
+
+/* 인쇄 (별도 인쇄용 문서) */
+@page{size:A4;margin:14mm 15mm}
+body.cs-print{margin:0;background:#fff}
+.cs-print .cs-paper{box-shadow:none;width:auto;min-height:0;padding:0;margin:0;break-after:page}
+.cs-print .cs-paper:last-child{break-after:auto}
+.cs-print .cs-cover{min-height:260mm}
+.cs-print .cs-ph{visibility:hidden}
+.cs-print .cs-v{background:none!important;box-shadow:none!important}
+.cs-print .cs-t,.cs-print tr{break-inside:avoid}
+
+/* 앱 전체 표 스타일(table{min-width:1180px}, td{text-align:center})의 영향을 끊는다 */
+.cs-root table{min-width:0;font-size:inherit;width:100%}
+.cs-root th,.cs-root td{border-right:0;border-bottom:0;text-align:left}
+.cs-paper .cs-t td,.cs-paper .cs-t th{border:1px solid #333}
+.cs-paper .cs-t th,.cs-paper .cs-grid td,.cs-paper .cs-c{text-align:center}
+.cs-paper .cs-grid td.cs-l{text-align:left}
+.cs-root .cs-fac th{border-bottom:1px solid var(--line)}
+.cs-root .cs-fac td{border-bottom:1px solid var(--line-2)}
+.cs-root .cs-fac tr:last-child td{border-bottom:0}
+.cs-root .cs-sign td{border:0;padding:4px 6px}
+
+.cs-paper .cs-nw{white-space:nowrap;font-size:11.5px}
+.cs-ledger .cs-t td,.cs-ledger .cs-t th{font-size:12.5px;padding:5px 4px}
+.cs-paper .cs-pick-col{text-align:center;background:#f7f9fb}
+.cs-ledger .cs-note{box-sizing:border-box;max-width:100%}
+.cs-status{text-align:left}
+.cs-root .cs-bar-actions button,.cs-root .cs-row-actions button,.cs-root .cs-modal-actions button{font-size:13.5px}
+.cs-ledger .cs-note{width:100%;min-width:0;height:auto;margin:0}
+.cs-ledger .cs-pick-col input{position:static;margin:0;width:auto;height:auto}
+.cs-root td input{min-width:0}
+.cs-root .cs-fac td input{min-width:64px;text-align:left;font-size:13px;padding:6px;border:1px solid transparent;background:transparent}
+.cs-root .cs-fac td:nth-child(5) input{min-width:44px;text-align:center}
+.cs-root .cs-fac td input:hover{border-color:var(--line)}
+.cs-root .cs-fac td input:focus{border-color:var(--ink-2);background:#fff}
+.cs-root .cs-pick-col input{width:16px;height:16px}
