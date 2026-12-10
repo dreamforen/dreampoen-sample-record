@@ -42,7 +42,7 @@ html.mc-locked body{overflow:hidden}
 .mc-board tr.mc-first td{border-top:1px solid #e5e7eb}
 .mc-empty{padding:60px 0;text-align:center;color:#9ca3af}
 .mc-foot{margin-top:12px;color:#9ca3af;font-size:12px}
-.mc-pop{position:fixed;inset:0;z-index:100001;background:rgba(17,24,39,.45);display:flex;align-items:center;justify-content:center;padding:24px}
+.mc-pop{position:fixed;top:var(--mc-top,0);left:var(--mc-left,0);right:0;bottom:0;z-index:100001;background:rgba(17,24,39,.45);display:flex;align-items:center;justify-content:center;padding:24px}
 .mc-pop[hidden]{display:none}
 .mc-pop-box{background:#fff;border-radius:12px;width:min(720px,100%);max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.28)}
 .mc-pop-head{display:flex;justify-content:space-between;align-items:flex-start;padding:18px 22px 14px;border-bottom:1px solid #e5e7eb}
@@ -101,3 +101,9 @@ html.mc-locked body{overflow:hidden}
 .mc-root .mc-mini td{font-size:12px}.mc-root .mc-kind{border-right:1px solid #f1f3f5}
 .mc-tabs button{border-radius:0;outline-offset:-3px;box-shadow:none}
 .mc-tabs button:focus:not(:focus-visible){outline:0}
+.mc-pop-body h4{display:flex;align-items:center;gap:8px}
+.mc-del{margin-left:auto}
+.mc-lock{margin-left:auto;font-size:11px;font-weight:600;color:#9ca3af}
+.mc-check li button{margin-left:auto}
+.mc-pop-bar{display:flex;align-items:center;gap:10px;justify-content:flex-end;padding:10px 22px;border-top:1px solid #e5e7eb;background:#f9fafb;border-radius:0 0 12px 12px}
+.mc-pop-bar .mc-msg{margin-right:auto}
