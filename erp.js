@@ -274,7 +274,7 @@
     modal._erpManualToken=token;let saving=false,serverConfirmed=false,savingRpc='';
     modal._erpRequestClose=()=>{if(!saving)close();};
     const current=()=>actor===actorId()&&client===dfSupabase&&modal._erpManualToken===token&&!modal.hidden;
-    const errorMessage=(error,rpc='')=>error?.code==='PGRST202'?(rpc==='df_erp_create_manual_receipt_v367'?'실제 입금 등록 기능이 아직 준비되지 않았습니다. 89번 SQL 전체 적용 후 다시 열어주세요.':'수동처리 저장 기능이 아직 준비되지 않았습니다. 83번 SQL 전체 적용 후 다시 열어주세요.'):(error?.message||String(error)).replaceAll('목표 금액','처리 금액');
+    const errorMessage=(error,rpc='')=>error?.code==='PGRST202'?(rpc==='df_erp_create_manual_receipt_v367'?'실제 입금 등록 기능이 아직 준비되지 않았습니다. 89번 SQL 전체 적용 후 다시 열어주세요.':'수동처리 저장 기능이 아직 준비되지 않았습니다. 83번 SQL 전체 적용 후 다시 열어주세요.'):/ERP_MANUAL_RECEIPT_DUPLICATE|ERP_MANUAL_BANK_EXISTS/.test(error?.message||'')?'저장되지 않았습니다. 같은 날짜·같은 금액의 입금이 이미 원장(통장 내역)에 있습니다. 새로 등록하지 말고, 미연결 입금에서 그 입금을 이 업체에 연결해주세요. 다른 업체의 입금과 날짜·금액이 우연히 같은 경우라면 실제 입금일을 다시 확인해주세요.':(error?.message||String(error)).replaceAll('목표 금액','처리 금액');
     try{
       const q=await client.rpc('df_erp_manual_settlement_context',{p_customer_key:customerKeyValue});if(q.error)throw q.error;if(!current())return;
       const context=q.data;
@@ -287,7 +287,7 @@
       const unallocated=cancel?[]:settled.payments.filter(p=>p.included&&p.customerKey===customerKeyValue&&p.unallocated>0),candidates=unallocated.filter(p=>!p.row.import_meta?.manual_settlement?.enabled),blocked=unallocated.filter(p=>p.row.import_meta?.manual_settlement?.enabled);
       const linkedReceipts=cancel?[]:context.payments.filter(p=>p.status==='matched'&&p.matched_customer_key===customerKeyValue),includedReceipts=cancel?[]:settled.payments.filter(p=>p.included&&p.customerKey===customerKeyValue),fullyUsed=includedReceipts.filter(p=>p.unallocated<=0),activeManual=includedReceipts.filter(p=>p.row.import_meta?.manual_settlement?.enabled),pendingCount=state.payments.filter(p=>p.status==='pending'&&!manualBankHeld(p)).length;
       const canCreate=permit('create'),hasDraftPayment=!!draft&&Object.prototype.hasOwnProperty.call(draft,'payment');
-      let mode=!cancel&&canCreate&&(draft?.mode==='direct'||(!draft?.mode&&!hasDraftPayment&&!linkedReceipts.length))?'direct':'existing';
+      let mode=!cancel&&canCreate&&(draft?.mode==='direct'||(!draft?.mode&&!hasDraftPayment&&(!linkedReceipts.length||!candidates.length)))?'direct':'existing';
       const receiptSummary=`연결 입금 ${linkedReceipts.length}건 · 계산 가능한 입금 ${includedReceipts.length}건 · 미반영 ${money(settled.accountByCustomer.get(customerKeyValue)?.unallocated||0)}`;
       const unavailableReason='현재 등록된 입금 중 선택할 수 있는 미반영 금액이 없습니다.';
       const unavailableDetails=[!linkedReceipts.length?'이 업체에 연결된 실제 입금내역이 없습니다.':'',fullyUsed.length?`기존 계산서에 전액 반영된 입금 ${fullyUsed.length}건이 있습니다.`:'',activeManual.length?`이미 계산서 1건에 수동 연결된 입금 ${activeManual.length}건은 추가 수동 연결할 수 없습니다.`:'',linkedReceipts.length>includedReceipts.length?`일자·금액·업체 연결을 확인해야 하는 입금 ${linkedReceipts.length-includedReceipts.length}건이 있습니다.`:'',pendingCount?`전체 미연결 입금 ${pendingCount}건은 실제 내역을 확인한 뒤 업체 연결이 필요합니다.`:''].filter(Boolean).join(' ');
@@ -351,7 +351,8 @@
           }
           const values=direct?{p_customer_key:customerKeyValue,p_invoice_key:invoice.key,p_payment_date:paymentDate,p_amount:value,p_depositor_name:depositorName,p_reason:reason,p_confirmed:true,p_expected_snapshot:context.snapshot}:{p_customer_key:customerKeyValue,p_payment_key:paymentKey,p_invoice_key:cancel?'':invoice.key,p_amount:value,p_reason:reason,p_enabled:!cancel,p_expected_snapshot:context.snapshot};
           const signature=JSON.stringify([direct?'direct':'existing',values]);if(!request||request.signature!==signature)request={signature,id:crypto.randomUUID()};payload={...values,p_request_id:request.id};savingRpc=direct?'df_erp_create_manual_receipt_v367':'df_erp_save_manual_settlement';saving=true;lock(true);errorBox.textContent='저장 중…';
-          const result=await client.rpc(savingRpc,payload);if(result.error)throw result.error;serverConfirmed=true;assertActor(actor);if(!current())return;
+          const slow=setTimeout(()=>{if(saving&&current())errorBox.textContent='저장 중… 서버 응답을 기다리고 있습니다. 창을 닫거나 다시 누르지 마세요.';},6000);
+          let result;try{result=await client.rpc(savingRpc,payload);}finally{clearTimeout(slow);}if(result.error)throw result.error;serverConfirmed=true;assertActor(actor);if(!current())return;
           const saved=result.data?.payment;if(!saved||!saved.unique_key||(!direct&&saved.unique_key!==paymentKey)||(direct&&(saved.matched_customer_key!==customerKeyValue||saved.status!=='matched'||amount(saved.amount)!==value||saved.payment_date!==paymentDate)))throw Error('저장 결과를 다시 확인해야 합니다. 최신 자료를 조회해주세요.');
           state.payments=state.payments.filter(x=>x.unique_key!==saved.unique_key).concat(saved);render();close();const refreshed=await load();assertActor(actor);if(client!==dfSupabase)return;detailModal(customerKeyValue);setStatus(refreshed?(cancel?'수동 입금처리를 취소했습니다. 자동 기준으로 다시 계산했습니다.':direct?'실제 입금을 등록하고 선택 계산서에 반영했습니다.':'확인한 입금을 수동 반영했습니다.'):'수동처리는 저장됐습니다. 최신 원장 조회를 위해 새로고침해주세요.',!refreshed);
         }catch(error){if(actor===actorId()&&client===dfSupabase&&modal._erpManualToken===token){errorBox.textContent=serverConfirmed?'서버 저장은 완료됐습니다. 같은 처리를 다시 하지 말고 최신 자료를 조회해주세요.':errorMessage(error,savingRpc);if(!serverConfirmed)lock(false);else form.querySelector('[data-manual-refresh]').disabled=false;}}
