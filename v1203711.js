@@ -159,10 +159,28 @@
     scheduleAutoSave?.();
   }
   const companyContext=()=>{const c=selectedCompany();return JSON.stringify([c?.Id||c?.id||'',c?.Address||c?.address||''])};
+  // 주소에 "외 3필지 (117-9, ...)" 같은 덧붙임이 있으면 서버가 못 읽는다.
+  // 원래 주소 → 덧붙임 뺀 주소 → 읍·면·동까지만 순서로 다시 시도한다.
+  function addressCandidates(address){
+    const raw=String(address||'').replace(/\s+/g,' ').trim(),out=[raw];
+    const clean=raw.replace(/\([^)]*\)/g,' ').replace(/\[[^\]]*\]/g,' ').replace(/외\s*\d+\s*(필지|개소|개|곳|동|호).*$/,' ').replace(/[,·]\s*$/,'').replace(/\s+/g,' ').trim();
+    if(clean&&!out.includes(clean))out.push(clean);
+    const tokens=clean.split(' ');
+    const i=tokens.findIndex((t,n)=>n>=1&&/(읍|면|동|리|가)$/.test(t)&&!/(시|군|구)$/.test(t));
+    if(i>=1){const region=tokens.slice(0,i+1).join(' ');if(!out.includes(region))out.push(region);}
+    return out;
+  }
+  async function locateWithFallback(address){
+    let lastError=null;
+    for(const candidate of addressCandidates(address)){
+      try{return await invoke('dreamforen-location',{address:candidate});}catch(e){lastError=e;}
+    }
+    throw lastError||new Error('주소를 확인하지 못했습니다.');
+  }
   async function companyRegionLocation(address){
     if(!regionLocationCache.has(address)){
       const request=(async()=>{
-        const detail=await invoke('dreamforen-location',{address});
+        const detail=await locateWithFallback(address);
         const parts=[detail.region_1depth_name,detail.region_2depth_name,detail.region_3depth_name].map(v=>String(v||'').trim());
         if(parts.some(v=>!v))throw new Error('업체 주소의 읍·면·동을 확인하지 못했습니다.');
         // 상세 도로명주소의 격자가 아니라, 화면의 읍·면·동을 직접 조회한 것과 같은 기준.
