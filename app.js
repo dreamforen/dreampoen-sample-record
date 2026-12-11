@@ -706,7 +706,7 @@ const EQUIPMENT={
   '1':{orificeCoeff:51,nozzles:[0.317,0.472,0.609,0.759,0.957,1.088,1.263]},
   '2':{orificeCoeff:47.6,nozzles:[0.312,0.450,0.533,0.612,0.777,0.938,1.094,1.267]}
 };
-const GAS_ITEMS=['총탄화수소','질소산화물','황산화물','일산화탄소','염화수소(IC)','플루오린화합물(IC)','암모니아','사이안화수소','페놀','이황화탄소','HCHO','황화수소','브로민화합물','벤젠','염화비닐','디클로로메탄','클로로포름','1,2-디클로로에탄','사염화탄소','트리클로로에틸렌','테트라클로로에틸렌','에틸벤젠','스타이렌','1,3-부타디엔','아크릴로니트릴','아닐린','비소화합물'];
+const GAS_ITEMS=['총탄화수소','질소산화물','황산화물','일산화탄소','염화수소(IC)','염소','플루오린화합물(IC)','암모니아','사이안화수소','페놀','이황화탄소','HCHO','황화수소','브로민화합물','벤젠','염화비닐','디클로로메탄','클로로포름','1,2-디클로로에탄','사염화탄소','트리클로로에틸렌','테트라클로로에틸렌','에틸벤젠','스타이렌','1,3-부타디엔','아크릴로니트릴','아닐린','비소화합물'];
 const keys=['time','temp','static','dynamic','vacuum','holder','meterIn','meterOut','impinger','volume'];
 const firstPointDefault={time:'',temp:'',static:'',dynamic:'',vacuum:'',holder:'120',meterIn:'',meterOut:'',impinger:'',volume:''};
 
@@ -6270,6 +6270,7 @@ function dfV100Canon(name){
   if(/황산화물|SOX/i.test(n))return '황산화물';
   if(/일산화탄소|CO(?!2)/i.test(n))return '일산화탄소';
   if(/염화수소/i.test(n))return '염화수소';
+  if(/^염소(?:$|[(:])|^Cl2$/i.test(n))return '염소';
   if(/플루오린|불소/i.test(n))return '플루오린화합물';
   if(/암모니아/i.test(n))return '암모니아';
   if(/황화수소/i.test(n))return '황화수소';
@@ -6331,6 +6332,7 @@ function dfV126UpdateFormula(card){
   else if(key==='황화수소')formula.innerHTML=`C = ${dfV126Frac(`(${a} − ${b}) × 10`,Vs)} × ${dfV126Frac('22.4','32.06')}`;
   else if(key==='사이안화수소')formula.innerHTML=`C = ${dfV126Frac(`(${a} − ${b}) × 10`,Vs)} × ${dfV126Frac('22.4','26.017')}`;
   else if(key==='브로민화합물')formula.innerHTML=`C = ${dfV126Frac(`(${a} − ${b}) × 100`,Vs)} × ${dfV126Frac('22.4','79.904')}`;
+  else if(key.startsWith('염소:')){const K=card.dataset.methodCode==='pcp'?5:50;formula.innerHTML=`C = ${dfV126Frac(`(${a} − ${b}) × ${K}`,Vs)} × ${dfV126Frac('22.4','70.906')}`}
   else if(key.startsWith('염화수소')){const K=card.dataset.methodCode==='uv'?50:100;formula.innerHTML=`C = ${dfV126Frac(`(${a} − ${b}) × ${K}`,Vs)} × ${dfV126Frac('22.4','35.453')}`}
   else if(key.startsWith('플루오린화합물')){const factor=card.dataset.methodCode==='ic'?v('V'):'10';formula.innerHTML=`C = ${dfV126Frac(`(${a} − ${b}) × ${factor}`,Vs)} × ${dfV126Frac('22.4','18.998')}`}
 }
@@ -6366,6 +6368,7 @@ function dfV100WetCard(item){
   if(item==='황화수소')return dfV100BaseCard(item,item,'메틸렌블루법','C = <span class="lab-frac"><span>(a − b) × 10</span><span>Vs</span></span> × <span class="lab-frac"><span>22.4</span><span>32.06</span></span>', [['a','분석용 시료용액의 황화 이온 질량','µg'],['b','현장바탕 시료용액의 황화 이온 질량','µg'],['Vs','표준상태 건조가스 시료채취량','L']], 'ppm');
   if(item==='사이안화수소')return dfV100BaseCard(item,item,'4-피리딘카복실산-피라졸론법','C = <span class="lab-frac"><span>(a − b) × 10</span><span>Vs</span></span> × <span class="lab-frac"><span>22.4</span><span>26.017</span></span>', [['a','분석용 시료용액의 사이안화 이온 질량','µg'],['b','현장바탕 시료용액의 사이안화 이온 질량','µg'],['Vs','표준상태 건조가스 시료채취량','L']], 'ppm');
   if(item==='브로민화합물')return dfV100BaseCard(item,item+' (IC)','이온크로마토그래피','C = <span class="lab-frac"><span>(a − b) × 100</span><span>Vs</span></span> × <span class="lab-frac"><span>22.4</span><span>79.904</span></span>', [['a','분석용 시료용액의 브로민화 이온 농도','mg/L'],['b','현장바탕 시료용액의 브로민화 이온 농도','mg/L'],['Vs','표준상태 건조가스 시료채취량','L']], 'ppm');
+  if(item==='염소')return [['otd','오르토톨리딘법',50,'농도','µg/mL'],['pcp','4-피리딘카복실산-피라졸론법',5,'질량','µg']].map(([code,name,K,what,unit])=>dfV100BaseCard(`${item}:${code}`,item,name,`C = <span class="lab-frac"><span>(a − b) × ${K}</span><span>Vs</span></span> × <span class="lab-frac"><span>22.4</span><span>70.906</span></span>`,[['a',`분석용 시료용액의 염소 ${what}`,unit],['b',`현장바탕 시료용액의 염소 ${what}`,unit],['Vs','표준상태 건조가스 시료채취량','L']],'ppm',`<label class="lab-method-enable"><input type="checkbox" data-lab-field="enabled" ${code==='otd'?'checked':''}> ${name} 사용</label>`).replace('data-lab-card ',`data-lab-card data-method-code="${code}" `)).join('');
   if(item==='염화수소')return [['ic','이온크로마토그래피법',100],['uv','싸이오사이안산제이수은법',50]].map(([code,name,K])=>dfV100BaseCard(`${item}:${code}`,item,name,`C = <span class="lab-frac"><span>(a − b) × ${K}</span><span>Vs</span></span> × <span class="lab-frac"><span>22.4</span><span>35.453</span></span>`,[['a','분석용 시료용액의 염화 이온 값','µg/mL'],['b','현장바탕 시료용액의 염화 이온 값','µg/mL'],['Vs','표준상태 건조가스 시료채취량','L']],'ppm',`<label class="lab-method-enable"><input type="checkbox" data-lab-field="enabled" checked> ${name} 사용</label>`).replace('data-lab-card ',`data-lab-card data-method-code="${code}" `)).join('');
   if(item==='플루오린화합물')return [['ic','이온크로마토그래피법','C = (a − b) × V / Vs × 22.4 / 18.998',`<label class="lab-method-enable"><input type="checkbox" data-lab-field="enabled" checked> 이온크로마토그래피법 사용</label><label class="lab-v100-method" data-v-wrap><span>분석용 시료용액 전체부피 V</span><div><input type="number" step="0.1" data-lab-field="V"><b>mL</b></div></label>`],['lanthanum','란타넘-알리자린콤플렉손법','C = (a − b) × 10 / Vs × 22.4 / 18.998',`<label class="lab-method-enable"><input type="checkbox" data-lab-field="enabled" checked> 란타넘-알리자린콤플렉손법 사용</label>`]].map(([code,name,formula,extra])=>dfV100BaseCard(`${item}:${code}`,item,name,formula,[['a','분석용 시료용액의 플루오린화 이온 값','µg/mL'],['b','현장바탕 시료용액의 플루오린화 이온 값','µg/mL'],['Vs','표준상태 건조가스 시료채취량','L']],'ppm',extra).replace('data-lab-card ',`data-lab-card data-method-code="${code}" `)).join('');
   return '';
@@ -6476,7 +6479,7 @@ function renderPendingAnalysisCards(rec){
   canon.forEach(item=>{
     if(item==='총탄화수소'){html.push(`<section class="analysis-card gas-analysis-card thc-attachment-card"><div class="analysis-card-title"><strong>총탄화수소</strong><em>THC</em></div><div class="thc-attachment-message"><strong>별도 자료 첨부</strong><span>총탄화수소는 분석기 로우데이터 평균자료를 별도 첨부합니다.</span></div></section>`);return}
     if(['질소산화물','황산화물','일산화탄소'].includes(item)){html.push(dfV100AnalyzerCard(item));return}
-    if(['염화수소','플루오린화합물','암모니아','황화수소','이황화탄소','페놀화합물','사이안화수소','브로민화합물'].includes(item)){html.push(dfV100WetCard(item));return}
+    if(['염화수소','염소','플루오린화합물','암모니아','황화수소','이황화탄소','페놀화합물','사이안화수소','브로민화합물'].includes(item)){html.push(dfV100WetCard(item));return}
     if(item==='폼알데하이드'){html.push(dfV126FormaldehydeCard());return}
     if(item==='중금속'||DF_V100_METALS.includes(item)){
       if(['metal','combo'].includes(rec?.data?.recordType))html.push(dfV100MetalCard(DF_V100_METALS.includes(item)?item:(rec?.fields?.metalAnalyte||'구리화합물')));
@@ -6496,6 +6499,9 @@ function renderPendingAnalysisCards(rec){
     card.querySelectorAll('input,select').forEach(el=>{el.addEventListener('input',()=>dfV100CalcCard(card,rec));el.addEventListener('change',()=>dfV100CalcCard(card,rec))});
     dfV100CalcCard(card,rec);
   });
+  // 염소는 1법(오르토톨리딘) · 2법(피라졸론) 중 하나만 사용한다.
+  const chlorine=[...box.querySelectorAll('[data-lab-key^="염소:"] [data-lab-field="enabled"]')];
+  chlorine.forEach(cb=>cb.addEventListener('change',()=>{if(!cb.checked)return;chlorine.forEach(o=>{if(o!==cb&&o.checked){o.checked=false;o.dispatchEvent(new Event('change',{bubbles:true}));}});}));
 }
 
 
@@ -9011,7 +9017,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const basePrepare=scheduleAddPrepare;scheduleAddPrepare=function(){const r=basePrepare.apply(this,arguments);if(dfV1101ScheduleEditId){const s=scheduleItems().find(x=>String(x.Id)===String(dfV1101ScheduleEditId));if(s){picked=(s.Companies||[s.Company]).filter(Boolean).map((name,i)=>({name,id:String((s.CompanyIds||[])[i]||'')}));const input=document.getElementById('scheduleAddCompany'),hidden=document.getElementById('scheduleAddCompanyId');if(input)input.value='';if(hidden)hidden.value='';drawPicked()}}return r};
 
   const STORE='dreampoen_lab_templates_v1208',TEMPLATE_PREFIX='__LAB_TEMPLATE__:';let templates={};
-  const methods={'먼지':'반자동식','총탄화수소':'불꽃이온화검출기법','질소산화물':'자동측정기기법','황산화물':'자동측정기기법','일산화탄소':'자동측정기기법','염화수소':'이온크로마토그래피법','플루오린화합물':'이온크로마토그래피법','암모니아':'인도페놀법','황화수소':'메틸렌블루법','사이안화수소':'4-피리딘카복실산-피라졸론법','브로민화합물':'이온크로마토그래피법'};
+  const methods={'먼지':'반자동식','총탄화수소':'불꽃이온화검출기법','질소산화물':'자동측정기기법','황산화물':'자동측정기기법','일산화탄소':'자동측정기기법','염화수소':'이온크로마토그래피법','염소:otd':'오르토톨리딘법','염소:pcp':'4-피리딘카복실산-피라졸론법','플루오린화합물':'이온크로마토그래피법','암모니아':'인도페놀법','황화수소':'메틸렌블루법','사이안화수소':'4-피리딘카복실산-피라졸론법','브로민화합물':'이온크로마토그래피법'};
   function readLocal(){try{templates=JSON.parse(dfLocalStorage.getItem(STORE)||'{}')||{}}catch(e){templates={}}}
   async function loadCloud(){
     readLocal();if(!dfSupabase||!dfCloudUser)return applyTemplates();

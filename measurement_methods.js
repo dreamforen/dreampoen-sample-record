@@ -3,15 +3,15 @@
   'use strict';
   const VERSION='120.37.30.0',TABLE='measurement_method_settings';
   const FIELDS=['sampling_method','analysis_method','report_method'];
-  const GAS=['총탄화수소','질소산화물','황산화물','일산화탄소','염화수소','플루오린화합물','암모니아','사이안화수소','페놀화합물','이황화탄소','폼알데하이드','황화수소','브로민화합물','벤젠','염화비닐','디클로로메탄','클로로포름','1,2-디클로로에탄','사염화탄소','트리클로로에틸렌','테트라클로로에틸렌','에틸벤젠','스타이렌','1,3-부타디엔','아크릴로니트릴','아닐린','비소화합물'];
+  const GAS=['총탄화수소','질소산화물','황산화물','일산화탄소','염화수소','염소','플루오린화합물','암모니아','사이안화수소','페놀화합물','이황화탄소','폼알데하이드','황화수소','브로민화합물','벤젠','염화비닐','디클로로메탄','클로로포름','1,2-디클로로에탄','사염화탄소','트리클로로에틸렌','테트라클로로에틸렌','에틸벤젠','스타이렌','1,3-부타디엔','아크릴로니트릴','아닐린','비소화합물'];
   const METALS=['구리화합물','크로뮴화합물','니켈화합물','아연화합물','납화합물','베릴륨','카드뮴화합물'];
   const VOC=['벤젠','염화비닐','디클로로메탄','클로로포름','1,2-디클로로에탄','사염화탄소','트리클로로에틸렌','테트라클로로에틸렌','에틸벤젠','스타이렌','1,3-부타디엔','아크릴로니트릴','아닐린'];
-  const VARIANTS={'염화수소:ic':'염화수소 · IC','염화수소:uv':'염화수소 · 흡광광도법','플루오린화합물:ic':'플루오린화합물 · IC','플루오린화합물:lanthanum':'플루오린화합물 · 란타넘법'};
+  const VARIANTS={'염화수소:ic':'염화수소 · IC','염화수소:uv':'염화수소 · 흡광광도법','염소:otd':'염소 · 오르토톨리딘법','염소:pcp':'염소 · 피라졸론법','플루오린화합물:ic':'플루오린화합물 · IC','플루오린화합물:lanthanum':'플루오린화합물 · 란타넘법'};
   // app.js dfV100*Card / 기존 LAB 방법 제목. 시험법 적합성이나 계산식을 새로 판단하지 않는다.
   const ANALYSIS={
     '총탄화수소':'불꽃이온화검출기법','질소산화물':'자동측정기기법','황산화물':'자동측정기기법','일산화탄소':'자동측정기기법',
     '암모니아':'인도페놀법','황화수소':'메틸렌블루법','사이안화수소':'4-피리딘카복실산-피라졸론법','브로민화합물':'이온크로마토그래피법',
-    '폼알데하이드':'고성능 액체크로마토그래피법','염화수소:ic':'이온크로마토그래피법','염화수소:uv':'싸이오사이안산제이수은법',
+    '폼알데하이드':'고성능 액체크로마토그래피법','염화수소:ic':'이온크로마토그래피법','염화수소:uv':'싸이오사이안산제이수은법','염소:otd':'오르토톨리딘법','염소:pcp':'4-피리딘카복실산-피라졸론법',
     '플루오린화합물:ic':'이온크로마토그래피법','플루오린화합물:lanthanum':'란타넘-알리자린콤플렉손법'
   };
   METALS.concat('비소화합물').forEach(key=>ANALYSIS[key]='유도결합플라스마원자발광분광법');
@@ -23,7 +23,7 @@
   function canonical(value,options={}){
     let raw=clean(value).replace(/^(중금속|VOC)\s*[:：]\s*/i,'').replace(/\((?:ppm|ppb|mg\/(?:S?m[3³]|S㎥)|㎎\/S?㎥|mg\/Sm³)\)\s*$/i,'').trim();
     let variant=clean(options.variant).toLowerCase();
-    const tail=raw.match(/:(ic|uv|lanthanum)$/i);if(tail){variant=variant||tail[1].toLowerCase();raw=raw.slice(0,-tail[0].length);}
+    const tail=raw.match(/:(ic|uv|lanthanum|otd|pcp)$/i);if(tail){variant=variant||tail[1].toLowerCase();raw=raw.slice(0,-tail[0].length);}
     // 일반 성적서 항목의 (IC) 표기는 동일 항목명으로 취급. 분석 카드의 방법구분은 variant 인자로 명시한다.
     raw=raw.replace(/\s*\((?:IC|UV)\)\s*$/i,'').trim();
     const compact=raw.replace(/\s+/g,'').toLowerCase();
@@ -79,7 +79,7 @@
     const out=copy(row);FIELDS.forEach(field=>out[field]=clean(out[field]));
     const combined=[...new Set([out.sampling_method,out.analysis_method].filter(Boolean))].join(' / ');
     out.effective_report_method=out.ambiguous?'':out.report_method||combined;out.display_text=out.effective_report_method;
-    out.title=VARIANTS[out.analyte_key]||out.analyte_key;out.variant=out.analyte_key.match(/:(ic|uv|lanthanum)$/)?.[1]||'';return out;
+    out.title=VARIANTS[out.analyte_key]||out.analyte_key;out.variant=out.analyte_key.match(/:(ic|uv|lanthanum|otd|pcp)$/)?.[1]||'';return out;
   }
   function get(analyte,options={}){
     const key=canonical(analyte,options),row=state.rows.get(key);return complete(row?{...row,source:'shared',ambiguous:false}:fallback(key));

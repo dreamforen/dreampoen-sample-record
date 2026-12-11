@@ -74,10 +74,10 @@
   function analyteOf(card,key) {
     if(card.dataset.analyte)return clean(card.dataset.analyte);
     if(/^(?:중금속|VOC):/.test(key))return key.slice(key.indexOf(':')+1);
-    return key.replace(/:(?:ic|uv|lanthanum)$/,'');
+    return key.replace(/:(?:ic|uv|lanthanum|otd|pcp)$/,'');
   }
   function variantOf(card,key) {
-    return clean(card.dataset.methodCode) || (key.match(/:(ic|uv|lanthanum)$/)||[])[1] || '';
+    return clean(card.dataset.methodCode) || (key.match(/:(ic|uv|lanthanum|otd|pcp)$/)||[])[1] || '';
   }
   function cards() {
     var area=doc.getElementById('analysisPrintArea');

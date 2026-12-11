@@ -159,6 +159,7 @@
     if(/황산화물|SOX/i.test(n))return "황산화물";
     if(/일산화탄소|(?:^|\()CO(?:$|\(|\))/i.test(n))return "일산화탄소";
     if(/염화수소/i.test(n))return "염화수소";
+    if(/^염소(?:$|[(:])|^Cl2$/i.test(n))return "염소";
     if(/플루오린|불소/i.test(n))return "플루오린화합물";
     if(/암모니아/i.test(n))return "암모니아";
     if(/황화수소/i.test(n))return "황화수소";
@@ -207,7 +208,7 @@
   }
   var VOC_MW={"벤젠":78.11,"염화비닐":62.5,"디클로로메탄":84.93,"클로로포름":119.38,"1,2-디클로로에탄":98.96,"사염화탄소":153.82,"트리클로로에틸렌":131.39,"테트라클로로에틸렌":165.83,"에틸벤젠":106.17,"스타이렌":104.15,"1,3-부타디엔":54.09,"아크릴로니트릴":53.06,"아닐린":93.13};
   var METAL_ANALYTES=["구리화합물","크로뮴화합물","니켈화합물","아연화합물","납화합물","비소화합물","카드뮴화합물","베릴륨"];
-  var LAB_ANALYTES=["질소산화물","황산화물","일산화탄소","염화수소","플루오린화합물","암모니아","황화수소","사이안화수소","브로민화합물","폼알데하이드"];
+  var LAB_ANALYTES=["질소산화물","황산화물","일산화탄소","염화수소","염소","플루오린화합물","암모니아","황화수소","사이안화수소","브로민화합물","폼알데하이드"];
   function linkedAnalysisResult(row,item){
     var key=canon(item),values=row&&row.analysis_data&&row.analysis_data.values||{},data=sourceData(row)||{},fields=data.fields||{};
     // The analysis sheet accepts an older oxygen field only when stdO2 is absent.
@@ -231,7 +232,7 @@
       var calcKey=key;
       if(metal)calcKey='중금속:'+key;
       else if(voc)calcKey='VOC:'+key;
-      else if(key==='염화수소'||key==='플루오린화합물')calcKey=savedKey;
+      else if(key==='염화수소'||key==='염소'||key==='플루오린화합물')calcKey=savedKey;
       var calculated=numbers.calculate(calcKey,saved,options);
       if(Number.isFinite(calculated.raw))results.push(calculated.text);
     }

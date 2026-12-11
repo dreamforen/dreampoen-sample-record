@@ -45,6 +45,7 @@
     else{
      const factors={'암모니아':[25,null],'황화수소':[10,32.06],'사이안화수소':[10,26.017],'브로민화합물':[100,79.904]};
      let factor=factors[key];
+     if(key.startsWith('염소'))factor=[key.endsWith(':pcp')||values.method_code==='pcp'?5:50,70.906];
      if(key.startsWith('염화수소'))factor=[key.endsWith(':uv')||values.method_code==='uv'?50:100,35.453];
      if(key.startsWith('플루오린화합물'))factor=[key.endsWith(':lanthanum')||values.method_code==='lanthanum'?10:n('V'),18.998];
      if(factor&&factor[0]!==null){raw=div(mul(delta,factor[0]),n('Vs'));if(factor[1])raw=div(mul(raw,22.4),factor[1]);}
