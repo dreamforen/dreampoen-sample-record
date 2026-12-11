@@ -159,9 +159,29 @@
       const matcher=receiptMatcher([...customers.values()],[...invoices.values()]);
       for(const p of bundle.payments){const hit=matcher.matchPayment(p);p.import_meta.sales_classification={decision:hit.decision,category:hit.category||'',reason:hit.reason};}
       assertActor(actor);if(client!==dfSupabase)throw Error('로그인 연결이 바뀌었습니다.');setStatus('같은 거래는 유지하고 새 거래만 저장하는 중...');
-      const q=await client.rpc('df_erp_import_v357',{p_actor:actor,p_customers:bundle.customers,p_invoices:bundle.invoices,p_payments:bundle.payments});
-      if(q.error){if(q.error.code==='PGRST202')throw Error('새 안전 업로드 함수가 없습니다. 74번 SQL 전체 실행 후 다시 확인해주세요.');throw q.error;}
-      committed=true;assertActor(actor);importResult=q.data;if(!importResult||!Number.isInteger(importResult.payments_added))throw Error('저장 결과 조회가 필요합니다. 원본을 다시 선택해도 확인된 같은 거래는 추가되지 않습니다.');
+      // 서버 제한시간(8초)에 걸리지 않게 나눠서 저장한다. 같은 거래는 서버가 건너뛰므로 다시 보내도 중복되지 않는다.
+      const total={invoices_added:0,invoices_skipped:0,payments_added:0,payments_skipped:0,manual_bank_review_added:0,new_payment_keys:[],manual_bank_review_keys:[]};
+      const isTimeout=e=>e?.code==='57014'||/statement timeout|lock timeout/i.test(e?.message||'');
+      const sendPart=async(customers,invoices,payments)=>{
+        const q=await client.rpc('df_erp_import_v357',{p_actor:actor,p_customers:customers,p_invoices:invoices,p_payments:payments});
+        if(q.error){if(q.error.code==='PGRST202')throw Error('새 안전 업로드 함수가 없습니다. 74번 SQL 전체 실행 후 다시 확인해주세요.');throw q.error;}
+        assertActor(actor);const d=q.data;if(!d||!Number.isInteger(d.payments_added))throw Error('저장 결과 조회가 필요합니다. 원본을 다시 선택해도 확인된 같은 거래는 추가되지 않습니다.');
+        for(const k of ['invoices_added','invoices_skipped','payments_added','payments_skipped','manual_bank_review_added'])total[k]+=Number(d[k])||0;
+        for(const k of ['new_payment_keys','manual_bank_review_keys'])if(Array.isArray(d[k]))total[k].push(...d[k]);
+      };
+      const sendAll=async(list,label,firstSize,make)=>{
+        let size=firstSize,done=0;
+        while(done<list.length){
+          const part=list.slice(done,done+size);setStatus(`${label} 저장 중… ${done}/${list.length}건`);
+          try{await make(part,done===0);}
+          catch(e){if(isTimeout(e)&&part.length>1){size=Math.max(1,Math.floor(part.length/2));continue;}
+            if(done>0||total.payments_added||total.invoices_added)e.message=(e.message||String(e))+` · 앞의 ${done}건까지는 저장됐습니다. 같은 파일을 다시 올리면 이어서 저장됩니다.`;throw e;}
+          done+=part.length;
+        }
+      };
+      if(bundle.invoices.length)await sendAll(bundle.invoices,'계산서',100,(part,first)=>sendPart(first?bundle.customers:[],part,[]));
+      await sendAll(bundle.payments,'입금',20,part=>sendPart([],[],part));
+      committed=true;assertActor(actor);importResult=total;
       state.stagedInvoices=[];state.stagedPayments=[];staged();if(!await load())throw Error('업로드한 최신 자료를 불러오지 못했습니다. 새로고침 후 확인해주세요.');assertActor(actor);setStatus('저장 완료 · 미연결 입금의 업체명·대표자명 확인 중...');
       // Reconsider still-pending receipts after invoice-only uploads as well. Existing manual links/exclusions remain protected by CAS.
       const result=await autoMatch({fromImport:true,actor});assertActor(actor);
