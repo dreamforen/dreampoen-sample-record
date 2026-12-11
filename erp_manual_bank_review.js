@@ -98,5 +98,43 @@
     try{await fetchContext();}catch(error){if(current())notice(message(error),true);}
     return modal;
   }
-  root.DFErpManualBank=Object.freeze({isHeld,count,open});
+  // 직접등록(수기) 입금과 통장 원본을 자동으로 짝짓는다.
+  //  · 같은 날짜 · 같은 금액 · 같은 입금자명(통장에서 잘린 이름 포함)인 한 쌍 → "같은 입금"
+  //  · 짝이 모두 정해져 더 비교할 직접등록이 없는 통장 줄 → "별도 입금"(이후 일반 자동연결 대상)
+  //  · 이름이 다르거나 날짜가 다른 경우는 건드리지 않고 사람 확인으로 남긴다.
+  const nameKey=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/주식회사|\(주\)|㈜/g,'').replace(/[\s()\[\]{}.,·\-_/]/g,'');
+  const sameName=(a,b)=>{const x=nameKey(a),y=nameKey(b);return x.length>=2&&y.length>=2&&(x===y||x.startsWith(y)||y.startsWith(x));};
+  function pickAuto(context){
+    for(const row of context.rows){
+      const bank=row.bank,hit=row.candidates.find(c=>canResolveSame(c,bank)&&c.payment.payment_date===bank.payment_date&&c.date_differs!==true&&sameName(c.payment.depositor_name,bank.depositor_name));
+      if(hit)return {bank,decision:'same',manual:hit.payment.unique_key};
+    }
+    for(const row of context.rows)if(!row.candidates.length)return {bank:row.bank,decision:'separate',manual:null};
+    return null;
+  }
+  async function auto(options){
+    const {client,actorId,setStatus}=options||{};
+    if(!client?.rpc||typeof actorId!=='function')throw Error('자동 대조 연결을 확인해주세요.');
+    const actor=actorId(),ok=()=>actor===actorId()&&(!options.getClient||options.getClient()===client),out={same:0,separate:0,left:0};
+    let q=await client.rpc('df_erp_manual_bank_review_context_v367',{});if(q.error)throw q.error;
+    let context=q.data;if(!validContext(context))throw Error('대조할 입금 내역을 확인하지 못했습니다.');
+    const total=context.rows.length;
+    for(let guard=0;guard<2000;guard++){
+      if(!ok())throw Error('로그인 연결이 바뀌었습니다.');
+      const next=pickAuto(context);if(!next)break;
+      if(typeof setStatus==='function')setStatus(`직접등록 입금 자동 대조 중… ${out.same+out.separate}/${total}건`);
+      const same=next.decision==='same';
+      q=await client.rpc('df_erp_resolve_manual_bank_v367',{p_bank_key:next.bank.unique_key,p_manual_key:same?next.manual:null,p_decision:next.decision,p_expected_snapshot:context.snapshot,p_reason:(same?sameReason:separateReason)+' (날짜·금액·입금자 일치 자동 대조)',p_request_id:crypto.randomUUID()});
+      if(q.error){
+        // 다른 곳에서 원장이 바뀐 경우에는 최신 내용을 다시 읽고 이어서 한다.
+        if(/ERP_MANUAL_BANK_STALE/.test(q.error.message||'')){const again=await client.rpc('df_erp_manual_bank_review_context_v367',{});if(again.error)throw again.error;if(!validContext(again.data))throw Error('대조할 입금 내역을 확인하지 못했습니다.');context=again.data;continue;}
+        throw q.error;
+      }
+      out[next.decision]++;
+      if(validContext(q.data?.context))context=q.data.context;
+      else{const again=await client.rpc('df_erp_manual_bank_review_context_v367',{});if(again.error)throw again.error;context=again.data;if(!validContext(context))throw Error('대조할 입금 내역을 확인하지 못했습니다.');}
+    }
+    out.left=context.rows.length;return out;
+  }
+  root.DFErpManualBank=Object.freeze({isHeld,count,open,auto,_test:{pickAuto,sameName}});
 })(typeof window!=='undefined'?window:globalThis);
