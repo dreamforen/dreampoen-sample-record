@@ -174,10 +174,11 @@
     }
     return regionLocationCache.get(address);
   }
+  let lastLocationError='',lastManualError='';
   async function autoLocate(showAlert=false){
-    ensurePanel();const c=selectedCompany();const address=String(c?.Address||c?.address||'').trim();
+    lastLocationError='';ensurePanel();const c=selectedCompany();const address=String(c?.Address||c?.address||'').trim();
     const request=++locationRequest,selection=companyContext();
-    if(!address){status('업체현황 주소 확인 필요',true);if(showAlert)alert('업체현황에 주소가 없거나 업체가 선택되지 않았습니다.\n위치를 직접 입력한 뒤 [기상데이터 가져오기]를 눌러주세요.');return null}
+    if(!address){lastLocationError=c?'업체현황에 이 업체의 주소가 비어 있습니다.':'업체현황에서 이 업체를 찾지 못했습니다. (진행 중인 계약에 연결된 업체인지 확인)';status('업체현황 주소 확인 필요',true);if(showAlert)alert('업체현황에 주소가 없거나 업체가 선택되지 않았습니다.\n위치를 직접 입력한 뒤 [기상데이터 가져오기]를 눌러주세요.');return null}
     try{
       status('읍·면·동 확인 중');const d=await companyRegionLocation(address);
       if(request!==locationRequest||companyContext()!==selection)return null;
@@ -186,6 +187,7 @@
       return d;
     }catch(e){
       if(request!==locationRequest)return null;
+      lastLocationError='주소 → 지역 변환 실패: '+(e?.message||e)+' (주소: '+address+')';window.DF_DIAG?.error?.('WEATHER-LOCATION','지역 확인 실패',lastLocationError);
       ['weatherRegionCode','weatherNx','weatherNy','weatherMatchedAddress'].forEach(id=>setVal(id,'',{event:false}));
       status('읍·면·동 확인 실패',true);if(showAlert)alert(`읍·면·동 확인에 실패했습니다.\n위치를 직접 입력한 뒤 다시 조회해주세요.\n\n${e.message}`);return null;
     }
@@ -197,7 +199,7 @@
       if(showAlert)alert('시/도, 시/군/구, 읍/면/동을 모두 입력해주세요.');
       return null;
     }
-    try{status('직접 입력 위치 확인 중');const d=await invoke('dreamforen-location',{address});if(request!==locationRequest)return null;applyLocation(d,'manual');status('직접 입력 위치 적용 완료');return d}catch(e){if(request!==locationRequest)return null;status('직접 입력 위치 적용 실패',true);if(showAlert)alert(`입력한 위치를 확인하지 못했습니다.\n시/도, 시/군/구, 읍/면/동을 확인한 뒤 다시 눌러주세요.\n\n${e.message}`);return null}
+    try{status('직접 입력 위치 확인 중');const d=await invoke('dreamforen-location',{address});if(request!==locationRequest)return null;applyLocation(d,'manual');status('직접 입력 위치 적용 완료');lastManualError='';return d}catch(e){if(request!==locationRequest)return null;lastManualError='입력한 지역 확인 실패: '+(e?.message||e);status('직접 입력 위치 적용 실패',true);if(showAlert)alert(`입력한 위치를 확인하지 못했습니다.\n시/도, 시/군/구, 읍/면/동을 확인한 뒤 다시 눌러주세요.\n\n${e.message}`);return null}
   }
   function baseCycle(dateStr,timeStr){
     // 측정인 실측 자료에서 확인된 3시간 정규 발표회차 규칙.
@@ -252,7 +254,7 @@
     // 기본 동작은 업체현황 주소 자동판별.
     const d=await autoLocate(false);
     if(d)return {nx:d.nx,ny:d.ny};
-    alert('기상 지역을 자동으로 확인하지 못했습니다.\n위치의 시/도, 시/군/구, 읍/면/동을 직접 입력한 뒤 [기상데이터 가져오기]를 다시 눌러주세요.');
+    alert('기상 지역을 자동으로 확인하지 못했습니다.\n위치의 시/도, 시/군/구, 읍/면/동을 직접 입력한 뒤 [기상데이터 가져오기]를 다시 눌러주세요.'+(lastLocationError?'\n\n[원인] '+lastLocationError:'')+(lastManualError?'\n[원인2] '+lastManualError:''));
     return null;
   }
   async function loadWeather(){
