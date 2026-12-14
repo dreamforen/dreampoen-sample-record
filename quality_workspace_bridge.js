@@ -53,7 +53,7 @@
   const host=document.createElement('div'),frame=document.createElement('iframe');
   host.id='dfQualityWorkspaceHost';
   frame.title=kinds[kind].title;
-  const args=new URLSearchParams({v:'413',kind});if(key)args.set('key',key);
+  const args=new URLSearchParams({v:'414',kind});if(key)args.set('key',key);
   if(options.edit)args.set('edit','1');if(options.tab==='matching')args.set('tab','matching');
   frame.src='quality_workspace.html?'+args;
   mounted={view,kind,actor,key,host,frame,fromManager:data.fromManager===true};

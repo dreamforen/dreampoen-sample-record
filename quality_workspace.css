@@ -102,3 +102,16 @@ body.qw-book{--qw-text:#1d3346;--qw-blue:#23516f;--qw-soft:#f6f9fb;--qw-line:#db
  .qw-book .canvas>#printPages{min-width:0!important}
  .qw-book.qw-print-blocked #printPages{display:none!important}
 }
+/* v120.43 · 같은 장 이동 탭 + 서식 도구 접기 */
+.qw-siblings{display:flex;gap:2px;padding:0 12px;border-bottom:1px solid #e2e7ed;background:#fff}
+.qw-siblings[hidden]{display:none}
+.qw-sibling{display:flex;align-items:baseline;gap:8px;padding:9px 12px 8px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:#5d6b7a;font:inherit;font-size:13px;cursor:pointer}
+.qw-sibling i{font-style:normal;font-size:11.5px;color:#8b97a5;font-variant-numeric:tabular-nums}
+.qw-sibling:hover:not(:disabled){color:#1d4b78}
+.qw-sibling.now{color:#18222e;font-weight:700;border-bottom-color:#1d4b78;cursor:default;opacity:1}
+.qw-sibling.work i{color:#9a6200;font-weight:600}
+.qw-sibling:disabled:not(.now){opacity:.45;cursor:default}
+.qw-sibling:focus-visible{outline:2px solid #1d4b78;outline-offset:-2px}
+body:not(.qw-tools-open) #formatTools,body:not(.qw-tools-open) #paragraphTools{display:none!important}
+#qwToolsToggle[aria-expanded="true"]{background:#eef4fa;border-color:#c9d7e6;color:#1d4b78}
+@media print{.qw-siblings{display:none!important}}

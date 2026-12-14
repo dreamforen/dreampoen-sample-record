@@ -1,0 +1,37 @@
+/* v120.43 · 품질문서 한눈에 보기 */
+.df-qov{margin:4px 0 26px;background:#fff;border:1px solid #e2e7ed;border-radius:10px;overflow:hidden;color:#18222e;font-size:14px;line-height:1.5}
+.df-qov:empty{display:none}
+.df-qov-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:20px 24px 12px}
+.df-qov-head h2{margin:0;font-size:19px;font-weight:700;letter-spacing:-.02em}
+.df-qov-head p{margin:4px 0 0;color:#5d6b7a;font-size:13px}
+.df-qov-head input{width:240px;max-width:100%;height:34px;border:1px solid #e2e7ed;border-radius:6px;padding:0 12px;font:inherit;font-size:13px;background:#fff}
+.df-qov-head input:focus-visible{outline:2px solid #1d4b78;outline-offset:1px}
+.df-qov-counts{display:flex;flex-wrap:wrap;gap:6px 24px;padding:0 24px 14px;font-size:13px;color:#5d6b7a}
+.df-qov-counts b{margin-right:4px;color:#18222e;font-weight:700;font-variant-numeric:tabular-nums}
+.df-qov-counts .work b{color:#9a6200}
+.df-qov-table{overflow-x:auto}
+#dfQualityOverview table{width:100%;min-width:760px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#dfQualityOverview th{padding:9px 12px;border-top:1px solid #e2e7ed;border-bottom:1px solid #e2e7ed;background:#f6f8fa;color:#5d6b7a;font-size:12px;font-weight:600;text-align:left;white-space:nowrap}
+#dfQualityOverview td{height:38px;padding:0 12px;border-bottom:1px solid #e2e7ed;font-size:13.5px}
+#dfQualityOverview th:first-child,#dfQualityOverview td:first-child{padding-left:24px}
+#dfQualityOverview tr:last-child td{border-bottom:0}
+#dfQualityOverview td.no{width:70px;color:#5d6b7a}
+#dfQualityOverview td.ttl{font-weight:600}
+#dfQualityOverview td.last{color:#5d6b7a;font-size:12.5px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dfQualityOverview .df-qov-group td{height:30px;color:#8b97a5;font-size:12px;font-weight:600;background:#fff}
+#dfQualityOverview tr.on td{background:#eef4fa}
+.df-qov-cell{display:inline-flex;align-items:baseline;gap:7px;padding:3px 8px;border:1px solid transparent;border-radius:5px;background:none;color:#18222e;font:inherit;font-size:13.5px;white-space:nowrap}
+button.df-qov-cell{cursor:pointer}
+button.df-qov-cell:hover{border-color:#c9d7e6;background:#fff;color:#1d4b78}
+button.df-qov-cell:focus-visible{outline:2px solid #1d4b78;outline-offset:1px}
+.df-qov-cell.work{border-color:#e9c46a;background:#fff6e3;color:#9a6200;font-weight:600}
+.df-qov-cell i{font-style:normal;font-size:12px}
+.df-qov-none{color:#c3cad3}
+.df-qov-empty,.df-qov-message{padding:18px 24px;margin:0;color:#5d6b7a;font-size:13px}
+.df-qov-shortcuts{margin:0 0 8px;color:#8b97a5;font-size:12px;font-weight:600}
+@media (max-width:700px){.df-qov-head{flex-direction:column;align-items:stretch}.df-qov-head input{width:100%}}
+@media print{.df-qov{display:none}}
+#dfQualityOverview th,#dfQualityOverview td{text-align:left!important;border-left:0!important;border-right:0!important;vertical-align:middle;line-height:1.4}
+#dfQualityOverview td{height:38px!important;padding-top:0!important;padding-bottom:0!important}
+#dfQualityOverview .df-qov-group td{height:30px!important}
+#dfQualityOverview table{border:0!important;box-shadow:none!important;border-radius:0!important;margin:0!important}
