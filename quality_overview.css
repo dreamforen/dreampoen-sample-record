@@ -49,3 +49,7 @@ button.df-qov-cell:focus-visible{outline:2px solid #1d4b78;outline-offset:1px}
 #dfQualityOverview td{height:38px!important}
 .df-qov-popup table{min-width:0!important;table-layout:auto}
 .df-qov-popup{margin:auto}
+.df-qov-notes{margin:0 20px 12px;padding:8px 12px;border:1px solid #e9d9a8;border-radius:8px;background:#fffbee;font-size:12.5px;color:#6b4a00}
+.df-qov-notes summary{cursor:pointer;font-weight:700}
+.df-qov-notes ul{margin:8px 0 2px;padding-left:18px}
+.df-qov-notes li{margin:3px 0;line-height:1.5}
