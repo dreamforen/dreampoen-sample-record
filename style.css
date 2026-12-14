@@ -5688,3 +5688,6 @@ body.df-safe-preview-open{overflow:hidden!important}
 .volume-check p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .leak-options label.leak-extra:not(:has(input:checked)){display:none!important}
 .water-box[hidden]{display:none!important}
+.dust-equation{flex-wrap:wrap}
+.dust-equation .eq-note{flex-basis:100%;text-align:center;font-size:13px;font-style:italic;color:#3d4f5c;margin-top:4px}
+.dust-input-row[hidden]{display:none!important}

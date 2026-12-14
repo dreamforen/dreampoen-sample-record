@@ -5,7 +5,7 @@
   <script src="modal_guard.js?v=120372600"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>드림포이엔 통합업무시스템</title>
-  <link rel="stylesheet" href="style.css?v=dust2026i" />
+  <link rel="stylesheet" href="style.css?v=dust2026j" />
   <link rel="stylesheet" href="expense_board.css?v=beta335" />
   <link rel="stylesheet" href="bid_watch.css?v=bid394" />
   <link rel="stylesheet" href="bid_analysis.css?v=bid-444" />
@@ -638,7 +638,7 @@
           </div>
 <table class="dust-definition-table">
             <thead><tr><th>기호</th><th>항목</th><th>단위</th></tr></thead>
-            <tbody>
+            <tbody id="dustDefinitionBody">
               <tr><td>C<sub>n</sub></td><td>먼지농도</td><td>mg/Sm³</td></tr>
               <tr><td>m<sub>d</sub></td><td>채취된 먼지량</td><td>mg</td></tr>
               <tr><td>V′<sub>m</sub></td><td>건식가스미터에서 읽은 가스시료채취량</td><td>m³</td></tr>
@@ -662,22 +662,26 @@
               <div><input id="dustMd" readonly><span>mg</span></div>
             </div>
             <div class="dust-input-row">
-              <label>V′<sub>m</sub> · 가스시료채취량</label>
+              <label id="dustLabelVm">V′<sub>m</sub> · 가스시료채취량</label>
               <div><input id="dustVm" type="number" step="0.0001" readonly><span>m³</span></div>
             </div>
             <div class="dust-input-row">
-              <label>θ<sub>m</sub> · 건식가스미터 평균온도</label>
+              <label id="dustLabelTheta">θ<sub>m</sub> · 건식가스미터 평균온도</label>
               <div><input id="dustTheta" type="number" step="0.01" readonly><span>℃</span></div>
             </div>
             <div class="dust-input-row">
-              <label>P<sub>a</sub> · 측정공 위치 대기압</label>
+              <label id="dustLabelPa">P<sub>a</sub> · 측정공 위치 대기압</label>
               <div><input id="dustPa" type="number" step="0.01" readonly><span>mmHg</span></div>
             </div>
             <div class="dust-input-row">
-              <label>ΔH · 오리피스 압력차 평균</label>
+              <label id="dustLabelDh">ΔH · 오리피스 압력차 평균</label>
               <div><input id="dustDeltaH" type="number" step="0.01" readonly><span>mmH₂O</span></div>
             </div>
-            <div class="dust-input-row dust-input-empty" aria-hidden="true"></div>
+            <div class="dust-input-row dust-input-empty" id="dustEmptyRow" aria-hidden="true"></div>
+            <div class="dust-input-row dust-auto-row" id="dustPmRow" hidden>
+              <label>P<sub>m</sub> · 건식가스미터 절대압력</label>
+              <div><input id="dustPm" readonly><span>mmHg</span></div>
+            </div>
           </div>
 
           <div class="oxygen-correction-box compact dust-oxygen-correction">
@@ -1076,7 +1080,7 @@
 <script src="bid_analysis_sources.js?v=bid-analysis-20261125"></script>
 <script src="bid_analysis.js?v=bid-444"></script>
 <script src="company_document_upload.js?v=462"></script>
-<script src="app.js?v=486"></script>
+<script src="app.js?v=487"></script>
 <script src="company_directory.js?v=478"></script>
 <script src="erp_import_model.js?v=erp357"></script>
 <script src="erp_transaction_identity.js?v=erp357"></script>

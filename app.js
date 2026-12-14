@@ -6676,6 +6676,21 @@ function fmtAnalysis(v,d=3){
   const n=parseFloat(v);
   return Number.isFinite(n)?n.toFixed(d):'';
 }
+let dfDustAnalysisStd='legacy';
+const DF_DUST_NOTATION={
+  legacy:{rows:`<tr><td>C<sub>n</sub></td><td>먼지농도</td><td>mg/Sm³</td></tr><tr><td>m<sub>d</sub></td><td>채취된 먼지량</td><td>mg</td></tr><tr><td>V′<sub>m</sub></td><td>건식가스미터에서 읽은 가스시료채취량</td><td>m³</td></tr><tr><td>θ<sub>m</sub></td><td>건식가스미터의 평균온도</td><td>℃</td></tr><tr><td>P<sub>a</sub></td><td>측정공 위치에서의 대기압</td><td>mmHg</td></tr><tr><td>ΔH</td><td>오리피스 압력차</td><td>mmH₂O</td></tr>`,
+    vm:'V′<sub>m</sub> · 가스시료채취량',theta:'θ<sub>m</sub> · 건식가스미터 평균온도',pa:'P<sub>a</sub> · 측정공 위치 대기압',dh:'ΔH · 오리피스 압력차 평균'},
+  '2026':{rows:`<tr><td>C<sub>d</sub></td><td>먼지농도</td><td>mg/Sm³</td></tr><tr><td>m<sub>d</sub></td><td>채취된 먼지량</td><td>mg</td></tr><tr><td>V<sub>m</sub></td><td>건식가스미터에서 읽은 가스시료채취량</td><td>m³</td></tr><tr><td>T<sub>m</sub></td><td>건식가스미터의 절대온도 (273 + 평균온도)</td><td>K</td></tr><tr><td>P<sub>m</sub></td><td>건식가스미터의 절대압력 (P′<sub>a</sub> + ΔH / 13.6)</td><td>mmHg</td></tr><tr><td>P′<sub>a</sub></td><td>건식가스미터 위치에서의 대기압</td><td>mmHg</td></tr><tr><td>ΔH</td><td>오리피스 차압</td><td>mmH₂O</td></tr>`,
+    vm:'V<sub>m</sub> · 가스시료채취량',theta:'T<sub>m</sub> · 건식가스미터 평균온도',pa:'P′<sub>a</sub> · 건식가스미터 위치 대기압',dh:'ΔH · 오리피스 차압 평균'}
+};
+// 측정일 2026-12-15 이후 기록은 개정(ES 01301.1f) 기호로 표시한다. 계산값은 같은 입력을 쓴다.
+function dfDustApplyNotation(std){
+  dfDustAnalysisStd=std==='2026'?'2026':'legacy';
+  const n=DF_DUST_NOTATION[dfDustAnalysisStd],set=(id,html)=>{const el=document.getElementById(id);if(el&&el.innerHTML!==html)el.innerHTML=html};
+  set('dustDefinitionBody',n.rows);set('dustLabelVm',n.vm);set('dustLabelTheta',n.theta);set('dustLabelPa',n.pa);set('dustLabelDh',n.dh);
+  const isNew=dfDustAnalysisStd==='2026',pmRow=document.getElementById('dustPmRow'),empty=document.getElementById('dustEmptyRow');
+  if(pmRow){pmRow.hidden=!isNew;pmRow.style.display=isNew?'':'none';}if(empty){if(isNew)empty.style.setProperty('display','none','important');else empty.style.removeProperty('display');}
+}
 function updateDustEquationDynamic(){
   const md=document.getElementById('dustMd')?.value;
   const vm=document.getElementById('dustVm')?.value;
@@ -6683,6 +6698,22 @@ function updateDustEquationDynamic(){
   const pa=document.getElementById('dustPa')?.value;
   const dh=document.getElementById('dustDeltaH')?.value;
   const eq=document.getElementById('dustEquationDynamic');if(!eq)return;
+  if(dfDustAnalysisStd==='2026'){
+    const t=parseFloat(theta),p=parseFloat(pa),h=parseFloat(dh),tm=Number.isFinite(t)?(273+t).toFixed(2):'',pm=[p,h].every(Number.isFinite)?(p+h/13.6).toFixed(2):'';
+    const pmInput=document.getElementById('dustPm');if(pmInput)pmInput.value=pm;
+    eq.innerHTML=`
+    <span class="eq-left">C<sub>d</sub> =</span>
+    <span class="eq-frac">
+      <span class="eq-num">m<sub>d</sub> (${fmtAnalysis(md,3)||' '} mg)</span>
+      <span class="eq-den">
+        V<sub>m</sub> (${fmtAnalysis(vm,4)||' '} m³)
+        × <span class="eq-frac mini"><span class="eq-num">273</span><span class="eq-den">T<sub>m</sub> (${tm||' '} K)</span></span>
+        × <span class="eq-frac mini"><span class="eq-num">P<sub>m</sub> (${pm||' '} mmHg)</span><span class="eq-den">760</span></span>
+      </span>
+    </span>
+    <span class="eq-note">P<sub>m</sub> = P′<sub>a</sub> (${fmtAnalysis(pa,2)||' '} mmHg) + ΔH (${fmtAnalysis(dh,2)||' '} mmH₂O) / 13.6</span>`;
+    return;
+  }
 
   eq.innerHTML=`
     <span class="eq-left">C<sub>n</sub> =</span>
@@ -6703,6 +6734,7 @@ function calcDust(){
   card.querySelectorAll('.df-analysis-precision [data-lab-field]').forEach(el=>values[el.dataset.labField]=el.value);
   const rec=analysisSavedRecords().find(r=>r.id===analysisSelectedRecordId)||null,o=dfV100Oxygen(rec);
   const calcDigits=window.DFAnalysisNumbers.settings(values,1).calc;
+  dfDustApplyNotation(rec?DF_DUST.stdOf({fields:{measureDate:(rec.data?.fields||rec.fields||{}).measureDate}}):'legacy');
   if(rec&&calcDigits>=0){const source=analysisSavedDustDefaults(rec);for(const [key,field] of [['vm','dustVm'],['theta','dustTheta'],['pa','dustPa'],['deltaH','dustDeltaH']]){if(Number.isFinite(source[key])){const shown=source[key].toFixed(calcDigits);document.getElementById(field).value=shown;values[key==='deltaH'?'dh':key]=shown;}}}
   const result=window.DFAnalysisNumbers.calculate('먼지',values,{o2vals:o.o2vals,stdO2:o.std});
   document.getElementById('dustMd').value=Number.isFinite(result.md)?result.md.toFixed(3):'';
