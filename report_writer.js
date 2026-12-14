@@ -195,16 +195,16 @@
     var vmLiters=sum(points.map(function(p){return p.volume;})),vm=vmLiters>0?vmLiters/1000:null;
     var meterIn=average(points.map(function(p){return p.meterIn;})),meterOut=average(points.map(function(p){return p.meterOut;})),thetaValues=[meterIn,meterOut].filter(Number.isFinite),theta=thetaValues.length?thetaValues.reduce(function(a,b){return a+b;},0)/thetaValues.length:null;
     var pa=atmMmHg(fields),moist=average(data.moist)||0,o2=average(data.o2vals)||0,co2=average(data.co2vals)||0,n2=100-o2-co2,mdGas=.32*o2+.44*co2+.28*n2,ms=mdGas*(1-moist/100)+(moist/100)*18.01;
-    var pitot=num(fields.pitot)||0,nozzle=num(fields.nozzleCm)||0,staticAvg=average(points.map(function(p){return p.static;}))||0,pStack=(pa||0)+staticAvg/13.6,team=clean(data.selectedTeam)||"2",oc=47.6;
-    try{if(typeof EQUIPMENT!=="undefined"&&EQUIPMENT&&EQUIPMENT[team]&&Number(EQUIPMENT[team].orificeCoeff))oc=Number(EQUIPMENT[team].orificeCoeff);}catch(ignore){}
+    var pitot=num(fields.pitot)||0,nozzle=num(fields.nozzleCm)||0,staticAvg=average(points.map(function(p){return p.static;}))||0,pStack=(pa||0)+staticAvg/13.6,dustModel=window.DF_SAMPLE_STACK_METRICS.dust,dustStd=dustModel.stdOf(data),oc=dustModel.recordCoeff(data),paMeter=pa;
+    if(dustStd==="2026"){var own=num(fields.pressure);if(own===null)own=num(fields.locationPressure);if(own!==null)paMeter=own>800?own*0.750061683:own;}
     var diffs=[];
     points.forEach(function(p){
       var temp=num(p.temp),dynamic=num(p.dynamic),mi=num(p.meterIn),mo=num(p.meterOut);
       if([temp,dynamic,mi,mo,pa].some(function(v){return v===null;})||!ms||!nozzle||!pitot)return;
-      var tm=273+(mi+mo)/2,ts=273+temp,dh=8.009/100000*Math.pow(pitot,2)*oc*(tm*pStack*mdGas)/(ts*pa*ms)*Math.pow(1-moist/100,2)*Math.pow(nozzle*10,4)*dynamic;
+      var tm=273+(mi+mo)/2,ts=273+temp,dh=dustModel.kFactor({std:dustStd,coeff:oc,pitot:pitot,md:mdGas,ms:ms,pStack:pStack,pa:pa,paMeter:paMeter,moist:moist,nozzleCm:nozzle,Tm:tm,Ts:ts})*dynamic;
       if(Number.isFinite(dh))diffs.push(dh);
     });
-    return {vm:vm,theta:theta,pa:pa,deltaH:diffs.length?average(diffs):null};
+    return {vm:vm,theta:theta,pa:dustStd==="2026"?paMeter:pa,deltaH:diffs.length?average(diffs):null};
   }
   var VOC_MW={"벤젠":78.11,"염화비닐":62.5,"디클로로메탄":84.93,"클로로포름":119.38,"1,2-디클로로에탄":98.96,"사염화탄소":153.82,"트리클로로에틸렌":131.39,"테트라클로로에틸렌":165.83,"에틸벤젠":106.17,"스타이렌":104.15,"1,3-부타디엔":54.09,"아크릴로니트릴":53.06,"아닐린":93.13};
   var METAL_ANALYTES=["구리화합물","크로뮴화합물","니켈화합물","아연화합물","납화합물","비소화합물","카드뮴화합물","베릴륨"];

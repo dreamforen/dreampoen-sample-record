@@ -5,7 +5,7 @@
   <script src="modal_guard.js?v=120372600"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>드림포이엔 통합업무시스템</title>
-  <link rel="stylesheet" href="style.css?v=companyhistory434" />
+  <link rel="stylesheet" href="style.css?v=dust2026h" />
   <link rel="stylesheet" href="expense_board.css?v=beta335" />
   <link rel="stylesheet" href="bid_watch.css?v=bid394" />
   <link rel="stylesheet" href="bid_analysis.css?v=bid-444" />
@@ -765,11 +765,13 @@
         </div>
         <input id="facilityDbId" type="hidden" />
       </label>
-      <label>전체 채취 시작<input id="totalStart" type="text" inputmode="numeric" placeholder="예: 13:25" maxlength="5" /></label>
-      <label>전체 채취 종료<input id="totalEnd" type="text" inputmode="numeric" placeholder="예: 15:10" maxlength="5" /></label>
+      <div class="span-4 field-time-row">
+      <label>채취 시작<input id="totalStart" type="text" inputmode="numeric" placeholder="예: 13:25" maxlength="5" /></label>
+      <label>채취 종료<input id="totalEnd" type="text" inputmode="numeric" placeholder="예: 15:10" maxlength="5" /></label>
       <label>담당자(정)<div class="name-sign-row"><input id="manager1" value="" /><span class="signature-mark">(인)</span></div></label>
       <label>담당자(부)<div class="name-sign-row"><input id="manager2" value="" /><span class="signature-mark">(인)</span></div></label>
       <label>책임기술자<div class="name-sign-row"><input id="engineer" value="" /><span class="signature-mark">(인)</span></div></label>
+      </div>
     </div>
   </section>
 
@@ -779,8 +781,8 @@
       <label>기상<select id="weather"><option>맑음</option><option selected>흐림</option><option>구름많음</option><option>비</option><option>비/눈</option><option>눈</option><option>소나기</option><option>안개</option><option>기타</option></select></label>
       <label>기온 (℃)<input id="airTemp" type="number" step="0.1" value="" /></label>
       <label>습도 (%)<input id="humidity" type="number" step="0.1" value="" /></label>
-      <label>측정위치 대기압 (mmHg)<input id="locationPressure" type="number" step="0.1" value="" /></label>
-      <label>대기압 (mmHg)<input id="pressure" type="number" step="0.1" value="" /></label>
+      <label>측정공 기압 Pa (mmHg)<input id="locationPressure" type="number" step="0.1" value="" /></label>
+      <label>건식가스미터 기압 P′a (mmHg)<input id="pressure" type="number" step="0.1" value="" /></label>
       <label>풍향<select id="windDir"><option>북</option><option>북동</option><option>동</option><option>남동</option><option>남</option><option selected>남서</option><option>서</option><option>북서</option><option>북-북동</option><option>동-북동</option><option>동-남동</option><option>남-남동</option><option>남-남서</option><option>서-남서</option><option>서-북서</option><option>북-북서</option><option>무풍</option></select></label>
       <label>풍속 (m/s)<input id="windSpeed" type="number" step="0.1" value="" /></label>
     </div>
@@ -833,6 +835,18 @@
         <div class="read-cell"><span>흡습수분 질량 Ma</span><strong id="absMoistMass">-</strong><small>g</small></div>
         <div class="read-cell span-4 moisture-abs-result"><span>흡습관법 수분량 Xw</span><strong id="absMoistResult">-</strong><small>%</small></div>
       </div>
+      <div class="water-box" id="waterBox">
+        <div class="mini-title">채취된 물의 총량 Vlc <span class="subhint">선택 입력 · 채취 전·후 무게를 넣으면 실측값으로 등속흡입계수를 계산합니다. 비우면 수분량으로 계산합니다.</span></div>
+        <div class="form-grid water-grid">
+          <label>임핀저 물 · 채취 전 (g)<input id="waterImpBefore" type="number" step="0.01" placeholder="선택" /></label>
+          <label>임핀저 물 · 채취 후 (g)<input id="waterImpAfter" type="number" step="0.01" placeholder="선택" /></label>
+          <div class="read-cell"><span>물 증가량</span><strong id="waterImpDiff">-</strong><small>g</small></div>
+          <label>실리카겔 · 채취 전 (g)<input id="waterSilBefore" type="number" step="0.01" placeholder="선택" /></label>
+          <label>실리카겔 · 채취 후 (g)<input id="waterSilAfter" type="number" step="0.01" placeholder="선택" /></label>
+          <div class="read-cell"><span>실리카겔 증가량</span><strong id="waterSilDiff">-</strong><small>g</small></div>
+        </div>
+        <div class="water-total"><span>채취된 물의 총량 Vlc</span><strong id="waterTotal">-</strong><small>mL</small><em id="waterSource">수분량으로 계산</em></div>
+      </div>
     </div>
   </section>
 
@@ -844,8 +858,9 @@
         <label>내경 (m)<input id="diameter" type="number" step="0.001" value="" placeholder="미등록 · 직접입력" /></label>
         <label>가로 (m)<input id="stackW" type="number" step="0.001" placeholder="미등록 · 직접입력" /></label>
         <label>세로 (m)<input id="stackH" type="number" step="0.001" placeholder="미등록 · 직접입력" /></label>
-        <label>피토관계수 C<input id="pitot" type="number" step="0.001" value="0.83" /></label>
-        <div class="inline-fixed-value"><span>오리피스계수</span><div class="orifice-value"><strong id="orificeCoeff">47.6</strong><em>고정값</em></div></div>
+        <label>피토관계수 Cp<input id="pitot" type="number" step="0.001" value="0.83" /></label>
+        <div class="inline-fixed-value"><span>오리피스미터계수</span><div class="orifice-value"><strong id="orificeCoeff">51.1</strong><em id="orificeCoeffBasis">ΔH@ · 0 ℃ 기준</em><button type="button" id="orificeCoeffEdit" class="orifice-edit" title="팀 기본값 수정">수정</button><span class="orifice-edit-form" id="orificeCoeffForm" hidden><input class="orifice-edit-input" type="number" step="0.1" min="0" aria-label="오리피스미터계수 새 값" /><button type="button" class="orifice-edit-apply">적용</button><button type="button" class="orifice-edit-cancel">취소</button></span></div><input id="calcStd" type="hidden" value="2026" /><input id="orificeCoeffUsed" type="hidden" value="" /></div>
+        <div id="calcStdNote" class="calc-std-note span-4" hidden><span>개정 전 계산식으로 저장된 기록입니다. 숫자는 저장 당시 그대로 계산합니다.</span><button type="button" id="calcStdUpgrade">2026 개정식으로 바꾸기</button></div>
         <div id="sampleGeometryStatus" class="span-4" role="status" aria-live="polite" style="padding:8px 10px;border:1px solid #e4d7bb;border-radius:8px;background:#fffaf0;color:#7c5b23;font-size:12px;line-height:1.55" hidden></div>
         <div class="traverse-summary span-4" id="traverseSummary"></div>
         <div class="traverse-display span-4">
@@ -863,7 +878,7 @@
         <div class="equipment-head">측정 장비 선택</div>
         <div class="team-tabs"><button type="button" class="team-tab" data-team="1">1팀</button><button type="button" class="team-tab active" data-team="2">2팀</button></div>
         <div class="nozzle-block">
-          <div class="nozzle-title">흡인노즐 직경 (cm)</div>
+          <div class="nozzle-title">흡입노즐 직경 Dn (cm)</div>
           <div id="nozzleTabs" class="nozzle-tabs"></div>
           <div class="nozzle-other-row">
             <span>기타 노즐</span>
@@ -872,15 +887,16 @@
           </div>
           <input id="nozzleCm" type="hidden" value="0.777" />
         </div>
-        <div class="calc-pair compact-calc"><div><span>오리피스압차 평균</span><strong id="equipmentOrifice">-</strong><em>mmH₂O</em></div><div><span>K-factor</span><strong id="kFactor">-</strong><em>자동계산</em></div><div><span>등속흡인계수</span><strong id="equipmentIso">-</strong><em>%</em></div></div>
+        <div class="calc-pair compact-calc"><div><span>오리피스압차 평균</span><strong id="equipmentOrifice">-</strong><em>mmH₂O</em></div><div><span>상관계수 Kf</span><strong id="kFactor">-</strong><em>자동계산</em></div><div><span>등속흡입계수 I</span><strong id="equipmentIso">-</strong><em>%</em></div></div>
         <div class="meter-leak-box">
           <div class="equipment-head">적산유량계 및 누출검사</div>
           <div class="meter-grid">
             <label>채취 전 (L)<input id="meterBefore" type="number" step="0.1" /></label>
             <div class="read-cell compact"><span>채취 후 (L)</span><strong id="meterAfter">-</strong></div>
-            <div class="read-cell compact"><span>전·후 차 (L)</span><strong id="meterDifference">-</strong></div>
+            <div class="read-cell compact"><span>전·후 차 (L)</span><strong id="meterDifference">-</strong><small id="meterDiffM3" class="meter-m3"></small></div>
           </div>
-          <div class="leak-options"><span>누출검사</span><label><input type="radio" name="leak" value="적합" checked> 적합</label><label><input type="radio" name="leak" value="부적합"> 부적합</label><label><input type="radio" name="leak" value="교정 후 사용"> 교정 후 사용</label><label><input type="radio" name="leak" value="교정 후 부적합"> 교정 후 부적합</label></div>
+          <div id="sampleVolumeCheck" class="volume-check" hidden><div class="volume-check-main"><span>표준상태 채취량</span><strong id="sampleVolumeStd">-</strong><em>Sm³</em><b id="sampleVolumeBadge" class="volume-badge">-</b></div><p id="sampleVolumeNote"></p><p id="sampleVolumeNeed"></p></div>
+          <div class="leak-options"><span>누출검사</span><label><input type="radio" name="leak" value="적합" checked> 적합</label><label><input type="radio" name="leak" value="부적합"> 부적합</label><label class="leak-extra"><input type="radio" name="leak" value="교정 후 사용"> 교정 후 사용</label><label class="leak-extra"><input type="radio" name="leak" value="교정 후 부적합"> 교정 후 부적합</label></div>
         </div>
       </div>
     </div>
@@ -902,7 +918,7 @@
     </div>
     <div id="comboParticleTabs" class="combo-particle-tabs" hidden><button type="button" data-particle-mode="dust" class="active">먼지 입자상</button><button type="button" data-particle-mode="metal">중금속 입자상</button><span>기본정보·기상·O₂·CO₂·CO·수분은 공통 / 입자상 측정조건만 각각 저장</span></div>
     <div class="section-head particle-head"><h2>6. 입자상 측정조건 <span class="inline-time-label">/ 시료채취시간</span></h2><div class="particle-head-tools"><label class="proficiency-toggle"><input id="proficiencyMode" type="checkbox"> 숙련도 시험용</label><div class="manual-point-control" id="manualPointControl" hidden><button type="button" id="manualPointMinus" aria-label="포인트 삭제">−</button><span>수동 포인트 <b id="manualPointCount">1</b></span><button type="button" id="manualPointPlus" aria-label="포인트 추가">＋</button></div><div class="particle-time"><input id="particleStart" type="text" inputmode="numeric" placeholder="예: 13:25" maxlength="5" /><span>~</span><input id="particleEnd" type="text" readonly /></div></div></div>
-    <div class="table-scroll"><table id="pointTable"><thead><tr><th>포인트</th><th>채취시간<br>(min)</th><th>가스온도<br>(℃)</th><th>정압<br>(mmH₂O)</th><th>동압<br>(mmH₂O)</th><th class="auto-col">오리피스압차<br>(mmH₂O)<small>자동</small></th><th>진공게이지압<br>(mmHg)</th><th>홀더온도<br>(℃)</th><th>미터 In<br>(℃)</th><th>미터 Out<br>(℃)</th><th>임핀저 출구<br>(℃)</th><th>채취량<br>(L)</th></tr></thead><tbody></tbody><tfoot><tr><th>평균/합계</th><td id="sumTime"></td><td id="avgTemp"></td><td id="avgStatic"></td><td id="avgDynamic"></td><td id="avgOrifice" class="auto-col"></td><td id="avgVacuum"></td><td id="avgHolder"></td><td id="avgMeterIn"></td><td id="avgMeterOut"></td><td id="avgImpinger"></td><td id="sumVolume"></td></tr></tfoot></table></div>
+    <div class="table-scroll"><table id="pointTable"><thead><tr><th>포인트</th><th>채취시간<br>(min)</th><th>가스온도<br>(℃)</th><th>정압 Ps<br>(mmH₂O)</th><th>동압 Pv<br>(mmH₂O)</th><th class="auto-col">오리피스 차압 ΔH<br>(mmH₂O)<small>자동</small></th><th>진공게이지압<br>(mmHg)</th><th>홀더온도<br>(℃)</th><th>미터 In<br>(℃)</th><th>미터 Out<br>(℃)</th><th>임핀저 출구<br>(℃)</th><th>채취량<br>(L)</th></tr></thead><tbody></tbody><tfoot><tr><th>평균/합계</th><td id="sumTime"></td><td id="avgTemp"></td><td id="avgStatic"></td><td id="avgDynamic"></td><td id="avgOrifice" class="auto-col"></td><td id="avgVacuum"></td><td id="avgHolder"></td><td id="avgMeterIn"></td><td id="avgMeterOut"></td><td id="avgImpinger"></td><td id="sumVolume"></td></tr></tfoot></table></div>
   </section>
 
   <section class="sheet-card">
@@ -1046,7 +1062,7 @@
 <script src="rectangular_diagram.js?v=beta372"></script>
 <script src="company_storage.js?v=440"></script>
 <script src="analysis_precision_model.js?v=beta319"></script>
-<script src="sample_stack_metrics.js?v=416"></script>
+<script src="sample_stack_metrics.js?v=417"></script>
 <script src="filter_ledger_model.js?v=438"></script>
 <script src="bid_watch_model.js?v=beta321"></script>
 <script src="company_save_guard.js?v=434"></script>
@@ -1060,7 +1076,7 @@
 <script src="bid_analysis_sources.js?v=bid-analysis-20261125"></script>
 <script src="bid_analysis.js?v=bid-444"></script>
 <script src="company_document_upload.js?v=462"></script>
-<script src="app.js?v=481"></script>
+<script src="app.js?v=485"></script>
 <script src="company_directory.js?v=478"></script>
 <script src="erp_import_model.js?v=erp357"></script>
 <script src="erp_transaction_identity.js?v=erp357"></script>
@@ -1117,7 +1133,7 @@
 <script src="v120378.js?v=12037800"></script>
 <script src="v120379.js?v=12037900"></script>
 <script src="v1203710.js?v=462"></script>
-<script src="v1203711.js?v=beta37"></script>
+<script src="v1203711.js?v=beta38"></script>
 <script src="v1203712.js?v=120371200"></script>
 <script src="v1203713.js?v=120371300"></script>
 <script src="v1203714.js?v=437"></script>
@@ -1159,7 +1175,7 @@
 <script src="qpf_inspection.js?v=437"></script>
 <script src="document_revisions.js?v=beta36"></script>
 <script src="report_analysis_items.js?v=459"></script>
-<script src="report_writer.js?v=470"></script>
+<script src="report_writer.js?v=471"></script>
 <script src="report_branding.js?v=120373500"></script>
 <script src="report_connections.js?v=459"></script>
 <script src="report_template_engine.js?v=460"></script>

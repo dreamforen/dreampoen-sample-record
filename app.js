@@ -716,7 +716,26 @@ function valuesBy(k){return $$(`[data-k="${k}"]`).map(x=>parseFloat(x.value)).fi
 function o2Average(){return window.DFAnalysisNumbers.average($$('.o2val').map(x=>x.value))}
 function co2Average(){return window.DFAnalysisNumbers.average($$('.co2val').map(x=>x.value))}
 function moistureAverage(){return avg($$('.moist').map(x=>parseFloat(x.value)).filter(Number.isFinite))}
-function orificeCoeff(){return EQUIPMENT[selectedTeam].orificeCoeff}
+const DF_DUST=window.DF_SAMPLE_STACK_METRICS.dust;
+function dustCalcStd(){return DF_DUST.stdOf(document.getElementById('calcStd')?.value)}
+function orificeCoeff(){return DF_DUST.orificeCoeff({std:dustCalcStd(),team:selectedTeam,used:document.getElementById('orificeCoeffUsed')?.value})}
+function dustPressures(){return DF_DUST.pressures({locationPressure:$('#locationPressure')?.value,pressure:$('#pressure')?.value},dustCalcStd())}
+function dustWaterFields(){const o={};['waterImpBefore','waterImpAfter','waterSilBefore','waterSilAfter'].forEach(id=>o[id]=document.getElementById(id)?.value);return o}
+// 등속흡입계수에 쓰는 값 묶음. 화면·인쇄·Excel이 모두 이 결과를 쓴다.
+function dustIsoModel(c,avgOrifice){
+  const std=dustCalcStd(),p=dustPressures(),Ts=273+c.avgs.temp,Tm=273+avg([c.avgs.meterIn,c.avgs.meterOut].filter(v=>Number.isFinite(v)&&v!==0));
+  const pm=p.meter+(Number.isFinite(avgOrifice)?avgOrifice:0)/13.6;
+  const w=DF_DUST.waterVolume({std,volumeL:c.sums.volume,moist:c.moist,Tm,pm,fields:dustWaterFields(),method:moistureMethod()});
+  const iso=DF_DUST.isokinetic({Ts,Tm,vlc:w.value,volumeL:c.sums.volume,pm,pStack:c.pStack,time:c.sums.time,velocity:c.velocity,nozzleCm:num('#nozzleCm')});
+  return {std,isNew:std==='2026',Ts,Tm,pm,paMeter:p.meter,vlc:w.value,vlcSource:w.source,water:w.water,iso};
+}
+function syncOrificeCoeffUI(){
+  const std=dustCalcStd(),coeff=orificeCoeff(),el=document.getElementById('orificeCoeff');
+  if(el)el.textContent=fmt(coeff,1);
+  const basis=document.getElementById('orificeCoeffBasis');if(basis)basis.textContent=std==='2026'?'ΔH@ · 0 ℃ 기준':'ΔH@ · 개정 전 값';
+  const edit=document.getElementById('orificeCoeffEdit');if(edit)edit.hidden=std!=='2026'||document.getElementById('orificeCoeffForm')?.hidden===false;
+  const note=document.getElementById('calcStdNote');if(note)note.hidden=std==='2026';
+}
 
 function normalizeManualDate(v){
   const s=String(v||'').trim(); if(!s)return '';
@@ -768,8 +787,9 @@ function capturePoints(){
 function setTeam(team,preferredNozzle){
   selectedTeam=String(team);
   $$('.team-tab').forEach(b=>b.classList.toggle('active',b.dataset.team===selectedTeam));
-  const coeff=orificeCoeff();
-  $('#orificeCoeff').textContent=selectedTeam==='1'?String(Math.round(coeff)):fmt(coeff,1);
+  // 팀을 직접 바꾸면 그 팀의 기본 계수를 쓴다. 저장 기록을 열 때(applying)는 기록에 적힌 계수를 유지한다.
+  if(!applying){const used=document.getElementById('orificeCoeffUsed');if(used)used.value='';}
+  syncOrificeCoeffUI();
   const box=$('#nozzleTabs'); box.innerHTML='';
   const list=EQUIPMENT[selectedTeam].nozzles;
   let chosen=parseFloat(preferredNozzle);
@@ -811,6 +831,27 @@ function selectCustomNozzle(){
 }
 $('#nozzleOther').addEventListener('input',selectCustomNozzle);
 $$('.team-tab').forEach(b=>b.addEventListener('click',()=>setTeam(b.dataset.team)));
+// 오리피스미터계수: 평소에는 고정 표시. '수정'을 눌러 적용하면 그 팀의 기본값으로 이 기기에 저장된다.
+(function(){
+  const edit=document.getElementById('orificeCoeffEdit'),form=document.getElementById('orificeCoeffForm');if(!edit||!form)return;
+  const input=form.querySelector('.orifice-edit-input'),wrap=form.closest('.orifice-value'),close=()=>{form.hidden=true;wrap?.classList.remove('is-editing');edit.hidden=dustCalcStd()!=='2026';};
+  edit.addEventListener('click',()=>{input.value=fmt(orificeCoeff(),1);form.hidden=false;edit.hidden=true;wrap?.classList.add('is-editing');input.focus();input.select();});
+  form.querySelector('.orifice-edit-cancel').addEventListener('click',close);
+  const applyValue=()=>{
+    const n=parseFloat(input.value);
+    if(!(n>0&&n<1000)){alert('오리피스미터계수를 숫자로 입력해 주세요.');return;}
+    if(!confirm(`${selectedTeam}팀 오리피스미터계수 기본값을 ${fmt(n,1)} (0 ℃ 기준)로 바꿀까요?\n이 기기에서 새로 작성하는 기록부터 적용됩니다.`))return;
+    DF_DUST.saveDefaultCoeff(selectedTeam,n);
+    [baseTemplates,workingStates].forEach(group=>Object.values(group||{}).forEach(state=>{if(state)delete state.orificeCoeff}));
+    document.getElementById('orificeCoeffUsed').value=String(n);close();recalc();scheduleAutoSave();
+  };
+  form.querySelector('.orifice-edit-apply').addEventListener('click',applyValue);
+  input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();applyValue();}else if(e.key==='Escape')close();});
+  document.getElementById('calcStdUpgrade')?.addEventListener('click',()=>{
+    if(!confirm('이 기록을 2026 개정 계산식으로 바꿀까요?\n오리피스압차와 등속흡입계수가 조금 달라질 수 있습니다.'))return;
+    document.getElementById('calcStd').value='2026';document.getElementById('orificeCoeffUsed').value='';recalc();scheduleAutoSave();
+  });
+})();
 
 
 function syncStackShape(clearOther=true){
@@ -1047,14 +1088,15 @@ function calcCore(){
 function calcKFactor(c){
   const nozzle=num('#nozzleCm'),Ts=273+c.avgs.temp,Tm=273+avg([c.avgs.meterIn,c.avgs.meterOut].filter(v=>Number.isFinite(v)&&v!==0));
   if(!Ts||!Tm||!c.pa||!c.ms||!nozzle)return 0;
-  const k=8.009/100000*Math.pow(c.pitot,2)*orificeCoeff()*(Tm*c.pStack*c.md)/(Ts*c.pa*c.ms)*Math.pow(1-c.moist/100,2)*Math.pow(nozzle*10,4);return Math.round(k*100)/100;
+  const k=DF_DUST.kFactor({std:dustCalcStd(),coeff:orificeCoeff(),pitot:c.pitot,md:c.md,ms:c.ms,pStack:c.pStack,pa:c.pa,paMeter:dustPressures().meter,moist:c.moist,nozzleCm:nozzle,Tm,Ts});return Number.isFinite(k)?Math.round(k*100)/100:0;
 }
 function pointOrifice(r,c){
   const temp=parseFloat($(`[data-r="${r}"][data-k="temp"]`)?.value),dynamic=parseFloat($(`[data-r="${r}"][data-k="dynamic"]`)?.value),meterIn=parseFloat($(`[data-r="${r}"][data-k="meterIn"]`)?.value),meterOut=parseFloat($(`[data-r="${r}"][data-k="meterOut"]`)?.value),nozzle=num('#nozzleCm');
   if(![temp,dynamic,meterIn,meterOut].every(Number.isFinite)||!c.pa||!c.ms||!nozzle)return NaN;
-  const Tm=273+(meterIn+meterOut)/2,Ts=273+temp;return 8.009/100000*Math.pow(c.pitot,2)*orificeCoeff()*(Tm*c.pStack*c.md)/(Ts*c.pa*c.ms)*Math.pow(1-c.moist/100,2)*Math.pow(nozzle*10,4)*dynamic;
+  const Tm=273+(meterIn+meterOut)/2,Ts=273+temp;return DF_DUST.kFactor({std:dustCalcStd(),coeff:orificeCoeff(),pitot:c.pitot,md:c.md,ms:c.ms,pStack:c.pStack,pa:c.pa,paMeter:dustPressures().meter,moist:c.moist,nozzleCm:nozzle,Tm,Ts})*dynamic;
 }
-function updateRawData(c,iso,avgOrifice,vic,An,Ts,Tm,Vm){
+function updateRawData(c,iso,avgOrifice,vic,An,Ts,Tm,Vm,im){
+  im=im||dustIsoModel(c,avgOrifice);
   const host=document.getElementById('calcLabBody'); if(!host)return;
   const flds=collect().fields||{};
   const F=(n,d=2)=>Number.isFinite(Number(n))?Number(n).toFixed(d):'-';
@@ -1075,6 +1117,41 @@ function updateRawData(c,iso,avgOrifice,vic,An,Ts,Tm,Vm){
     : card('1','수분량 (%) [자동측정법]',`Xw = ${frac('Xw1 + Xw2 + Xw3 + Xw4 + Xw5','5')}`,[
         ['Xw','습윤배출가스 중의 수증기의 부피 백분율 (%)',F(c.moist,2)],...moist5.map((v,i)=>[`Xw${i+1}`,`자동측정 ${i+1}차 백분율 (%)`,v])
       ],`적용방법: 자동측정법 · Xw = ${F(c.moist,2)} %`);
+  if(im.isNew){
+    // 2026 개정(ES 01301.1f) 기호·단위·식 순서. 입력값과 결과 숫자는 화면 위쪽 계산과 같은 값을 쓴다.
+    const S=(a,b)=>`${a}<sub>${b}</sub>`,coeff=orificeCoeff(),kf=calcKFactor(c),dnMm=num('#nozzleCm')*10,AnMm=nozzleArea*100;
+    const idealDn=(Vm>0&&Tm>0&&c.pitot>0&&c.sums.time>0&&c.moist<100&&c.pStack>0&&c.avgs.dynamic>0)
+      ?Math.sqrt(606.98*Vm*(im.paMeter+coeff/13.6)/(Tm*c.pitot*c.sums.time*(1-c.moist/100)))*Math.sqrt(Math.sqrt(c.ms*Ts/(c.pStack*c.avgs.dynamic))):NaN;
+    host.innerHTML=moistureCard+
+    card('2','배출가스 밀도 (kg/m³)',`ρ = ${S('ρ','o')} × ${frac('273',S('T','g'))} × ${frac(S('P','g'),'760')}`,[
+      ['ρ','배출가스의 밀도 (kg/m³)',F(c.density,3)],[S('ρ','o'),'표준상태(0 ℃, 760 mmHg)에서의 습윤 배출가스의 밀도 (kg/Sm³)',F(c.r0,3)],[S('T','g'),'배출가스의 절대온도 (K) = 273 + 배출가스 온도',F(Ts,2)],[S('P','g'),`배출가스의 절대압력 (mmHg) = ${S('P','a')} + ${S('P','s')}/13.6`,F(c.pStack,2)],[S('P','a'),'측정공 위치에서의 대기압 (mmHg)',F(c.pa,2)],[S('P','s'),'배출가스의 정압 평균 (mmH₂O)',F(c.avgs.static,2)]
+    ],`ρ = ${F(c.density,3)} kg/m³`)+
+    card('3','표준상태 습윤 배출가스 밀도 (kg/Sm³)',`${S('ρ','o')} = ${frac('1','22.4 × 100')} × { (M₁x₁ + M₂x₂ + ··· + M<sub>n</sub>x<sub>n</sub>) × (1 − ${frac(S('X','w'),'100')}) + 18${S('X','w')} }`,[
+      [S('ρ','o'),'표준상태에서의 습윤 배출가스의 밀도 (kg/Sm³)',F(c.r0,3)],[S('X','w'),'배출가스 중의 수증기의 부피 백분율 (%)',F(c.moist,2)],['O₂','산소 (M = 32) 부피 백분율 (%)',F(c.o2,1)],['CO₂','이산화탄소 (M = 44) 부피 백분율 (%)',F(c.co2,1)],['N₂','질소 (M = 28) 부피 백분율 (%)',F(c.n2,1)]
+    ],`${S('ρ','o')} = ${F(c.r0,3)} kg/Sm³`)+
+    card('4','배출가스 유속 (m/s)',`v = ${S('C','p')} × √${frac(`2g${S('P','v')}`,'ρ')}`,[
+      ['v','배출가스의 유속 (m/s)',F(c.velocity,2)],[S('C','p'),'피토관계수',F(c.pitot,3)],[S('P','v'),`배출가스의 동압 평균 (mmH₂O) = 전압 ${S('P','t')} − 정압 ${S('P','s')}`,F(c.avgs.dynamic,2)],['g','중력가속도 (m/s²)','9.81'],['ρ','배출가스의 밀도 (kg/m³)',F(c.density,3)]
+    ],`v = ${F(c.velocity,2)} m/s`)+
+    card('5','적정 흡입노즐 직경 (mm)',`${S('D','n')} = √${frac(`606.98 × ${S('V','r')} × (${S('P′','a')} + ${S('ΔH','@')}/13.6)`,`${S('T','m')} × ${S('C','p')} × ${S('t','r')} × (1 − ${S('X','w')}/100)`)} × √√${frac(`${S('M','w')} × ${S('T','g')}`,`${S('P','g')} × (${S('P','v')})<sub>avg</sub>`)}`,[
+      [S('D','n'),'계산한 적정 흡입노즐 직경 (mm)',F(idealDn,2)],['사용','실제 사용한 흡입노즐 직경 (mm)',F(dnMm,2)],[S('V','r'),'채취하고자 하는 흡입량 (m³) · 실제 채취량 적용',F(Vm,4)],[S('t','r'),'채취하고자 하는 시간 (min) · 실제 채취시간 적용',F(c.sums.time,1)],[S('P′','a'),'건식가스미터 위치에서의 대기압 (mmHg)',F(im.paMeter,2)],[S('ΔH','@'),'오리피스미터계수 (mmH₂O, 0 ℃ 기준)',F(coeff,1)],[S('T','m'),'건식가스미터의 절대온도 (K)',F(Tm,2)],[S('M','w'),'습윤 배출가스의 분자량 (g/mol)',F(c.ms,2)],[S('M','d'),'건조 배출가스의 분자량 (g/mol) = 0.32O₂ + 0.44CO₂ + 0.28N₂',F(c.md,2)]
+    ],`적정 ${S('D','n')} = ${F(idealDn,2)} mm &nbsp;·&nbsp; 사용 노즐 = ${F(dnMm,2)} mm`)+
+    card('6','오리피스 차압 (mmH₂O)',`ΔH = ${S('K','f')} × ${S('P','v')} &nbsp;&nbsp;&nbsp; ${S('K','f')} = 7.45 × 10⁻⁵ × ${S('C','p')}² × ${S('ΔH','@')} × ${S('D','n')}⁴ × (1 − ${frac(S('X','w'),'100')})² × ${frac(`${S('M','d')} × ${S('T','m')} × ${S('P','g')}`,`${S('M','w')} × ${S('T','g')} × ${S('P′','a')}`)}`,[
+      ['ΔH','등속흡입을 위한 오리피스 차압 평균 (mmH₂O)',F(avgOrifice,2)],[S('K','f'),'오리피스 차압과 동압의 상관계수',F(kf,2)],[S('P','v'),'배출가스의 동압 평균 (mmH₂O)',F(c.avgs.dynamic,2)],[S('C','p'),'피토관계수',F(c.pitot,3)],[S('ΔH','@'),'오리피스미터계수 (mmH₂O, 0 ℃ 기준)',F(coeff,1)],[S('D','n'),'흡입노즐의 직경 (mm)',F(dnMm,2)],[S('M','d'),'건조 배출가스의 분자량 (g/mol)',F(c.md,2)],[S('M','w'),'습윤 배출가스의 분자량 (g/mol)',F(c.ms,2)],[S('P′','a'),'건식가스미터 위치에서의 대기압 (mmHg)',F(im.paMeter,2)]
+    ],`${S('K','f')} = ${F(kf,2)} &nbsp;·&nbsp; ΔH 평균 = ${F(avgOrifice,2)} mmH₂O`)+
+    (im.vlcSource==='measured'?card('7','임핀저와 실리카겔에 채취된 물의 총량 (mL) [실측]',`${S('V','lc')} = 임핀저 물 증가량 + 실리카겔 증가량`,[
+      [S('V','lc'),'임핀저와 실리카겔에 채취된 물의 총량 (mL, 물 1 g = 1 mL)',F(vic,2)],['임핀저','임핀저 물 증가량 (채취 후 − 채취 전) (g)',im.water.impinger===null?'-':F(im.water.impinger,2)],['실리카겔','실리카겔 증가량 (채취 후 − 채취 전) (g)',im.water.silica===null?'-':F(im.water.silica,2)]
+    ],`${S('V','lc')} = ${F(vic,2)} mL (실측)`)
+    :card('7','임핀저와 실리카겔에 채취된 물의 총량 (mL)',`${S('V','lc')} = ${S('V','m')} × ${frac(S('X','w'),`100 − ${S('X','w')}`)} × ${frac('18','22.4')} × ${frac('273',S('T','m'))} × ${frac(S('P','m'),'760')} × 1000`,[
+      [S('V','lc'),'임핀저와 실리카겔에 채취된 물의 총량 (mL)',F(vic,2)],[S('V','m'),'건식가스미터에서 읽은 가스시료채취량 (m³)',F(Vm,4)],[S('X','w'),'배출가스 중의 수증기의 부피 백분율 (%)',F(c.moist,2)],[S('T','m'),'건식가스미터의 절대온도 (K)',F(Tm,2)],[S('P','m'),`건식가스미터의 절대압력 (mmHg) = ${S('P′','a')} + ΔH/13.6`,F(im.pm,2)]
+    ],`${S('V','lc')} = ${F(vic,2)} mL`))+
+    card('8','등속흡입계수 (%)',`I(%) = ${frac(`${S('T','g')} × (0.00346 × ${S('V','lc')} + ${S('V','m')} × ${S('P','m')}/${S('T','m')})`,`${S('P','g')} × t × v × ${S('A','n')}`)} × (1.667 × 10⁶)`,[
+      ['I','등속흡입계수 (%) · 90 ~ 110 % 범위',F(iso,2)],[S('T','g'),'배출가스의 절대온도 (K)',F(Ts,2)],[S('V','lc'),'임핀저와 실리카겔에 채취된 물의 총량 (mL)',F(vic,2)],[S('V','m'),'건식가스미터에서 읽은 가스시료채취량 (m³)',F(Vm,4)],[S('P','m'),`건식가스미터의 절대압력 (mmHg) = ${S('P′','a')} + ΔH/13.6`,F(im.pm,2)],[S('T','m'),'건식가스미터의 절대온도 (K)',F(Tm,2)],[S('P','g'),'배출가스의 절대압력 (mmHg)',F(c.pStack,2)],['t','총시료채취시간 (min)',F(c.sums.time,1)],['v','배출가스의 유속 (m/s)',F(c.velocity,2)],[S('A','n'),'흡입노즐의 단면적 (mm²)',F(AnMm,2)]
+    ],`I = ${F(iso,2)} %`)+
+    card('9','배출가스 유량 (Sm³/min)',`Q = v × A × ${frac('273',S('T','g'))} × ${frac(S('P','g'),'760')} × (1 − ${frac(S('X','w'),'100')}) × 60 &nbsp;&nbsp;&nbsp; Q<sub>보정</sub> = Q × ${frac(`21 − ${S('O','s')}`,`21 − ${S('O','a')}`)}`,[
+      ['v','배출가스의 유속 (m/s)',F(c.velocity,2)],['A','굴뚝 단면적 (m²)',F(area,3)],[S('T','g'),'배출가스의 절대온도 (K)',F(Ts,2)],[S('P','g'),'배출가스의 절대압력 (mmHg)',F(c.pStack,2)],[S('X','w'),'배출가스 중의 수증기의 부피 백분율 (%)',F(c.moist,2)],['Q','건조 배출가스 유량',`${F(c.flow,1)} Sm³/min`],['Q<sub>보정</sub>','표준산소 보정 유량',c.oxygenCorrection?`${F(c.correctedFlow,1)} Sm³/min`:'표준산소 미입력']
+    ],`Q = ${F(c.flow,1)} Sm³/min &nbsp;&nbsp;·&nbsp;&nbsp; 산소보정 유량 = ${c.oxygenCorrection?F(c.correctedFlow,1):'-'} Sm³/min`);
+    return;
+  }
   host.innerHTML= moistureCard +
     card('2','배출가스밀도 (kg/m³)',`r = r₀ × ${frac('273','273 + θs')} × ${frac('Pa + Ps','760')}`,[
       ['r','배출가스 밀도 (kg/m³)',F(c.density,3)],['r₀','표준상태 습 배출가스 밀도 (kg/Sm³)',F(c.r0,3)],['θs','측정지점 온도 평균치 (℃)',F(c.avgs.temp,2)],['Pa','측정공 대기압 (mmHg)',F(c.pa,2)],['Ps','배출가스 정압 평균 (mmHg)',F(psHg,3)]
@@ -1085,12 +1162,21 @@ function updateRawData(c,iso,avgOrifice,vic,An,Ts,Tm,Vm){
     card('4','배출가스 유속 (m/sec)',`v = C √${frac('2gh','r')}`,[
       ['v','유속 (m/s)',F(c.velocity,2)],['C','피토우관 계수',F(c.pitot,3)],['h','동압 평균 (mmH₂O)',F(c.avgs.dynamic,2)],['r','배출가스 밀도 (kg/m³)',F(c.density,3)]
     ],`v = ${F(c.velocity,2)} m/s`) +
-    card('5','임핀저와 실리카겔에 채취된 물의 총량 (mL)',`Vic = Vs × ${frac('Xw','100 − Xw')} × ${frac('18','22.4')}`,[
+    (!im.isNew?card('5','임핀저와 실리카겔에 채취된 물의 총량 (mL)',`Vic = Vs × ${frac('Xw','100 − Xw')} × ${frac('18','22.4')}`,[
       ['Vic','채취된 물의 총량 (mL)',F(vic,2)],['Vs','건식가스미터 시료채취량 (L)',F(c.sums.volume,1)],['Xw','습윤배출가스 중의 수증기의 부피 백분율 (%)',F(c.moist,2)]
-    ],`Vic = ${F(vic,2)} mL`) +
-    card('6','등속흡입계수 계산 (I factor) %',`I(%) = ${frac('Ts[0.00346 Vic + Vm/Tm × (Pa + ΔH/13.6)]','P′s × t × v × An')} × 1.667 × 10⁴`,[
+    ],`Vic = ${F(vic,2)} mL`)
+    :im.vlcSource==='measured'?card('5','임핀저와 실리카겔에 채취된 물의 총량 (mL) [실측]',`V<sub>lc</sub> = 임핀저 물 증가량 + 실리카겔 증가량`,[
+      ['Vlc','채취된 물의 총량 (mL, 물 1 g = 1 mL)',F(vic,2)],['임핀저','임핀저 물 증가량 (채취 후 − 채취 전) (g)',im.water.impinger===null?'-':F(im.water.impinger,2)],['실리카겔','실리카겔 증가량 (채취 후 − 채취 전) (g)',im.water.silica===null?'-':F(im.water.silica,2)]
+    ],`Vlc = ${F(vic,2)} mL (실측)`)
+    :card('5','임핀저와 실리카겔에 채취된 물의 총량 (mL)',`V<sub>lc</sub> = Vm × ${frac('Xw','100 − Xw')} × ${frac('18','22.4')} × ${frac('273','Tm')} × ${frac('Pm','760')} × 1000`,[
+      ['Vlc','채취된 물의 총량 (mL)',F(vic,2)],['Vm','건식가스미터에서 읽은 가스시료채취량 (m³)',F(Vm,4)],['Xw','배출가스 중의 수분량 (%)',F(c.moist,2)],['Tm','건식가스미터의 평균 절대온도 (K)',F(Tm,2)],['Pm','건식가스미터 압력 P′a + ΔH/13.6 (mmHg)',F(im.pm,2)]
+    ],`Vlc = ${F(vic,2)} mL`)) +
+    (!im.isNew?card('6','등속흡입계수 계산 (I factor) %',`I(%) = ${frac('Ts[0.00346 Vic + Vm/Tm × (Pa + ΔH/13.6)]','P′s × t × v × An')} × 1.667 × 10⁴`,[
       ['I','등속흡입계수 (%)',F(iso,2)],['Ts','배출가스 평균 절대온도 K (273 + θs)',F(Ts,2)],['Vic','임핀저와 실리카겔에 채취된 물의 총량 (mL)',F(vic,2)],['Vm','건식가스미터에서 읽은 가스시료채취량 (m³)',F(Vm,4)],['Tm','건식가스미터의 평균 절대온도 K',F(Tm,2)],['Pa','측정공 위치에서의 대기압 (mmHg)',F(c.pa,2)],['ΔH','오리피스 압차 (mmH₂O)',F(avgOrifice,2)],["P′s",'배출가스 압력',F(c.pStack,2)],['t','총시료채취시간 (min)',F(c.sums.time,1)],['v','배출가스 유속 (m/s)',F(c.velocity,2)],['An','노즐의 단면적 (cm²)',F(nozzleArea,4)]
-    ],`I = ${F(iso,2)} %`) +
+    ],`I = ${F(iso,2)} %`)
+    :card('6','등속흡입계수 계산 (I) %',`I(%) = ${frac('Tg × [0.00346 V<sub>lc</sub> + Vm/Tm × (P′a + ΔH/13.6)]','Pg × t × v × An')} × 1.667 × 10⁶`,[
+      ['I','등속흡입계수 (%)',F(iso,2)],['Tg','배출가스 평균 절대온도 (K)',F(Ts,2)],['Vlc','임핀저와 실리카겔에 채취된 물의 총량 (mL)',F(vic,2)],['Vm','건식가스미터에서 읽은 가스시료채취량 (m³)',F(Vm,4)],['Tm','건식가스미터의 평균 절대온도 (K)',F(Tm,2)],['P′a','건식가스미터 위치에서의 대기압 (mmHg)',F(im.paMeter,2)],['ΔH','오리피스 차압 (mmH₂O)',F(avgOrifice,2)],['Pg','배출가스 압력 Pa + Ps/13.6 (mmHg)',F(c.pStack,2)],['t','총시료채취시간 (min)',F(c.sums.time,1)],['v','배출가스 유속 (m/s)',F(c.velocity,2)],['An','흡입노즐 단면적 (mm²)',F(nozzleArea*100,2)]
+    ],`I = ${F(iso,2)} %`)) +
     card('7','배출가스량 계산 (Sm³/min)',`Qa = v × A × ${frac('273','Ts')} × ${frac('Pa + Ps','760')} × (1 − ${frac('Xw','100')}) × 60 &nbsp;&nbsp;&nbsp; Q = Qa × ${frac('21 − Os','21 − Oa')}`,[
       ['v','유속 (m/s)',F(c.velocity,2)],['A','측정지점 단면적 (m²)',F(area,3)],['Ts','배출가스 절대온도 (K)',F(Ts,2)],['Pa','측정공 대기압 (mmHg)',F(c.pa,2)],['Ps','배출가스 정압 평균 (mmHg)',F(psHg,3)],['Xw','수분량 (%)',F(c.moist,2)],['Qa','유량',`${F(c.flow,1)} Sm³/min`],['Q','유량 (산소보정 후)',c.oxygenCorrection?`${F(c.correctedFlow,1)} Sm³/min`:'표준산소 미입력']
     ],`Qa 유량 = ${F(c.flow,1)} Sm³/min &nbsp;&nbsp;·&nbsp;&nbsp; Q 산소보정 유량 = ${c.oxygenCorrection?F(c.correctedFlow,1):'-'} Sm³/min`);
@@ -1107,12 +1193,31 @@ function recalc(){
   for(const [k,id] of Object.entries({temp:'avgTemp',static:'avgStatic',dynamic:'avgDynamic',vacuum:'avgVacuum',holder:'avgHolder',meterIn:'avgMeterIn',meterOut:'avgMeterOut',impinger:'avgImpinger'}))$('#'+id).textContent=fmt(c.avgs[k],(k==='temp'||k==='holder')?1:2);
   const orifices=[];for(let r=0;r<pointCount;r++){const v=pointOrifice(r,c),cell=$(`[data-orifice-r="${r}"]`);if(cell)cell.textContent=Number.isFinite(v)?fmt(v,2):'-';if(Number.isFinite(v))orifices.push(v)}
   const avgOrifice=avg(orifices);$('#avgOrifice').textContent=orifices.length?fmt(avgOrifice,2):'-';$('#equipmentOrifice').textContent=orifices.length?fmt(avgOrifice,2):'-';$('#kFactor').textContent=fmt(calcKFactor(c),2);
-  const Ts=273+c.avgs.temp,Tm=273+avg([c.avgs.meterIn,c.avgs.meterOut].filter(v=>v!==0)),Vm=c.sums.volume/1000,Pprime=c.pStack,t=c.sums.time,An=Math.PI*Math.pow(num('#nozzleCm'),2)/4;const vic=(c.sums.volume>0&&c.moist<100)?(c.sums.volume*c.moist*18/((100-c.moist)*22.4)):0;const iso=(Pprime>0&&t>0&&c.velocity>0&&An>0&&Tm>0)?Ts*(0.00346*vic+Vm/Tm*(c.pa+avgOrifice/13.6))/(Pprime*t*c.velocity*An)*16670:0;
+  const im=dustIsoModel(c,avgOrifice),Ts=im.Ts,Tm=im.Tm,Vm=c.sums.volume/1000,An=Math.PI*Math.pow(num('#nozzleCm'),2)/4,vic=im.vlc,iso=im.iso;
+  syncOrificeCoeffUI();
+  {const w=DF_DUST.water(dustWaterFields()),T=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v};
+   T('waterImpDiff',w.impinger===null?'-':fmt(w.impinger,2));T('waterSilDiff',w.silica===null?'-':fmt(w.silica,2));
+   T('waterTotal',im.vlcSource==='measured'?fmt(im.vlc,2):(im.vlc>0?fmt(im.vlc,2):'-'));
+   T('waterSource',im.vlcSource==='measured'?'실측 적용':(w.measured&&!im.isNew?'개정 전 기록 · 수분량으로 계산':'수분량으로 계산'));
+   const box=document.getElementById('waterBox');if(box)box.classList.toggle('is-measured',im.vlcSource==='measured');}
   $('#rMoist').textContent=fmt(c.moist,2);$('#rDensity').textContent=fmt(c.density,2);$('#rVelocity').textContent=fmt(c.velocity,2);$('#rArea').textContent=fmt(c.area,2);$('#rFlow').textContent=fmt(c.flow,1);$('#rCorrectedFlow').textContent=c.oxygenCorrection?fmt(c.correctedFlow,1):'-';$('#rIso').textContent=fmt(iso,2);$('#equipmentIso').textContent=fmt(iso,2);
   $('#flowBeforeCorrection').textContent=fmt(c.flow,1);$('#flowAfterCorrection').textContent=c.oxygenCorrection?fmt(c.correctedFlow,1):'-';
-  updateRawData(c,iso,avgOrifice,vic,An,Ts,Tm,Vm);
+  {// 2026 개정 5.2.9: 흡입가스량 0.4 Sm³ 이상 또는 흡입 시간 40분 이상
+   const box=document.getElementById('sampleVolumeCheck');
+   if(box){
+     const ok=im.isNew&&c.sums.volume>0&&Tm>273&&im.pm>0;box.hidden=!ok;
+     if(ok){
+       const vstd=Vm*273/Tm*im.pm/760,needL=400*Tm/273*760/im.pm,byVolume=vstd>=0.4,byTime=c.sums.time>=40,pass=byVolume||byTime;
+       document.getElementById('sampleVolumeStd').textContent=vstd.toFixed(4);
+       const badge=document.getElementById('sampleVolumeBadge');badge.textContent=pass?'적합':'부적합';badge.classList.toggle('is-fail',!pass);
+       document.getElementById('sampleVolumeNote').textContent=byVolume?'기준 0.4 Sm³ 이상 충족':byTime?`흡입 시간 ${fmt(c.sums.time,1)}분 (40분 이상) 충족`:`기준 미달 · ${(needL-c.sums.volume).toFixed(1)} L 부족`;
+       document.getElementById('sampleVolumeNeed').textContent=`현재 조건에서 0.4 Sm³ = ${needL.toFixed(1)} L`;
+     }
+   }}
+  updateRawData(c,iso,avgOrifice,vic,An,Ts,Tm,Vm,im);
   $('#particleEnd').value=addMinutesToTime($('#particleStart').value,c.sums.time);
-  const before=parseFloat($('#meterBefore').value);if(Number.isFinite(before)){$('#meterAfter').textContent=fmt(before+c.sums.volume,1);$('#meterDifference').textContent=fmt(c.sums.volume,1)}else{$('#meterAfter').textContent='-';$('#meterDifference').textContent=fmt(c.sums.volume,1)}
+  const before=parseFloat($('#meterBefore').value);{const m3=document.getElementById('meterDiffM3');if(m3)m3.textContent=c.sums.volume>0?`= ${(c.sums.volume/1000).toFixed(4)} m³`:'';}
+  if(Number.isFinite(before)){$('#meterAfter').textContent=fmt(before+c.sums.volume,1);$('#meterDifference').textContent=fmt(c.sums.volume,1)}else{$('#meterAfter').textContent='-';$('#meterDifference').textContent=fmt(c.sums.volume,1)}
 }
 
 // Only edits in the sampling form recalculate or autosave that form. Other
@@ -1150,6 +1255,9 @@ function collect(){
   if(recordType==='combo')comboParticleStates[comboParticleMode]=clone(currentPoints);
   const dfFixed=(v,d)=>{const t=String(v??'').trim();if(t==='')return '';const n=parseFloat(t.replace(',','.'));return Number.isFinite(n)?n.toFixed(d):t};const obj={recordType,selectedTeam,moistureMethod:moistureMethod(),proficiencyMode,manualPointCount,fields:{},moist:$$('.moist').map(x=>dfFixed(x.value,2)),o2vals:$$('.o2val').map(x=>dfFixed(x.value,1)),co2vals:$$('.co2val').map(x=>dfFixed(x.value,1)),points:currentPoints,comboParticleMode,comboDustPoints:recordType==='combo'?clone(comboParticleStates.dust||[]):undefined,comboMetalPoints:recordType==='combo'?clone(comboParticleStates.metal||[]):undefined,gasRows:[],metalItems:$$('input[name="metalParticleItem"]:checked').map(x=>x.value),leak:document.querySelector('input[name="leak"]:checked')?.value||'적합'};
   $$('input[id],select[id]').forEach(x=>{if(x.id!=='dfRememberLogin')obj.fields[x.id]=x.value;});
+  // 2026 개정식 기록은 계산에 쓴 오리피스미터계수를 팀과 함께 적어 둔다(나중에 기본값이 바뀌어도 숫자 유지).
+  delete obj.fields.orificeCoeffUsed;
+  if(dustCalcStd()==='2026')obj.orificeCoeff={team:selectedTeam,value:orificeCoeff()};
   const reserve=window.DF_RECTANGULAR_DIAGRAM?.pointReserve();if(reserve)obj.rectPointReserve=reserve;
   // 적산유량계는 저장·복구·Excel 출력에서 항상 소수점 첫째 자리로 통일한다.
   obj.fields.meterBefore=dfFixed(obj.fields.meterBefore,1);
@@ -1206,6 +1314,9 @@ function apply(o){
   proficiencyMode=!!o.proficiencyMode;manualPointCount=Math.min(5,Math.max(1,Number(o.manualPointCount||o.points?.length||1)));if($('#proficiencyMode'))$('#proficiencyMode').checked=proficiencyMode;if($('#manualPointControl'))$('#manualPointControl').hidden=!proficiencyMode;if($('#manualPointCount'))$('#manualPointCount').textContent=manualPointCount;
   Object.entries(o.fields||{}).forEach(([id,v])=>{const el=$('#'+id);if(el)el.value=v});
   window.DF_RECEIPT_INPUT?.restore();
+  // 2026 개정 항목: 기록에 없으면 직전 화면 값을 물려받지 않는다. calcStd 가 없는 기록은 개정 전 식으로 계산한다.
+  ['calcStd','waterImpBefore','waterImpAfter','waterSilBefore','waterSilAfter'].forEach(id=>{const el=$('#'+id);if(el)el.value=o.fields?.[id]??'';});
+  {const el=$('#orificeCoeffUsed'),pin=o.orificeCoeff;if(el)el.value=(pin&&String(pin.team)===String(o.selectedTeam||'2')&&Number(pin.value)>0)?String(pin.value):'';}
   // Beta 3.84: 과거 기록에 없는 치수는 직전 화면에서 이어받지 않는다. 저장 원본은 변경하지 않는다.
   ['stackShape','diameter','stackW','stackH'].forEach(id=>{const el=$('#'+id);if(el)el.value=Object.prototype.hasOwnProperty.call(o.fields||{},id)?(o.fields[id]??''):'';});
   // Beta 3.32: ID가 없는 과거 기록을 열 때 직전 기록의 업체·시설 ID를 물려받지 않는다.
@@ -1232,6 +1343,9 @@ function dfV106SeedOtherRecord(source,target,targetType){
   out.fields=out.fields||{};
   const sf=source?.fields||{};
   DF_V106_SHARED_FIELDS.forEach(k=>{if(sf[k]!==undefined&&sf[k]!==null)out.fields[k]=sf[k]});
+  out.fields.calcStd=sf.calcStd||'';
+  ['waterImpBefore','waterImpAfter','waterSilBefore','waterSilAfter'].forEach(k=>{out.fields[k]=sf[k]??''});
+  if(source?.orificeCoeff)out.orificeCoeff=clone(source.orificeCoeff);else delete out.orificeCoeff;
   out.selectedTeam=source?.selectedTeam||out.selectedTeam;
   out.moistureMethod=source?.moistureMethod||out.moistureMethod;
   out.moist=clone(source?.moist||[]);
@@ -1559,7 +1673,7 @@ function buildPrintDocument(){
 
   setPrintText('pO2',`${$('#o2Avg').textContent} %`);
   setPrintText('pCO2',`${$('#co2Avg').textContent} %`);
-  setPrintText('pOrificeCoeff',selectedTeam==='1'?'51':fmt(orificeCoeff(),1));
+  setPrintText('pOrificeCoeff',dustCalcStd()==='2026'?fmt(orificeCoeff(),1):(selectedTeam==='1'?'51':fmt(orificeCoeff(),1)));
   setPrintText('pKFactor',$('#kFactor').textContent);
   setPrintText('pIso',`${$('#rIso').textContent} %`);
   setPrintText('pPitot',o.fields.pitot);
@@ -1675,7 +1789,7 @@ function buildPrintDocument(){
   const Vm=c.sums.volume/1000;
   const avgOrifice=parseFloat($('#avgOrifice').textContent)||0;
   const An=3.14*Math.pow(num('#nozzleCm'),2)/4;
-  const vic=(c.sums.volume>0&&c.moist<100)?(c.sums.volume*c.moist*18/((100-c.moist)*22.4)):0;
+  const im=dustIsoModel(c,avgOrifice),vic=im.vlc;
 
   calc.innerHTML=
     block('1','수분량 (%) [자동측정법]',
@@ -1697,14 +1811,26 @@ function buildPrintDocument(){
       `v = C × √${frac('2 × 9.81 × h','r')}`,
       [['C',fmt(c.pitot,3)],['h',fmt(c.avgs.dynamic,2)+' mmH₂O'],['r',fmt(c.density,2)+' kg/m³']],
       `v = ${$('#rVelocity').textContent} m/s`) +
-    block('5','채취된 물의 총량 (mL)',
+    (!im.isNew?block('5','채취된 물의 총량 (mL)',
       `Vic = Vs × ${frac('Xw','100 − Xw')} × ${frac('18','22.4')}`,
       [['Vs',fmt(c.sums.volume,1)+' L'],['Xw',fmt(c.moist,2)+' %']],
-      `Vic = ${fmt(vic,2)} mL`) +
-    block('6','등속흡입계수 (I factor, %)',
+      `Vic = ${fmt(vic,2)} mL`)
+    :im.vlcSource==='measured'?block('5','채취된 물의 총량 (mL) [실측]',
+      `Vlc = 임핀저 물 증가량 + 실리카겔 증가량`,
+      [['임핀저 물',(im.water.impinger===null?'-':fmt(im.water.impinger,2))+' g'],['실리카겔',(im.water.silica===null?'-':fmt(im.water.silica,2))+' g']],
+      `Vlc = ${fmt(vic,2)} mL`)
+    :block('5','채취된 물의 총량 (mL)',
+      `Vlc = Vm × ${frac('Xw','100 − Xw')} × ${frac('18','22.4')} × ${frac('273','Tm')} × ${frac('Pm','760')} × 1000`,
+      [['Vm',fmt(Vm,4)+' m³'],['Xw',fmt(c.moist,2)+' %'],['Tm',fmt(Tm,2)+' K'],['Pm',fmt(im.pm,2)+' mmHg']],
+      `Vlc = ${fmt(vic,2)} mL`)) +
+    (!im.isNew?block('6','등속흡입계수 (I factor, %)',
       `I = ${frac('Ts × [0.00346Vic + Vm/Tm × (Pa + ΔH/13.6)]','P′s × t × v × An')} × 16670`,
       [['Ts',fmt(Ts,2)+' K'],['Vic',fmt(vic,2)+' mL'],['Vm',fmt(Vm,4)+' m³'],['Tm',fmt(Tm,2)+' K'],['ΔH',fmt(avgOrifice,2)+' mmH₂O'],['An',fmt(An,4)+' cm²']],
-      `I = ${$('#rIso').textContent} %`) +
+      `I = ${$('#rIso').textContent} %`)
+    :block('6','등속흡입계수 (I, %)',
+      `I = ${frac('Tg × [0.00346Vlc + Vm/Tm × (P′a + ΔH/13.6)]','Pg × t × v × An')} × 1.667 × 10⁶`,
+      [['Tg',fmt(Ts,2)+' K'],['Vlc',fmt(vic,2)+' mL'],['Vm',fmt(Vm,4)+' m³'],['Tm',fmt(Tm,2)+' K'],['P′a',fmt(im.paMeter,2)+' mmHg'],['ΔH',fmt(avgOrifice,2)+' mmH₂O'],['An',fmt(An*100,2)+' mm²']],
+      `I = ${$('#rIso').textContent} %`)) +
     block('7','배출가스량 (Sm³/hr)',
       `Qa = v × A × ${frac('273','Ts')} × ${frac('Pa + Ps/13.6','760')} × (1 − Xw/100) × 3600`,
       [['v',$('#rVelocity').textContent+' m/s'],['A',$('#rArea').textContent+' m²'],['Ts',fmt(Ts,2)+' K'],['Pa',fmt(c.pa,2)+' mmHg'],['Xw',fmt(c.moist,2)+' %']],
@@ -1725,7 +1851,7 @@ function renderIsoA4Sheet(){
     ['3','배출가스 유속','v','v = C × √(2g·ΔP/ρ)',`C=${safe(f.pitot)}, ΔP=${safe($('#avgDynamic').textContent)}`,`${safe($('#rVelocity').textContent)} m/s`],
     ['4','굴뚝 단면적','A',f.stackShape==='rect'?'A = W × H':f.stackShape==='round'?'A = πD² / 4':'미등록',f.stackShape==='rect'?`W=${safe(f.stackW)}, H=${safe(f.stackH)}`:f.stackShape==='round'?`D=${safe(f.diameter)}`:'미등록',['round','rect'].includes(f.stackShape)?`${safe($('#rArea').textContent)} m²`:'미등록'],
     ['5','배출가스량','Qa','Qa = v × A × 온도·압력·수분 보정',`v=${safe($('#rVelocity').textContent)}, A=${safe($('#rArea').textContent)}`,`${safe($('#rFlow').textContent)} Sm³/min`],
-    ['6','등속흡입계수','I','Ts × [0.00346Vic + Vm/Tm×(Pa+ΔH/13.6)] ÷ (P′s×t×v×An) × 16670',`t=${safe($('#sumTime').textContent)} min, Vm=${safe($('#sumVolume').textContent)} L`,`${safe($('#rIso').textContent)} %`],
+    ['6','등속흡입계수','I',dustCalcStd()==='2026'?'Tg × [0.00346Vlc + Vm/Tm×(P′a+ΔH/13.6)] ÷ (Pg×t×v×An) × 1.667×10⁶':'Ts × [0.00346Vic + Vm/Tm×(Pa+ΔH/13.6)] ÷ (P′s×t×v×An) × 16670',`t=${safe($('#sumTime').textContent)} min, Vm=${safe($('#sumVolume').textContent)} L`,`${safe($('#rIso').textContent)} %`],
     ['7','산소보정 유량','Q','Q = Qa × (21 − O₂) / (21 − Os)',`O₂=${safe($('#o2Avg').textContent)}, Os=${safe(f.stdO2)}`,f.stdO2?`${safe($('#rCorrectedFlow').textContent)} Sm³/min`:'미적용']
   ];
   host.innerHTML=rows.map(r=>`<tr>${r.map((x,i)=>`<${i===0?'th':'td'}>${String(x)}</${i===0?'th':'td'}>`).join('')}</tr>`).join('');
@@ -2491,7 +2617,7 @@ async function exactTemplateExcelExport(options={}){
   const Tm=273+(mt.length?avg(mt):0);
   const Vm=c.sums.volume/1000;
   const An=Math.PI*Math.pow(num('#nozzleCm'),2)/4;
-  const vic=(c.sums.volume>0&&c.moist<100)?(c.sums.volume*c.moist*18/((100-c.moist)*22.4)):0;
+  const im=dustIsoModel(c,avgOrifice),vic=im.vlc;
   const iso=numOrBlank($('#rIso').textContent);
   const qaHr=Number.isFinite(c.flow)?c.flow*60:'';
   const qHr=c.oxygenCorrection&&Number.isFinite(c.correctedFlow)?c.correctedFlow*60:'';
@@ -2504,7 +2630,7 @@ async function exactTemplateExcelExport(options={}){
   R('AZ200',JSON.stringify(o));
   R('D4',f.company);R('E5',f.facility);R('D6',f.measureDate);
   R('AA200',numOrBlank(f.stdO2),'number');
-  R('S4',numOrBlank(f.pitot),'number');R('S5',numOrBlank(f.airTemp),'number');R('S6',numOrBlank(f.pressure),'number');
+  R('S4',numOrBlank(f.pitot),'number');R('S5',numOrBlank(f.airTemp),'number');R('S6',im.isNew?numOrBlank(im.paMeter||''):numOrBlank(f.pressure),'number');
   R('V7',numOrBlank(f.locationPressure||f.pressure),'number');R('E8',numOrBlank(f.nozzleCm),'number');
   if(f.stackShape==='round'){R('T8',numOrBlank(f.diameter),'number')}else{R('T8','')}
   R('Y8',f.weather);R('Y9',numOrBlank(f.humidity),'number');R('Y10',numOrBlank(f.windSpeed),'number');R('Y11',f.windDir);
@@ -2598,6 +2724,8 @@ async function exactTemplateExcelExport(options={}){
   // v52: 기록지(먼지)에는 표준산소농도를 따로 표시하지 않음.
   // 계산용 값은 숨김 기록부 AA200 및 등속계산 AF30에만 유지한다.
   F('E27','');F('G27','');F('H27','');
+  // 2026 개정: 임핀저·실리카겔 실측값을 쓴 경우에만 빈 줄(27행)에 한 줄로 남긴다. 양식 틀은 그대로.
+  if(im.isNew&&im.vlcSource==='measured')F('E27',`채취된 물의 총량 Vlc ${fmt(im.vlc,2)} mL (실측: 임핀저 물 ${im.water.impinger===null?'-':fmt(im.water.impinger,2)} g + 실리카겔 ${im.water.silica===null?'-':fmt(im.water.silica,2)} g)`);
   // 산소보정 후 유량 값 셀은 등속계산 탭 U57과 AF30(표준산소농도)을 함께 반영
 
   F('G28',o.recordType==='metal'?'중금속':o.recordType==='combo'?'먼지 + 중금속':'먼지');
@@ -6519,6 +6647,9 @@ function analysisSavedDustDefaults(rec,particleKind='dust'){
 
   let pa=analysisFieldNum(f,'locationPressure','pressure');
   if(pa!==null&&pa>800)pa*=0.750061683;
+  // 2026 개정 기록: 가스미터 쪽 계산(ΔH·표준부피)은 건식가스미터 기압 P′a 를 쓴다.
+  const dustStd=DF_DUST.stdOf(d.fields?d:{fields:f});let paMeter=pa;
+  if(dustStd==='2026'){const own=analysisFieldNum(f,'pressure','locationPressure');if(own!==null)paMeter=own>800?own*0.750061683:own;}
 
   const moist=analysisAvg(d.moist)||0;
   const o2=analysisAvg(d.o2vals)||0;
@@ -6530,19 +6661,18 @@ function analysisSavedDustDefaults(rec,particleKind='dust'){
   const nozzle=analysisFieldNum(f,'nozzleCm')||0;
   const staticAvg=analysisAvg(points.map(p=>p.static))||0;
   const pStack=(pa||0)+staticAvg/13.6;
-  const team=String(d.selectedTeam||'2');
-  const oc=EQUIPMENT?.[team]?.orificeCoeff||47.6;
+  const oc=DF_DUST.recordCoeff(d);
 
   const dhs=[];
   points.forEach(p=>{
     const temp=parseFloat(p.temp), dynamic=parseFloat(p.dynamic), mi=parseFloat(p.meterIn), mo=parseFloat(p.meterOut);
     if(![temp,dynamic,mi,mo].every(Number.isFinite)||!pa||!ms||!nozzle||!pitot)return;
     const Tm=273+(mi+mo)/2, Ts=273+temp;
-    const dh=8.009/100000*Math.pow(pitot,2)*oc*(Tm*pStack*mdGas)/(Ts*pa*ms)*Math.pow(1-moist/100,2)*Math.pow(nozzle*10,4)*dynamic;
+    const dh=DF_DUST.kFactor({std:dustStd,coeff:oc,pitot,md:mdGas,ms,pStack,pa,paMeter,moist,nozzleCm:nozzle,Tm,Ts})*dynamic;
     if(Number.isFinite(dh))dhs.push(dh);
   });
   const deltaH=dhs.length?dhs.reduce((s,v)=>s+v,0)/dhs.length:null;
-  return {vm,theta,pa,deltaH};
+  return {vm,theta,pa:dustStd==='2026'?paMeter:pa,deltaH};
 }
 
 function fmtAnalysis(v,d=3){

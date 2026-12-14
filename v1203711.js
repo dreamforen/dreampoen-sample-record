@@ -25,8 +25,8 @@
     ['weather','기상',''],
     ['airTemp','기온','℃'],
     ['humidity','습도','%'],
-    ['locationPressure','측정위치대기압','mmHg'],
-    ['pressure','대기압','mmHg'],
+    ['locationPressure','측정공 기압 Pa','mmHg'],
+    ['pressure','가스미터 기압 P′a','mmHg'],
     ['windDir','풍향',''],
     ['windSpeed','풍속','m/s']
   ];
