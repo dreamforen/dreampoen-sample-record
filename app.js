@@ -9369,31 +9369,23 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
 
   function renderFilterLinkIssues(rows){
-    const issues=rows.filter(row=>!row.extra&&row.linkError);
+    // v120.42: 큰 확인 상자 대신 한 줄 목록. 저장을 막지 않고 표시만 한다.
+    const issues=rows.filter(row=>!row.extra&&(row.linkError||row.match?.warning));
     let panel=document.getElementById('dfFilterLinkIssues');
     if(!panel){
       const anchor=document.querySelector('#dfViewFilterLedger .df-filter-toolbar')||document.querySelector('.df-filter-toolbar');
       if(!anchor)return;
-      panel=document.createElement('details');panel.id='dfFilterLinkIssues';panel.className='df-filter-link-issues';anchor.after(panel);
+      panel=document.createElement('details');panel.id='dfFilterLinkIssues';panel.className='df-filter-link-issues df-filter-link-compact';anchor.after(panel);
     }
+    panel.classList.add('df-filter-link-compact');
     panel.hidden=!issues.length;
     if(!issues.length){panel.replaceChildren();return;}
     const number=window.DFFilterLedger.canonical;
-    const weight=value=>value==null||String(value).trim()===''?'—':Number.isFinite(Number(value))?Number(value).toFixed(4):String(value);
-    const recordId=source=>String(source?.measurement_data?.id||source?.id||'');
-    const infoRow=(label,entry,source=false)=>{
-      const fields=entry?.measurement_data?.data?.fields||{},record=source?recordId(entry):(String(entry?.memo||'').match(/^RID:([^\r\n]+)$/m)?.[1]||'');
-      const filter=source?sourceFilterNo(entry):entry.filter_no;
-      const before=source?(entry.analysis_data?.values?.dustWeightBefore??fields.filterWeightBefore):entry.before_weight;
-      const after=source?entry.analysis_data?.values?.dustWeightAfter:entry.after_weight;
-      return `<tr${source?'':` data-filter-conflict-entry="${esc(entry.id||'')}"`}><th scope="row">${esc(label)}</th><td>${esc(entry.receipt_no||fields.receiptNo||'—')}</td><td>${esc(source?sourceMeasureDate(entry):entry.measure_date||'—')}</td><td>${esc(entry.company_name||fields.company||'—')}<small>${esc(entry.facility_name||fields.facility||'')}</small></td><td>${esc(filter||'—')}${!source&&entry.source_filter_no&&number(entry.source_filter_no)!==number(filter)?`<small>원본 ${esc(entry.source_filter_no)}</small>`:''}</td><td>${esc(weight(before))}</td><td>${esc(weight(after))}</td><td>${esc(record||'연결 ID 없음')}</td></tr>`;
-    };
-    panel.innerHTML=`<summary>여지 연결 확인 필요 ${issues.length}건</summary>${issues.map(({s,match,linkError})=>{
-      const related=match?.relatedEntries||[];
-      const sameSources=sources.filter(other=>other!==s&&window.DFFilterLedger.year(other)===window.DFFilterLedger.year(s)&&number(sourceFilterNo(other))===number(sourceFilterNo(s)));
-      return `<article><strong>${esc(number(sourceFilterNo(s)))} · ${esc(s.receipt_no)}</strong><p>${esc(linkError)}</p><div class="df-filter-link-table-wrap"><table><thead><tr><th>구분</th><th>접수번호</th><th>측정일</th><th>업체·시설</th><th>여지번호</th><th>채취 전(g)</th><th>채취 후(g)</th><th>연결 기록 ID</th></tr></thead><tbody>${infoRow('기록지 입력',s,true)}${sameSources.map(other=>infoRow('같은 번호의 기록지',other,true)).join('')}${related.map(entry=>infoRow(entry.deleted_at?'삭제 보관 대장':isFilterSpare(entry)?'사전 여지':'기존 대장',entry)).join('')}${related.length?'':'<tr><td colspan="8">조회된 기존 여지 행이 없습니다.</td></tr>'}</tbody></table></div></article>`;
-    }).join('')}`;
-    if(document.getElementById('dfFilterSearch')?.value.trim())panel.open=true;
+    panel.innerHTML=`<summary>여지번호 중복 ${issues.length}건</summary><div class="df-filter-link-table-wrap"><table><thead><tr><th>여지번호</th><th>접수번호</th><th>측정일</th><th>업체·시설</th><th>상태</th></tr></thead><tbody>${issues.map(({s,match,linkError})=>{
+      const fields=s?.measurement_data?.data?.fields||{};
+      const note=linkError?String(linkError).replace(/^여지번호 중복:\s*/,''):'같은 번호를 쓰는 기록지가 있습니다.';
+      return `<tr><th scope="row">${esc(number(sourceFilterNo(s)))}</th><td>${esc(s.receipt_no||'—')}</td><td>${esc(sourceMeasureDate(s)||'—')}</td><td>${esc(s.company_name||fields.company||'—')}<small>${esc(s.facility_name||fields.facility||'')}</small></td><td>${esc(note)}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
   }
 
   function renderFilter(){

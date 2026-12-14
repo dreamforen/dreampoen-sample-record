@@ -38,11 +38,12 @@
     const occupied=entries.filter(e=>live(e)&&!spare(e)&&related(e)&&e!==exact);
     const claims=new Set((context.sources||[]).filter(r=>eligible(r)&&year(r)===recordYear&&canonical(filterNo(r))===canonical(number))
       .map(r=>text(r?.measurement_data?.id||r?.id)||text(r?.receipt_no||fields(r).receiptNo)).filter(Boolean));
-    let error='';
-    if(claims.size>1)error='같은 연도·여지번호가 여러 시료에 입력되어 있습니다. 원본 번호를 확인해주세요.';
+    // v120.42: 기록지가 기준이다. 번호 중복은 막지 않고 표시만 한다(연결된 행이 있으면 저장 가능).
+    let error='',warning='';
+    if(claims.size>1){if(exact)warning='여지번호 중복';else error='여지번호 중복: 같은 여지번호를 다른 기록지도 쓰고 있습니다. 기록지의 여지번호를 확인해주세요.';}
     else if(sameRecord.length>1)error='같은 기록 ID에 여지 저장행이 여러 개입니다. 기존 자료를 확인해주세요.';
     else if(occupied.some(e=>text(e.receipt_no)===text(receipt)))error='접수번호는 같지만 기존 여지의 기록 ID 또는 업체·시설 연결이 다릅니다. 기존 자료를 확인해주세요.';
-    else if(occupied.length)error='같은 연도·여지번호에 다른 시료의 저장자료가 있습니다. 임의로 합치지 않았습니다.';
+    else if(occupied.length){if(exact)warning='여지번호 중복';else error='여지번호 중복: 이 번호의 여지 행이 다른 시료에 연결되어 있습니다. 기록지를 다시 저장하면 기록지 기준으로 정리됩니다.';}
     else if(candidates.length>1)error='같은 연도·여지번호의 사전 무게 행이 여러 개입니다. 기존 무게를 확인해주세요.';
     else if(exact&&candidates.length)error='같은 번호의 시료 저장행과 사전 무게 행이 따로 있습니다. 기존 값을 확인해주세요.';
     else if(!exact&&!candidates.length&&entries.some(e=>related(e)&&!live(e)))
@@ -50,7 +51,7 @@
     const preweight=!exact&&!error&&candidates.length===1?candidates[0]:null;
     const entry=exact||preweight;
     return {exact,spare:preweight,entry,layout:layout(entry),ownerTeamId:entry?.team_id||null,
-      samplingTeamId:teamId||null,ambiguous:!!error,error,
+      samplingTeamId:teamId||null,ambiguous:!!error,error,warning,
       relatedEntries:entries.filter(related),conflicts:occupied,
       sameRecordReceiptChanged:!!exact&&text(exact.receipt_no)!==text(receipt)};
   }
@@ -64,13 +65,14 @@
       response.data.source_claims.some(row=>!row||typeof row!=='object'||Array.isArray(row)))
       throw Error('여지번호 조회 응답을 확인할 수 없습니다. 67번 SQL 적용 후 다시 조회해주세요.');
     const recordId=text(record?.measurement_data?.id||record?.id);
-    if(response.data.source_claims.some(row=>text(row.receipt_no)!==text(receipt)&&
-      (!recordId||text(row.record_id)!==recordId)))
-      throw Error('같은 연도·여지번호가 다른 시료에도 입력되어 있습니다. 원본 번호를 확인해주세요.');
+    const duplicate=response.data.source_claims.some(row=>text(row.receipt_no)!==text(receipt)&&
+      (!recordId||text(row.record_id)!==recordId));
     const rows=response.data.rows;
     const result=match(rows,record,null,receipt);
+    // 번호가 겹쳐도 이 기록에 연결된 여지 행이 있으면 무게 조회·저장을 막지 않는다.
+    if(duplicate&&!result.exact)throw Error('여지번호 중복: 같은 여지번호를 다른 기록지도 쓰고 있습니다. 기록지의 여지번호를 확인해주세요.');
     if(result.error)throw Error(result.error);
-    return result;
+    return duplicate?{...result,warning:'여지번호 중복'}:result;
   }
   function pages(rows){
     const groups=new Map(),loose=new Map();

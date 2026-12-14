@@ -5691,3 +5691,12 @@ body.df-safe-preview-open{overflow:hidden!important}
 .dust-equation{flex-wrap:wrap}
 .dust-equation .eq-note{flex-basis:100%;text-align:center;font-size:13px;font-style:italic;color:#3d4f5c;margin-top:4px}
 .dust-input-row[hidden]{display:none!important}
+
+/* v120.42 여지번호 중복 한 줄 목록 */
+.df-filter-link-compact{margin:8px 0;padding:6px 10px;border:1px solid #e3d9bd;border-radius:8px;background:#fffdf6;font-size:12px}
+.df-filter-link-compact>summary{cursor:pointer;font-weight:700;color:#8a5a12}
+.df-filter-link-compact table{width:100%;border-collapse:collapse;margin-top:6px;background:#fff}
+.df-filter-link-compact th,.df-filter-link-compact td{padding:5px 8px;border:1px solid #e6e1d2;text-align:left;font-size:12px;font-weight:400;white-space:nowrap}
+.df-filter-link-compact thead th{background:#f7f3e6;font-weight:700}
+.df-filter-link-compact td small{margin-left:6px;color:#6b7280}
+.df-filter-link-compact td:last-child{white-space:normal;color:#8a5a12}

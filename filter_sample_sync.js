@@ -59,7 +59,8 @@
           fence(token);
           if (plan.status === 'skipped') return publish(token, row, 'skipped', warning(plan, '여지대장 반영 대상이 아닌 기록입니다.'), plan);
           if (plan.status === 'synced') {
-            const result = publish(token, row, 'synced', '시료 저장 완료 · 여지대장 반영 완료', plan);
+            const notes = (Array.isArray(plan.warnings) ? plan.warnings : []).map(text).filter(Boolean);
+            const result = publish(token, row, 'synced', notes.length ? '시료 저장 완료 · ' + notes.join(' · ') : '시료 저장 완료 · 여지대장 반영 완료', plan);
             try { await refresh(result); } catch (_) { /* The server result remains authoritative. */ }
             fence(token); return result;
           }
