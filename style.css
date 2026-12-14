@@ -5700,3 +5700,21 @@ body.df-safe-preview-open{overflow:hidden!important}
 .df-filter-link-compact thead th{background:#f7f3e6;font-weight:700}
 .df-filter-link-compact td small{margin-left:6px;color:#6b7280}
 .df-filter-link-compact td:last-child{white-space:normal;color:#8a5a12}
+
+/* v120.48: 입자상 표 전압 Pt 칸(자동) · 기존 기준 기록에서는 숨김 */
+#pointTable.no-pt .pt-col{display:none!important}
+@media screen{
+  .particle-card #pointTable:not(.no-pt) th:nth-child(1){width:5%!important}
+  .particle-card #pointTable:not(.no-pt) th:nth-child(2){width:6.5%!important}
+  .particle-card #pointTable:not(.no-pt) th:nth-child(3){width:7%!important}
+  .particle-card #pointTable:not(.no-pt) th:nth-child(4){width:7%!important}
+  .particle-card #pointTable:not(.no-pt) th:nth-child(5){width:6.8%!important}
+  .particle-card #pointTable:not(.no-pt) th:nth-child(6){width:6.8%!important}
+  .particle-card #pointTable:not(.no-pt) th:nth-child(7){width:8.6%!important}
+  .particle-card #pointTable:not(.no-pt) th:nth-child(8){width:8%!important}
+  .particle-card #pointTable:not(.no-pt) th:nth-child(9){width:7%!important}
+  .particle-card #pointTable:not(.no-pt) th:nth-child(10){width:7%!important}
+  .particle-card #pointTable:not(.no-pt) th:nth-child(11){width:7%!important}
+  .particle-card #pointTable:not(.no-pt) th:nth-child(12){width:8.6%!important}
+  .particle-card #pointTable:not(.no-pt) th:nth-child(13){width:6.7%!important}
+}

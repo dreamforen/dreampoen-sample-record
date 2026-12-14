@@ -56,3 +56,32 @@ button.df-qov-cell:focus-visible{outline:2px solid #1d4b78;outline-offset:1px}
 
 /* v120.46: 총괄관리에는 한눈에 보기만 남긴다 */
 .df-qm.df-qm-overview .df-qm-tabs,.df-qm.df-qm-overview .df-qm-head-actions label,.df-qm.df-qm-overview #qmPrint,.df-qm.df-qm-overview #qmExport,.df-qm.df-qm-overview .df-qm-cards{display:none!important}
+
+/* v120.47: 번호 · 개정번호 정정 미리보기 */
+.df-qov-notes-action{margin:8px 0 2px}
+.df-qov-notes-action button{height:30px;padding:0 12px;border:1px solid #c9a84a;border-radius:6px;background:#fff;color:#6b4a00;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.df-qov-notes-action button:hover{background:#fff6e3}
+.df-qov-notes-action button:focus-visible{outline:2px solid #1d4b78;outline-offset:2px}
+.df-qfix{width:min(760px,calc(100vw - 32px))}
+.df-qfix-list{padding:0 20px 8px}
+.df-qfix-list section{padding:12px 0;border-top:1px solid #e2e7ed}
+.df-qfix-list h4{margin:0 0 8px;font-size:13px;font-weight:700;color:#18222e}
+.df-qfix-list h4 span{margin-left:6px;color:#8b97a5;font-weight:600;font-size:12px}
+.df-qfix-list h5{display:flex;align-items:baseline;gap:8px;margin:10px 0 4px;font-size:13px;font-weight:400;color:#5d6b7a}
+.df-qfix-list h5 b{color:#18222e;font-weight:700;font-variant-numeric:tabular-nums}
+.df-qfix-list h5 em{margin-left:auto;font-style:normal;font-size:12px;color:#1d4b78;font-weight:600;white-space:nowrap}
+.df-qfix-list ul{margin:0;padding:0;list-style:none}
+.df-qfix-list article li{display:grid;gap:2px;padding:6px 10px;margin:4px 0;border-radius:6px;background:#f6f8fa;font-size:12.5px;line-height:1.5}
+.df-qfix-list del{color:#8b97a5;text-decoration:none}
+.df-qfix-list del::before{content:"전  ";color:#b3bcc7;font-weight:600}
+.df-qfix-list ins{color:#18222e;text-decoration:none}
+.df-qfix-list ins::before{content:"후  ";color:#1d4b78;font-weight:700}
+.df-qfix-rev{margin:0;font-size:13px;color:#18222e;line-height:1.6}
+.df-qfix-rev span,.df-qfix-plain span{color:#8b97a5;font-size:12.5px}
+.df-qfix-plain li{padding:4px 0;font-size:12.5px;line-height:1.5;color:#5d6b7a}
+.df-qfix-plain b{color:#18222e}
+.df-qfix-error{margin:0;padding:10px 20px;background:#fdf1f0;color:#a1261c;font-size:13px;border-top:1px solid #f1cfcb}
+.df-qfix footer{align-items:center;gap:12px}
+.df-qfix-progress{margin-right:auto;color:#5d6b7a;font-size:12.5px}
+.df-qfix button:disabled{opacity:.5;cursor:default}
+.df-qfix-list ins b{color:#1d4b78;font-weight:700}

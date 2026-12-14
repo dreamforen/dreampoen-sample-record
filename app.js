@@ -737,6 +737,22 @@ function syncOrificeCoeffUI(){
   const note=document.getElementById('calcStdNote');if(note)note.hidden=std==='2026';
   const wbox=document.getElementById('waterBox');if(wbox)wbox.hidden=std!=='2026';
   const stdInput=document.getElementById('calcStd');if(stdInput)stdInput.value=std==='2026'?'2026':'';
+  document.getElementById('pointTable')?.classList.toggle('no-pt',std!=='2026');
+  syncNozzleUnit();
+}
+// 흡입노즐 직경 표시 단위. 개정 기준은 mm, 기존 기준은 cm. 저장·계산은 항상 cm(#nozzleCm)로 한다.
+function nozzleUnit(){return dustCalcStd()==='2026'?'mm':'cm';}
+function nozzleShow(cm){return nozzleUnit()==='mm'?(cm*10).toFixed(2):cm.toFixed(3);}
+function syncNozzleUnit(){
+  const unit=nozzleUnit(),other=document.getElementById('nozzleOther');if(!other)return;
+  const title=document.getElementById('nozzleTitle');if(title)title.textContent=`흡입노즐 직경 Dn (${unit})`;
+  const em=document.getElementById('nozzleUnit');if(em)em.textContent=unit;
+  document.querySelectorAll('.nozzle-tab').forEach(b=>{const v=parseFloat(b.dataset.nozzle);if(Number.isFinite(v))b.textContent=nozzleShow(v)});
+  if(other.dataset.unit!==unit){
+    other.dataset.unit=unit;other.step=unit==='mm'?'0.01':'0.001';other.min=unit==='mm'?'0.01':'0.001';
+    const cm=parseFloat(document.getElementById('nozzleCm')?.value);
+    if(String(other.value).trim()!==''&&Number.isFinite(cm))other.value=nozzleShow(cm);
+  }
 }
 
 function normalizeManualDate(v){
@@ -773,6 +789,8 @@ function buildPointRows(count,data=[]){
       const step=(k==='temp'||k==='holder'||k==='meterIn'||k==='meterOut'||k==='impinger')?'0.1':'0.01';
       return k==='vacuum'
         ? `<td class="auto-before"><span class="orifice-cell" data-orifice-r="${r}">-</span></td><td><input type="number" step="${step}" data-r="${r}" data-k="${k}" value="${p[k]??''}"></td>`
+        : k==='static'
+        ? `<td class="auto-before pt-col"><span class="orifice-cell" data-total-r="${r}">-</span></td><td><input type="number" step="${step}" data-r="${r}" data-k="${k}" value="${p[k]??''}"></td>`
         : `<td><input type="number" step="${step}" data-r="${r}" data-k="${k}" value="${p[k]??''}"></td>`;
     }).join('');
     tr.innerHTML=`<th>${r+1}</th>${cells}`; tbody.appendChild(tr);
@@ -801,12 +819,12 @@ function setTeam(team,preferredNozzle){
     b.type='button';
     b.className='nozzle-tab'+(isPreset&&Math.abs(v-chosen)<1e-6?' active':'');
     b.dataset.nozzle=v;
-    b.textContent=v.toFixed(3);
+    b.textContent=nozzleShow(v);
     b.onclick=()=>selectNozzle(v);
     box.appendChild(b)
   });
   if(!isPreset && Number.isFinite(chosen)){
-    $('#nozzleOther').value=chosen.toFixed(3);
+    $('#nozzleOther').value=nozzleShow(chosen);
   }else{
     $('#nozzleOther').value='';
   }
@@ -825,8 +843,9 @@ function selectNozzle(v){
   recalc()
 }
 function selectCustomNozzle(){
-  const v=parseFloat($('#nozzleOther').value);
-  if(!Number.isFinite(v)||v<=0)return;
+  const typed=parseFloat($('#nozzleOther').value);
+  if(!Number.isFinite(typed)||typed<=0)return;
+  const v=nozzleUnit()==='mm'?Math.round(typed*100)/1000:typed; // mm로 적어도 저장은 cm
   $('#nozzleCm').value=v;
   $$('.nozzle-tab').forEach(b=>b.classList.remove('active'));
   recalc();
@@ -1189,6 +1208,9 @@ function recalc(){
   const absM=absorptionMoistureData(); if($('#absMoistMass'))$('#absMoistMass').textContent=fmt(absM.ma,3); if($('#absMoistResult'))$('#absMoistResult').textContent=fmt(absM.xw,1);$('#o2Avg').textContent=fmt(c.o2,1);$('#co2Avg').textContent=fmt(c.co2,1);$('#rO2').textContent=fmt(c.o2,1);$('#rCO2').textContent=fmt(c.co2,1);
   $('#sumTime').textContent=fmt(c.sums.time,1);$('#sumVolume').textContent=fmt(c.sums.volume,1);
   for(const [k,id] of Object.entries({temp:'avgTemp',static:'avgStatic',dynamic:'avgDynamic',vacuum:'avgVacuum',holder:'avgHolder',meterIn:'avgMeterIn',meterOut:'avgMeterOut',impinger:'avgImpinger'}))$('#'+id).textContent=fmt(c.avgs[k],(k==='temp'||k==='holder')?1:2);
+  // 전압 Pt = 정압 Ps + 동압 Pv (화면 표시용. 저장·계산 값은 정압·동압 그대로)
+  const totals=[];for(let r=0;r<pointCount;r++){const ps=parseFloat($(`[data-r="${r}"][data-k="static"]`)?.value),pv=parseFloat($(`[data-r="${r}"][data-k="dynamic"]`)?.value),cell=$(`[data-total-r="${r}"]`),ok=Number.isFinite(ps)&&Number.isFinite(pv);if(cell)cell.textContent=ok?fmt(ps+pv,2):'-';if(ok)totals.push(ps+pv)}
+  if($('#avgTotal'))$('#avgTotal').textContent=totals.length?fmt(avg(totals),2):'-';
   const orifices=[];for(let r=0;r<pointCount;r++){const v=pointOrifice(r,c),cell=$(`[data-orifice-r="${r}"]`);if(cell)cell.textContent=Number.isFinite(v)?fmt(v,2):'-';if(Number.isFinite(v))orifices.push(v)}
   const avgOrifice=avg(orifices);$('#avgOrifice').textContent=orifices.length?fmt(avgOrifice,2):'-';$('#equipmentOrifice').textContent=orifices.length?fmt(avgOrifice,2):'-';$('#kFactor').textContent=fmt(calcKFactor(c),2);
   const im=dustIsoModel(c,avgOrifice),Ts=im.Ts,Tm=im.Tm,Vm=c.sums.volume/1000,An=Math.PI*Math.pow(num('#nozzleCm'),2)/4,vic=im.vlc,iso=im.iso;
@@ -1675,7 +1697,7 @@ function buildPrintDocument(){
   setPrintText('pIso',`${$('#rIso').textContent} %`);
   setPrintText('pPitot',o.fields.pitot);
   setPrintText('pLeak',o.leak||'적합');
-  setPrintText('pNozzle',`${o.fields.nozzleCm||''} cm`);
+  {const cm=parseFloat(o.fields.nozzleCm);setPrintText('pNozzle',Number.isFinite(cm)&&nozzleUnit()==='mm'?`${(cm*10).toFixed(2)} mm`:`${o.fields.nozzleCm||''} cm`);}
   setPrintText('pStackDims',$('#stackShape').value==='round'?(dfV384DimensionValue(o.fields.diameter)?`${o.fields.diameter} m`:'미등록'):$('#stackShape').value==='rect'?(dfV384DimensionValue(o.fields.stackW)&&dfV384DimensionValue(o.fields.stackH)?`${o.fields.stackW} × ${o.fields.stackH} m`:'미등록'):'미등록');
   setPrintText('pMoist',`${$('#moistAvg').textContent} %`);
   setPrintText('pMeterBefore',o.fields.meterBefore||'');
