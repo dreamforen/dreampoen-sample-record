@@ -53,3 +53,6 @@ button.df-qov-cell:focus-visible{outline:2px solid #1d4b78;outline-offset:1px}
 .df-qov-notes summary{cursor:pointer;font-weight:700}
 .df-qov-notes ul{margin:8px 0 2px;padding-left:18px}
 .df-qov-notes li{margin:3px 0;line-height:1.5}
+
+/* v120.46: 총괄관리에는 한눈에 보기만 남긴다 */
+.df-qm.df-qm-overview .df-qm-tabs,.df-qm.df-qm-overview .df-qm-head-actions label,.df-qm.df-qm-overview #qmPrint,.df-qm.df-qm-overview #qmExport,.df-qm.df-qm-overview .df-qm-cards{display:none!important}
