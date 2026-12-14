@@ -739,7 +739,32 @@ function syncOrificeCoeffUI(){
   const stdInput=document.getElementById('calcStd');if(stdInput)stdInput.value=std==='2026'?'2026':'';
   document.getElementById('pointTable')?.classList.toggle('no-pt',std!=='2026');
   syncNozzleUnit();
+  syncPointPressure();
 }
+// 개정 기준: 동압 Pv = 전압 Pt − 정압 Ps. 전압·정압을 입력하면 동압 칸이 자동으로 채워진다.
+// 전압 없이 저장된 기록(동압 직접 입력)은 전압 = 정압 + 동압으로 채워 값이 바뀌지 않게 한다.
+function syncPointPressure(){
+  const auto=dustCalcStd()==='2026',two=v=>String(Math.round(v*100)/100);
+  for(let r=0;r<pointCount;r++){
+    const at=k=>document.querySelector(`#pointTable [data-r="${r}"][data-k="${k}"]`),total=at('total'),stat=at('static'),dyn=at('dynamic');
+    if(!dyn)continue;
+    dyn.readOnly=auto;dyn.tabIndex=auto?-1:0;dyn.closest('td')?.classList.toggle('auto-before',auto);
+    if(!auto||!total||!stat)continue;
+    const pt=parseFloat(total.value),ps=parseFloat(stat.value),pv=parseFloat(dyn.value);
+    if(Number.isFinite(pt)&&Number.isFinite(ps))dyn.value=two(pt-ps);
+    else if(String(total.value).trim()===''&&Number.isFinite(ps)&&Number.isFinite(pv))total.value=two(ps+pv);
+  }
+}
+// 전압이나 정압을 지우면 자동 계산된 동압도 비운다.
+document.getElementById('pointTable')?.addEventListener('input',e=>{
+  const el=e.target;
+  if(dustCalcStd()!=='2026'){ // 기존 기준에서 동압을 직접 고치면 예전 전압 값은 버린다
+    if(el?.matches?.('[data-k="dynamic"]')){const total=document.querySelector(`#pointTable [data-r="${el.dataset.r}"][data-k="total"]`);if(total)total.value='';}
+    return;
+  }
+  if(!el?.matches?.('[data-k="total"],[data-k="static"]')||String(el.value).trim()!=='')return;
+  const dyn=document.querySelector(`#pointTable [data-r="${el.dataset.r}"][data-k="dynamic"]`);if(dyn)dyn.value='';
+},true);
 // 흡입노즐 직경 표시 단위. 개정 기준은 mm, 기존 기준은 cm. 저장·계산은 항상 cm(#nozzleCm)로 한다.
 function nozzleUnit(){return dustCalcStd()==='2026'?'mm':'cm';}
 function nozzleShow(cm){return nozzleUnit()==='mm'?(cm*10).toFixed(2):cm.toFixed(3);}
@@ -790,7 +815,7 @@ function buildPointRows(count,data=[]){
       return k==='vacuum'
         ? `<td class="auto-before"><span class="orifice-cell" data-orifice-r="${r}">-</span></td><td><input type="number" step="${step}" data-r="${r}" data-k="${k}" value="${p[k]??''}"></td>`
         : k==='static'
-        ? `<td class="auto-before pt-col"><span class="orifice-cell" data-total-r="${r}">-</span></td><td><input type="number" step="${step}" data-r="${r}" data-k="${k}" value="${p[k]??''}"></td>`
+        ? `<td class="pt-col"><input type="number" step="0.01" data-r="${r}" data-k="total" value="${p.total??''}"></td><td><input type="number" step="${step}" data-r="${r}" data-k="${k}" value="${p[k]??''}"></td>`
         : `<td><input type="number" step="${step}" data-r="${r}" data-k="${k}" value="${p[k]??''}"></td>`;
     }).join('');
     tr.innerHTML=`<th>${r+1}</th>${cells}`; tbody.appendChild(tr);
@@ -799,7 +824,9 @@ function buildPointRows(count,data=[]){
 function capturePoints(){
   const out=[];
   for(let r=0;r<pointCount;r++){
-    const p={}; keys.forEach(k=>{const el=$(`[data-r="${r}"][data-k="${k}"]`);p[k]=el?el.value:''}); out.push(p);
+    const p={}; keys.forEach(k=>{const el=$(`[data-r="${r}"][data-k="${k}"]`);p[k]=el?el.value:''});
+    const total=$(`[data-r="${r}"][data-k="total"]`)?.value; if(String(total??'').trim()!=='')p.total=total; // 전압 Pt (개정 기준)
+    out.push(p);
   }
   return out;
 }
@@ -1204,13 +1231,12 @@ function recalc(){
   dfV384RenderGeometryStatus();
   syncMoistureMethodUI();
   updateTraverseAndRows();
+  syncPointPressure();
   const c=calcCore();$('#moistAvg').textContent=fmt(moistureAverage(),2);
   const absM=absorptionMoistureData(); if($('#absMoistMass'))$('#absMoistMass').textContent=fmt(absM.ma,3); if($('#absMoistResult'))$('#absMoistResult').textContent=fmt(absM.xw,1);$('#o2Avg').textContent=fmt(c.o2,1);$('#co2Avg').textContent=fmt(c.co2,1);$('#rO2').textContent=fmt(c.o2,1);$('#rCO2').textContent=fmt(c.co2,1);
   $('#sumTime').textContent=fmt(c.sums.time,1);$('#sumVolume').textContent=fmt(c.sums.volume,1);
   for(const [k,id] of Object.entries({temp:'avgTemp',static:'avgStatic',dynamic:'avgDynamic',vacuum:'avgVacuum',holder:'avgHolder',meterIn:'avgMeterIn',meterOut:'avgMeterOut',impinger:'avgImpinger'}))$('#'+id).textContent=fmt(c.avgs[k],(k==='temp'||k==='holder')?1:2);
-  // 전압 Pt = 정압 Ps + 동압 Pv (화면 표시용. 저장·계산 값은 정압·동압 그대로)
-  const totals=[];for(let r=0;r<pointCount;r++){const ps=parseFloat($(`[data-r="${r}"][data-k="static"]`)?.value),pv=parseFloat($(`[data-r="${r}"][data-k="dynamic"]`)?.value),cell=$(`[data-total-r="${r}"]`),ok=Number.isFinite(ps)&&Number.isFinite(pv);if(cell)cell.textContent=ok?fmt(ps+pv,2):'-';if(ok)totals.push(ps+pv)}
-  if($('#avgTotal'))$('#avgTotal').textContent=totals.length?fmt(avg(totals),2):'-';
+  {const totals=[];for(let r=0;r<pointCount;r++){const v=parseFloat($(`[data-r="${r}"][data-k="total"]`)?.value);if(Number.isFinite(v))totals.push(v)}if($('#avgTotal'))$('#avgTotal').textContent=totals.length?fmt(avg(totals),2):'';}
   const orifices=[];for(let r=0;r<pointCount;r++){const v=pointOrifice(r,c),cell=$(`[data-orifice-r="${r}"]`);if(cell)cell.textContent=Number.isFinite(v)?fmt(v,2):'-';if(Number.isFinite(v))orifices.push(v)}
   const avgOrifice=avg(orifices);$('#avgOrifice').textContent=orifices.length?fmt(avgOrifice,2):'-';$('#equipmentOrifice').textContent=orifices.length?fmt(avgOrifice,2):'-';$('#kFactor').textContent=fmt(calcKFactor(c),2);
   const im=dustIsoModel(c,avgOrifice),Ts=im.Ts,Tm=im.Tm,Vm=c.sums.volume/1000,An=Math.PI*Math.pow(num('#nozzleCm'),2)/4,vic=im.vlc,iso=im.iso;

@@ -5718,3 +5718,7 @@ body.df-safe-preview-open{overflow:hidden!important}
   .particle-card #pointTable:not(.no-pt) th:nth-child(12){width:8.6%!important}
   .particle-card #pointTable:not(.no-pt) th:nth-child(13){width:6.7%!important}
 }
+
+/* v120.49: 개정 기준에서는 동압이 자동 계산(전압 − 정압) */
+html body .particle-card #pointTable:not(.no-pt) thead th#pvHead,html body .particle-card #pointTable:not(.no-pt) tfoot td#avgDynamic{background:#f0f5fa!important}
+#pointTable input[data-k="dynamic"][readonly]{background:transparent!important;border-color:transparent!important;color:var(--brand)!important;font-weight:900!important;box-shadow:none!important;pointer-events:none}

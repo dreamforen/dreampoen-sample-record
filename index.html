@@ -5,7 +5,7 @@
   <script src="modal_guard.js?v=120372600"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>드림포이엔 통합업무시스템</title>
-  <link rel="stylesheet" href="style.css?v=dust2026m" />
+  <link rel="stylesheet" href="style.css?v=dust2026n" />
   <link rel="stylesheet" href="quality_overview.css?v=7" />
   <link rel="stylesheet" href="expense_board.css?v=beta335" />
   <link rel="stylesheet" href="bid_watch.css?v=bid394" />
@@ -923,7 +923,7 @@
     </div>
     <div id="comboParticleTabs" class="combo-particle-tabs" hidden><button type="button" data-particle-mode="dust" class="active">먼지 입자상</button><button type="button" data-particle-mode="metal">중금속 입자상</button><span>기본정보·기상·O₂·CO₂·CO·수분은 공통 / 입자상 측정조건만 각각 저장</span></div>
     <div class="section-head particle-head"><h2>6. 입자상 측정조건 <span class="inline-time-label">/ 시료채취시간</span></h2><div class="particle-head-tools"><label class="proficiency-toggle"><input id="proficiencyMode" type="checkbox"> 숙련도 시험용</label><div class="manual-point-control" id="manualPointControl" hidden><button type="button" id="manualPointMinus" aria-label="포인트 삭제">−</button><span>수동 포인트 <b id="manualPointCount">1</b></span><button type="button" id="manualPointPlus" aria-label="포인트 추가">＋</button></div><div class="particle-time"><input id="particleStart" type="text" inputmode="numeric" placeholder="예: 13:25" maxlength="5" /><span>~</span><input id="particleEnd" type="text" readonly /></div></div></div>
-    <div class="table-scroll"><table id="pointTable"><thead><tr><th>포인트</th><th>채취시간<br>(min)</th><th>가스온도<br>(℃)</th><th class="auto-col pt-col">전압 Pt<br>(mmH₂O)</th><th>정압 Ps<br>(mmH₂O)</th><th>동압 Pv<br>(mmH₂O)</th><th class="auto-col">오리피스 차압 ΔH<br>(mmH₂O)</th><th>진공게이지압<br>(mmHg)</th><th>홀더온도<br>(℃)</th><th>미터 In<br>(℃)</th><th>미터 Out<br>(℃)</th><th>임핀저 출구<br>(℃)</th><th>채취량<br>(L)</th></tr></thead><tbody></tbody><tfoot><tr><th>평균/합계</th><td id="sumTime"></td><td id="avgTemp"></td><td id="avgTotal" class="auto-col pt-col"></td><td id="avgStatic"></td><td id="avgDynamic"></td><td id="avgOrifice" class="auto-col"></td><td id="avgVacuum"></td><td id="avgHolder"></td><td id="avgMeterIn"></td><td id="avgMeterOut"></td><td id="avgImpinger"></td><td id="sumVolume"></td></tr></tfoot></table></div>
+    <div class="table-scroll"><table id="pointTable"><thead><tr><th>포인트</th><th>채취시간<br>(min)</th><th>가스온도<br>(℃)</th><th class="pt-col">전압 Pt<br>(mmH₂O)</th><th>정압 Ps<br>(mmH₂O)</th><th id="pvHead">동압 Pv<br>(mmH₂O)</th><th class="auto-col">오리피스 차압 ΔH<br>(mmH₂O)</th><th>진공게이지압<br>(mmHg)</th><th>홀더온도<br>(℃)</th><th>미터 In<br>(℃)</th><th>미터 Out<br>(℃)</th><th>임핀저 출구<br>(℃)</th><th>채취량<br>(L)</th></tr></thead><tbody></tbody><tfoot><tr><th>평균/합계</th><td id="sumTime"></td><td id="avgTemp"></td><td id="avgTotal" class="pt-col"></td><td id="avgStatic"></td><td id="avgDynamic"></td><td id="avgOrifice" class="auto-col"></td><td id="avgVacuum"></td><td id="avgHolder"></td><td id="avgMeterIn"></td><td id="avgMeterOut"></td><td id="avgImpinger"></td><td id="sumVolume"></td></tr></tfoot></table></div>
   </section>
 
   <section class="sheet-card">
@@ -1081,7 +1081,7 @@
 <script src="bid_analysis_sources.js?v=bid-analysis-20261125"></script>
 <script src="bid_analysis.js?v=bid-444"></script>
 <script src="company_document_upload.js?v=462"></script>
-<script src="app.js?v=490"></script>
+<script src="app.js?v=491"></script>
 <script src="company_directory.js?v=478"></script>
 <script src="erp_import_model.js?v=erp357"></script>
 <script src="erp_transaction_identity.js?v=erp357"></script>
