@@ -717,7 +717,7 @@ function o2Average(){return window.DFAnalysisNumbers.average($$('.o2val').map(x=
 function co2Average(){return window.DFAnalysisNumbers.average($$('.co2val').map(x=>x.value))}
 function moistureAverage(){return avg($$('.moist').map(x=>parseFloat(x.value)).filter(Number.isFinite))}
 const DF_DUST=window.DF_SAMPLE_STACK_METRICS.dust;
-function dustCalcStd(){return DF_DUST.stdOf(document.getElementById('calcStd')?.value)}
+function dustCalcStd(){return DF_DUST.stdOf({fields:{measureDate:document.getElementById('measureDate')?.value}})}
 function orificeCoeff(){return DF_DUST.orificeCoeff({std:dustCalcStd(),team:selectedTeam,used:document.getElementById('orificeCoeffUsed')?.value})}
 function dustPressures(){return DF_DUST.pressures({locationPressure:$('#locationPressure')?.value,pressure:$('#pressure')?.value},dustCalcStd())}
 function dustWaterFields(){const o={};['waterImpBefore','waterImpAfter','waterSilBefore','waterSilAfter'].forEach(id=>o[id]=document.getElementById(id)?.value);return o}
@@ -732,9 +732,11 @@ function dustIsoModel(c,avgOrifice){
 function syncOrificeCoeffUI(){
   const std=dustCalcStd(),coeff=orificeCoeff(),el=document.getElementById('orificeCoeff');
   if(el)el.textContent=fmt(coeff,1);
-  const basis=document.getElementById('orificeCoeffBasis');if(basis)basis.textContent=std==='2026'?'ΔH@ · 0 ℃ 기준':'ΔH@ · 개정 전 값';
+  const basis=document.getElementById('orificeCoeffBasis');if(basis)basis.textContent=std==='2026'?'ΔH@ · 0 ℃ 기준':'ΔH@ · 기존 값';
   const edit=document.getElementById('orificeCoeffEdit');if(edit)edit.hidden=std!=='2026'||document.getElementById('orificeCoeffForm')?.hidden===false;
   const note=document.getElementById('calcStdNote');if(note)note.hidden=std==='2026';
+  const wbox=document.getElementById('waterBox');if(wbox)wbox.hidden=std!=='2026';
+  const stdInput=document.getElementById('calcStd');if(stdInput)stdInput.value=std==='2026'?'2026':'';
 }
 
 function normalizeManualDate(v){
@@ -847,10 +849,6 @@ $$('.team-tab').forEach(b=>b.addEventListener('click',()=>setTeam(b.dataset.team
   };
   form.querySelector('.orifice-edit-apply').addEventListener('click',applyValue);
   input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();applyValue();}else if(e.key==='Escape')close();});
-  document.getElementById('calcStdUpgrade')?.addEventListener('click',()=>{
-    if(!confirm('이 기록을 2026 개정 계산식으로 바꿀까요?\n오리피스압차와 등속흡입계수가 조금 달라질 수 있습니다.'))return;
-    document.getElementById('calcStd').value='2026';document.getElementById('orificeCoeffUsed').value='';recalc();scheduleAutoSave();
-  });
 })();
 
 
@@ -1198,7 +1196,7 @@ function recalc(){
   {const w=DF_DUST.water(dustWaterFields()),T=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v};
    T('waterImpDiff',w.impinger===null?'-':fmt(w.impinger,2));T('waterSilDiff',w.silica===null?'-':fmt(w.silica,2));
    T('waterTotal',im.vlcSource==='measured'?fmt(im.vlc,2):(im.vlc>0?fmt(im.vlc,2):'-'));
-   T('waterSource',im.vlcSource==='measured'?'실측 적용':(w.measured&&!im.isNew?'개정 전 기록 · 수분량으로 계산':'수분량으로 계산'));
+   T('waterSource',im.vlcSource==='measured'?'실측 적용':'수분량으로 계산');
    const box=document.getElementById('waterBox');if(box)box.classList.toggle('is-measured',im.vlcSource==='measured');}
   $('#rMoist').textContent=fmt(c.moist,2);$('#rDensity').textContent=fmt(c.density,2);$('#rVelocity').textContent=fmt(c.velocity,2);$('#rArea').textContent=fmt(c.area,2);$('#rFlow').textContent=fmt(c.flow,1);$('#rCorrectedFlow').textContent=c.oxygenCorrection?fmt(c.correctedFlow,1):'-';$('#rIso').textContent=fmt(iso,2);$('#equipmentIso').textContent=fmt(iso,2);
   $('#flowBeforeCorrection').textContent=fmt(c.flow,1);$('#flowAfterCorrection').textContent=c.oxygenCorrection?fmt(c.correctedFlow,1):'-';
@@ -1315,7 +1313,7 @@ function apply(o){
   Object.entries(o.fields||{}).forEach(([id,v])=>{const el=$('#'+id);if(el)el.value=v});
   window.DF_RECEIPT_INPUT?.restore();
   // 2026 개정 항목: 기록에 없으면 직전 화면 값을 물려받지 않는다. calcStd 가 없는 기록은 개정 전 식으로 계산한다.
-  ['calcStd','waterImpBefore','waterImpAfter','waterSilBefore','waterSilAfter'].forEach(id=>{const el=$('#'+id);if(el)el.value=o.fields?.[id]??'';});
+  ['waterImpBefore','waterImpAfter','waterSilBefore','waterSilAfter'].forEach(id=>{const el=$('#'+id);if(el)el.value=o.fields?.[id]??'';});
   {const el=$('#orificeCoeffUsed'),pin=o.orificeCoeff;if(el)el.value=(pin&&String(pin.team)===String(o.selectedTeam||'2')&&Number(pin.value)>0)?String(pin.value):'';}
   // Beta 3.84: 과거 기록에 없는 치수는 직전 화면에서 이어받지 않는다. 저장 원본은 변경하지 않는다.
   ['stackShape','diameter','stackW','stackH'].forEach(id=>{const el=$('#'+id);if(el)el.value=Object.prototype.hasOwnProperty.call(o.fields||{},id)?(o.fields[id]??''):'';});
@@ -1343,7 +1341,6 @@ function dfV106SeedOtherRecord(source,target,targetType){
   out.fields=out.fields||{};
   const sf=source?.fields||{};
   DF_V106_SHARED_FIELDS.forEach(k=>{if(sf[k]!==undefined&&sf[k]!==null)out.fields[k]=sf[k]});
-  out.fields.calcStd=sf.calcStd||'';
   ['waterImpBefore','waterImpAfter','waterSilBefore','waterSilAfter'].forEach(k=>{out.fields[k]=sf[k]??''});
   if(source?.orificeCoeff)out.orificeCoeff=clone(source.orificeCoeff);else delete out.orificeCoeff;
   out.selectedTeam=source?.selectedTeam||out.selectedTeam;
@@ -6648,7 +6645,7 @@ function analysisSavedDustDefaults(rec,particleKind='dust'){
   let pa=analysisFieldNum(f,'locationPressure','pressure');
   if(pa!==null&&pa>800)pa*=0.750061683;
   // 2026 개정 기록: 가스미터 쪽 계산(ΔH·표준부피)은 건식가스미터 기압 P′a 를 쓴다.
-  const dustStd=DF_DUST.stdOf(d.fields?d:{fields:f});let paMeter=pa;
+  const dustStd=DF_DUST.stdOf({fields:{measureDate:(d.fields||f||{}).measureDate}});let paMeter=pa;
   if(dustStd==='2026'){const own=analysisFieldNum(f,'pressure','locationPressure');if(own!==null)paMeter=own>800?own*0.750061683:own;}
 
   const moist=analysisAvg(d.moist)||0;

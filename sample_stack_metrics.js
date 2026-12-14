@@ -50,7 +50,15 @@
                Vlc 는 실측값 또는 (273/Tm × Pm/760) 보정식. */
   const LEGACY_COEFF={'1':51,'2':47.6},STD_COEFF={'1':54.7,'2':51.1},COEFF_KEY='dfOrificeCoeffDefaults2026';
   const teamKey=team=>String(team)==='1'?'1':'2';
-  const stdOf=value=>String(value&&typeof value==='object'?(value.fields?value.fields.calcStd:value.calcStd):value||'')==='2026'?'2026':'legacy';
+  // 회사 적용일: 측정일이 2026-12-15 이후인 기록부터 개정식. 그 전 측정일은 기존 식 그대로.
+  const EFFECTIVE_DATE='2026-12-15';
+  const localToday=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;};
+  function stdOf(value){
+    const fields=value&&typeof value==='object'?(value.fields||value):{measureDate:value};
+    const m=String(fields?.measureDate||'').trim().match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})$/);
+    const date=m?`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`:localToday();
+    return date>=EFFECTIVE_DATE?'2026':'legacy';
+  }
   function savedDefaults(){try{const raw=JSON.parse(global.localStorage.getItem(COEFF_KEY)||'{}');return raw&&typeof raw==='object'?raw:{};}catch(error){return {};}}
   function defaultCoeff(team,std){
     const key=teamKey(team);if(std!=='2026')return LEGACY_COEFF[key];
@@ -101,6 +109,6 @@
     const std=stdOf(record),team=teamKey(record?.selectedTeam||'2'),pin=record?.orificeCoeff;
     return orificeCoeff({std,team,used:pin&&teamKey(pin.team)===team?pin.value:''});
   }
-  const dust=Object.freeze({recordCoeff,stdOf,defaultCoeff,saveDefaultCoeff,orificeCoeff,pressures,kFactor,water,waterVolume,isokinetic,STD_COEFF,LEGACY_COEFF});
+  const dust=Object.freeze({EFFECTIVE_DATE,recordCoeff,stdOf,defaultCoeff,saveDefaultCoeff,orificeCoeff,pressures,kFactor,water,waterVolume,isokinetic,STD_COEFF,LEGACY_COEFF});
   global.DF_SAMPLE_STACK_METRICS=Object.freeze({calculate,absorption,fromSaved,dust});
 })(window);

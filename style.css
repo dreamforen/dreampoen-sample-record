@@ -5687,3 +5687,4 @@ body.df-safe-preview-open{overflow:hidden!important}
 
 .volume-check p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .leak-options label.leak-extra:not(:has(input:checked)){display:none!important}
+.water-box[hidden]{display:none!important}
