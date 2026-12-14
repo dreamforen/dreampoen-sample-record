@@ -3,7 +3,10 @@
   html:has(body:not(.df-auth-locked) .df-quality-book:not([hidden]) > #dfQualityWorkspaceHost) { overflow:hidden; }
   body:not(.df-auth-locked) .df-app-shell:has(.df-quality-book:not([hidden]) > #dfQualityWorkspaceHost),
   body:not(.df-auth-locked) .df-main-area:has(> .df-quality-book:not([hidden]) > #dfQualityWorkspaceHost) { min-height:0; }
-  .df-main-area:has(> .df-quality-book:not([hidden]) > #dfQualityWorkspaceHost) > .df-company-footer { display:none; }
+  .df-main-area:has(> .df-quality-book:not([hidden]) > #dfQualityWorkspaceHost) > .df-company-footer { display:none!important; }
+  /* v120.44: 문서 화면은 창 높이를 꽉 채우고 바깥 페이지는 스크롤하지 않는다(문서만 스크롤). */
+  body:not(.df-auth-locked):has(.df-quality-book:not([hidden]) > #dfQualityWorkspaceHost) { overflow:hidden!important; }
+  body:not(.df-auth-locked) .df-main-area:has(> .df-quality-book:not([hidden]) > #dfQualityWorkspaceHost) { overflow:hidden!important; }
   .df-main-area > .df-quality-book:not([hidden]) {
     max-width:none;
     padding:0!important;

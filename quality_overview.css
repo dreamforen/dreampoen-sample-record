@@ -1,37 +1,51 @@
-/* v120.43 · 품질문서 한눈에 보기 */
-.df-qov{margin:4px 0 26px;background:#fff;border:1px solid #e2e7ed;border-radius:10px;overflow:hidden;color:#18222e;font-size:14px;line-height:1.5}
-.df-qov:empty{display:none}
-.df-qov-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:20px 24px 12px}
-.df-qov-head h2{margin:0;font-size:19px;font-weight:700;letter-spacing:-.02em}
-.df-qov-head p{margin:4px 0 0;color:#5d6b7a;font-size:13px}
+/* v120.44 · 품질문서 한눈에 보기 (품질문서 총괄관리 > 한눈에 보기 탭) */
+.df-qm.df-qm-overview .df-qm-controls{display:none!important}
+.df-qov{color:#18222e;font-size:14px;line-height:1.5;background:#fff}
+.df-qov-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px 12px}
 .df-qov-head input{width:240px;max-width:100%;height:34px;border:1px solid #e2e7ed;border-radius:6px;padding:0 12px;font:inherit;font-size:13px;background:#fff}
 .df-qov-head input:focus-visible{outline:2px solid #1d4b78;outline-offset:1px}
-.df-qov-counts{display:flex;flex-wrap:wrap;gap:6px 24px;padding:0 24px 14px;font-size:13px;color:#5d6b7a}
+.df-qov-counts{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:13px;color:#5d6b7a}
 .df-qov-counts b{margin-right:4px;color:#18222e;font-weight:700;font-variant-numeric:tabular-nums}
 .df-qov-counts .work b{color:#9a6200}
 .df-qov-table{overflow-x:auto}
-#dfQualityOverview table{width:100%;min-width:760px;border-collapse:collapse;font-variant-numeric:tabular-nums}
-#dfQualityOverview th{padding:9px 12px;border-top:1px solid #e2e7ed;border-bottom:1px solid #e2e7ed;background:#f6f8fa;color:#5d6b7a;font-size:12px;font-weight:600;text-align:left;white-space:nowrap}
-#dfQualityOverview td{height:38px;padding:0 12px;border-bottom:1px solid #e2e7ed;font-size:13.5px}
-#dfQualityOverview th:first-child,#dfQualityOverview td:first-child{padding-left:24px}
-#dfQualityOverview tr:last-child td{border-bottom:0}
-#dfQualityOverview td.no{width:70px;color:#5d6b7a}
-#dfQualityOverview td.ttl{font-weight:600}
-#dfQualityOverview td.last{color:#5d6b7a;font-size:12.5px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dfQualityOverview table,.df-qov-popup table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;border:0!important;box-shadow:none!important;border-radius:0!important;margin:0!important}
+#dfQualityOverview table{min-width:820px}
+#dfQualityOverview th,.df-qov-popup th{padding:9px 12px;border-top:1px solid #e2e7ed;border-bottom:1px solid #e2e7ed;background:#f6f8fa;color:#5d6b7a;font-size:12px;font-weight:600;white-space:nowrap}
+#dfQualityOverview td,.df-qov-popup td{min-height:38px;height:38px;padding:4px 12px!important;border-bottom:1px solid #e2e7ed;font-size:13.5px}
+#dfQualityOverview th,#dfQualityOverview td,.df-qov-popup th,.df-qov-popup td{text-align:left!important;border-left:0!important;border-right:0!important;vertical-align:middle;line-height:1.4}
+#dfQualityOverview th:first-child,#dfQualityOverview td:first-child,.df-qov-popup th:first-child,.df-qov-popup td:first-child{padding-left:20px!important}
+#dfQualityOverview tr:last-child td,.df-qov-popup tr:last-child td{border-bottom:0}
+#dfQualityOverview td.no,.df-qov-popup td.no{width:78px;color:#5d6b7a;white-space:nowrap}
+.df-qov-popup td.no{width:150px}
+#dfQualityOverview td.ttl,.df-qov-popup td.ttl{font-weight:600}
+#dfQualityOverview td.last,.df-qov-popup td.last{color:#5d6b7a;font-size:12.5px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #dfQualityOverview .df-qov-group td{height:30px;color:#8b97a5;font-size:12px;font-weight:600;background:#fff}
 #dfQualityOverview tr.on td{background:#eef4fa}
-.df-qov-cell{display:inline-flex;align-items:baseline;gap:7px;padding:3px 8px;border:1px solid transparent;border-radius:5px;background:none;color:#18222e;font:inherit;font-size:13.5px;white-space:nowrap}
+.df-qov-cell{display:inline-flex;align-items:baseline;gap:6px;margin:1px 4px 1px 0;padding:3px 8px;border:1px solid transparent;border-radius:5px;background:none;color:#18222e;font:inherit;font-size:13.5px;white-space:nowrap}
+.df-qov-cell em{font-style:normal;font-size:12px;color:#8b97a5}
 button.df-qov-cell{cursor:pointer}
 button.df-qov-cell:hover{border-color:#c9d7e6;background:#fff;color:#1d4b78}
 button.df-qov-cell:focus-visible{outline:2px solid #1d4b78;outline-offset:1px}
 .df-qov-cell.work{border-color:#e9c46a;background:#fff6e3;color:#9a6200;font-weight:600}
+.df-qov-cell.work em{color:#9a6200}
 .df-qov-cell i{font-style:normal;font-size:12px}
 .df-qov-none{color:#c3cad3}
-.df-qov-empty,.df-qov-message{padding:18px 24px;margin:0;color:#5d6b7a;font-size:13px}
-.df-qov-shortcuts{margin:0 0 8px;color:#8b97a5;font-size:12px;font-weight:600}
+.df-qov-empty,.df-qov-message{padding:18px 20px!important;margin:0;color:#5d6b7a;font-size:13px}
+.df-qov-popup{width:min(680px,calc(100vw - 32px));max-height:min(80vh,720px);padding:0;border:1px solid #d5dde6;border-radius:10px;color:#18222e;font-size:14px;overflow:hidden}
+.df-qov-popup::backdrop{background:rgba(24,34,46,.38)}
+.df-qov-popup[open]{display:flex;flex-direction:column}
+.df-qov-popup header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 20px 12px}
+.df-qov-popup h3{margin:0;font-size:17px;font-weight:700;letter-spacing:-.01em}
+.df-qov-popup header p{margin:4px 0 0;color:#5d6b7a;font-size:12.5px}
+.df-qov-popup .df-qov-table{overflow:auto;flex:1}
+.df-qov-popup footer{display:flex;justify-content:flex-end;padding:12px 20px;border-top:1px solid #e2e7ed}
+.df-qov-popup button{height:32px;padding:0 12px;border:1px solid #d5dde6;border-radius:6px;background:#fff;color:#18222e;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.df-qov-popup footer button{border-color:#1d4b78;background:#1d4b78;color:#fff}
+.df-qov-popup button:focus-visible{outline:2px solid #1d4b78;outline-offset:2px}
 @media (max-width:700px){.df-qov-head{flex-direction:column;align-items:stretch}.df-qov-head input{width:100%}}
-@media print{.df-qov{display:none}}
-#dfQualityOverview th,#dfQualityOverview td{text-align:left!important;border-left:0!important;border-right:0!important;vertical-align:middle;line-height:1.4}
-#dfQualityOverview td{height:38px!important;padding-top:0!important;padding-bottom:0!important}
-#dfQualityOverview .df-qov-group td{height:30px!important}
-#dfQualityOverview table{border:0!important;box-shadow:none!important;border-radius:0!important;margin:0!important}
+#dfQualityOverview button.df-qov-cell,#dfQualityOverview span.df-qov-cell{min-height:0!important;height:auto!important;padding:3px 8px!important;border:1px solid transparent!important;border-radius:5px!important;background:none!important;box-shadow:none!important;font-weight:400;line-height:1.4}
+#dfQualityOverview button.df-qov-cell:hover{border-color:#c9d7e6!important;background:#fff!important;color:#1d4b78}
+#dfQualityOverview .df-qov-cell.work{border-color:#e9c46a!important;background:#fff6e3!important;color:#9a6200;font-weight:600}
+#dfQualityOverview td{height:38px!important}
+.df-qov-popup table{min-width:0!important;table-layout:auto}
+.df-qov-popup{margin:auto}
