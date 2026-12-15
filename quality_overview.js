@@ -1,4 +1,4 @@
-/* v120.47 · 품질문서 한눈에 보기 (품질문서 총괄관리 안의 탭). 기존 문서·개정·결재 자료를 읽기만 한다. */
+/* v120.51 · 품질문서 한눈에 보기 (품질문서 총괄관리 안의 탭). 기존 문서·개정·결재 자료를 읽기만 한다. */
 (function(){'use strict';
  const KINDS=[['manual','매뉴얼'],['procedure','절차서'],['instruction','지침서']];
  const NUMBER={1:'1.1',2:'2.1',3:'2.2',4:'2.3',5:'2.4',6:'2.5',7:'2.6',8:'2.7',9:'2.8',10:'2.9',11:'2.10',12:'3.1',13:'3.2',14:'3.3',15:'3.4',16:'3.5',17:'3.6',18:'3.7',19:'3.8',20:'3.9'};
@@ -33,13 +33,13 @@
   for(let i=0;i<list.length;i+=6){
    const part=await Promise.all(list.slice(i,i+6).map(x=>safe(api.rpc('df_qw_current',{p_key:x.doc_key}))));
    for(const r of part){
-    if(!r?.doc_key)return null;
+    if(!r?.doc_key){out.partial=true;continue;} // 못 읽은 문서는 건너뛰고 다음에 다시 읽는다
     const text=[...(Array.isArray(r.payload?.sections)?r.payload.sections:[])].map(x=>String(x?.html||'')).join(' ').replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/g,' ');
     out.refs[r.doc_key]=[...new Set([...text.matchAll(/Q(?:M|P|I|PF|IF) ?- ?\d{2}(?:-\d{2})?/g)].map(m=>m[0].replace(/ /g,'')))].sort();
     if(/-00$/.test(r.doc_key))out.dates[r.doc_key]=[...new Set([...text.matchAll(/(20\d{2})[.\-] ?(\d{1,2})[.\-] ?(\d{1,2})/g)].map(m=>m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0')))].sort();
    }
   }
-  try{localStorage.setItem(TEXT_KEY,JSON.stringify(out));}catch(_){}
+  if(!out.partial)try{localStorage.setItem(TEXT_KEY,JSON.stringify(out));}catch(_){}
   return out;
  }
  async function checkDrafts(api,actor,drafts){
@@ -175,8 +175,8 @@
   const mismatches=rows().filter(r=>r.mismatch),notes=[...S.notes,...mismatches.map(r=>r.number+' '+r.title+': '+r.mismatch)],formCount=new Set(rows().flatMap(r=>r.forms.map(f=>f.code))).size;
   const active=document.activeElement?.id==='dfQovSearch',caret=active?document.activeElement.selectionStart:null;
   el.innerHTML='<div class="df-qov-head"><div class="df-qov-counts"><span><b>'+count('manual')+'</b>매뉴얼</span><span><b>'+count('procedure')+'</b>절차서</span><span><b>'+count('instruction')+'</b>지침서</span><span><b>'+formCount+'</b>서식</span>'+(working?'<span class="work"><b>'+working+'</b>개정 진행 중</span>':'')+'</div>'+
-   '<input id="dfQovSearch" type="search" placeholder="문서번호 · 제목 검색" value="'+esc(S.query)+'" aria-label="품질문서 검색"></div>'+
-   (notes.length?'<details class="df-qov-notes"><summary>확인 필요 '+notes.length+'건</summary><ul>'+notes.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul>'+(window.DFQualityFix2026?.allowed?.()?'<p class="df-qov-notes-action"><button type="button" data-qov-fix>번호 · 개정번호 정정 미리보기</button></p>':'')+'</details>':'')+
+   '<div class="df-qov-tools">'+(window.DFQualityFix2026?.allowed?.()?'<button type="button" class="df-qov-fix" data-qov-fix>번호 · 개정번호 정정</button>':'')+'<input id="dfQovSearch" type="search" placeholder="문서번호 · 제목 검색" value="'+esc(S.query)+'" aria-label="품질문서 검색"></div></div>'+
+   (notes.length?'<details class="df-qov-notes"><summary>확인 필요 '+notes.length+'건</summary><ul>'+notes.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'')+
    '<div class="df-qov-table"><table><thead><tr><th>장</th><th>제목</th><th>매뉴얼</th><th>절차서</th><th>지침서</th><th>서식</th><th>최근 개정</th></tr></thead><tbody id="dfQovBody"></tbody></table></div>';
   renderRows();
   if(active){const input=document.getElementById('dfQovSearch');input?.focus();try{input.setSelectionRange(caret,caret);}catch(_){}}
