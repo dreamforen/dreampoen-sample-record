@@ -45,18 +45,16 @@
   if(typeof recalc==='function')recalc();
   const o=collect(),f=o.fields||{},c=calcCore(),at=id=>text(document.getElementById(id)?.textContent);
   const receiptNo=text(f.receiptNo);if(!receiptNo)throw Error('접수번호가 없습니다. 접수번호를 입력한 뒤 보내 주세요.');
-  const date=isoDate(f.measureDate),avgOrifice=num(at('avgOrifice'));
-  const im=typeof dustIsoModel==='function'?dustIsoModel(c,avgOrifice??NaN):null;
-  const liters=c.sums?.volume,minutes=c.sums?.time,items=[];
-  const standard=im&&liters>0&&im.Tm>0&&im.pm>0?liters/1000*273/im.Tm*im.pm/760:NaN;
-  const particle={vol:fixed(standard,4),volUnit:'SM3',flow:liters>0&&minutes>0?fixed(liters/minutes,1):'',flowUnit:'L-MIN',start:clock(f.particleStart),end:clock(f.particleEnd)};
-  const type=o.recordType||'dust';
-  if((type==='dust'||type==='combo')&&liters>0)items.push({name:'먼지',...particle});
-  if((type==='metal'||type==='combo')&&liters>0)for(const name of o.metalItems||[])items.push({name:text(name),...particle});
+  const date=isoDate(f.measureDate);
+  // 항목별로는 채취 시작·종료 시간만 보낸다. (시료채취량·흡인속도는 측정인에서 입력하지 않는 칸)
+  const items=[],type=o.recordType||'dust',particle={start:clock(f.particleStart),end:clock(f.particleEnd)};
+  if(particle.start||particle.end){
+   if(type==='dust'||type==='combo')items.push({name:'먼지',...particle});
+   if(type==='metal'||type==='combo')for(const name of o.metalItems||[])items.push({name:text(name),...particle});
+  }
   for(const g of o.gasRows||[]){
-   if(!text(g.item))continue;
-   const vs=typeof dfV103GasStandardVs==='function'?dfV103GasStandardVs({data:o,fields:f},g.item):null;
-   items.push({name:text(g.item),vol:Number.isFinite(vs)?fixed(vs,2):'',volUnit:'L',flow:text(g.flow),flowUnit:'L-MIN',start:clock(g.start),end:clock(g.end)});
+   const item={name:text(g.item),start:clock(g.start),end:clock(g.end)};
+   if(item.name&&(item.start||item.end))items.push(item);
   }
   const operation=await templateOperation(f);
   return {v:1,kind:'sample',id:'sample:'+receiptNo,receiptNo,company:text(f.company),facility:text(f.facility),measureDate:date,sentAt:new Date().toISOString(),
@@ -76,7 +74,7 @@
    ['산소농도 (표준 / 실측)',(g.basisO2||'—')+' / '+(g.o2?g.o2+' %':'—')],
    ['유량 (보정 전 / 후)',(g.flowBefore||'—')+' / '+(g.flowAfter||'—')+' Sm³/분'],
    ['수분량 · 온도 · 유속',need(join([g.moisture&&g.moisture+' %',g.temp&&g.temp+' ℃',g.velocity&&g.velocity+' m/s']),'측정값')],
-   ['항목별 채취량 · 시간',s.items.length?s.items.map(i=>i.name+' '+(i.vol?i.vol+(i.volUnit==='SM3'?' Sm³':' L'):'채취량 없음')+(i.start||i.end?' · '+i.start+'~'+i.end:'')).join('\n'):{missing:'채취량이 입력된 항목이 없습니다'}],
+   ['항목별 채취 시간',s.items.length?s.items.map(i=>i.name+' '+i.start+'~'+i.end).join('\n'):{missing:'채취 시간이 입력된 항목이 없습니다'}],
    ['배출시설 가동상황',s.operation.length?s.operation.map(r=>join([r.facility,r.fuel&&'연료 '+r.fuel,r.production&&'생산 '+r.production,r.incinerate&&'소각 '+r.incinerate,r.raw&&'원료 '+r.raw,r.kind,r.unit])).join('\n'):{missing:s.operationNote||'값 없음 (측정인에서 직접 입력)'}]
   ];
  }
