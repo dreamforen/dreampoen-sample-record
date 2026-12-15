@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "드림포이엔 측정인 도우미",
+  "version": "1.0.1",
+  "description": "드림포이엔 통합관리 웹에서 보낸 기록을 측정인(환경측정분석 정보관리시스템) 입력 칸에 채워 줍니다. 저장은 직접 누릅니다.",
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://dreamforen.github.io/dreampoen-sample-record/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://xn--lu5b7kx8m.kr/*", "https://www.xn--lu5b7kx8m.kr/*"],
+      "js": ["fill.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://xn--lu5b7kx8m.kr/*", "https://www.xn--lu5b7kx8m.kr/*"],
+      "js": ["panel.js"],
+      "css": ["panel.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
