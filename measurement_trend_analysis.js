@@ -30,7 +30,7 @@
     return {basis:basis.basis, basisLabel:typeof correction === 'boolean' ? '분석서 · ' + basis.basisLabel : '분석서 기재값', standardOxygen:basis.standardOxygen};
   }
 
-  function buildRows(sources, {model = global.DFMeasurementTrendModel, companyIdAliases = [], facilities = [], reports = [], isRetired, onWarning} = {}) {
+  function buildRows(sources, {model = global.DFMeasurementTrendModel, companyIdAliases = [], facilities = [], reports = [], reportRows = [], isRetired, onWarning} = {}) {
     const writer = global.DF_REPORT_WRITER;
     if (!sources?.length) return [];
     if (!writer?.additionalAnalysisRows || !model) {
@@ -46,6 +46,8 @@
       const receipt = text(report.source_receipt_no || report.form_data?.receipt_no || report.report_no);
       if (receipt) parents.set(receipt,parents.has(receipt) ? null : report);
     }
+    // v120.58: 성적서가 있는 접수 건도 분석 입력값을 읽되, 성적서에 이미 값이 있는 항목은 건너뛴다.
+    const reported = new Set(reportRows.map(row => text(row.receipt) + '\u0000' + text(row.item)));
     const rows = [];
     let invalid = 0;
     for (const source of sources) {
@@ -56,7 +58,8 @@
       const companyId = text(source.trend_resolved_company_id), facilityId = text(source.trend_resolved_facility_id);
       const measured = model.date(source.trend_source_date);
       if (!aliases.has(companyId) || !facilityId || !measured || !receipt || usedReceipts.has(receipt)) continue;
-      if (!canUseSource(source,parents,isRetired)) continue;
+      const fill = source.trend_fill_only === true;
+      if (!fill && !canUseSource(source,parents,isRetired)) continue;
       if (text(fields.receiptNo) && text(fields.receiptNo) !== receipt) {invalid++;continue;}
       const labId = text(lab.recordId), ids = [rec.id,rec._dfOriginalRecordId].map(text).filter(Boolean);
       if (labId && ids.length && !ids.some(id => labId === id || labId.startsWith(id + '__'))) {invalid++;continue;}
@@ -72,6 +75,7 @@
         if (!displayValue) return;
         const parts = model.itemParts(result);
         if (!parts.item) return;
+        if (fill && reported.has(receipt + '\u0000' + parts.item)) return;
         rows.push({
           id:'analysis:' + JSON.stringify([companyId,receipt,facilityId,parts.item,parts.unit]),
           sourceOnly:true, reportId:null, reportNo:'', receipt, date:measured, sourceDate:measured, dateMismatch:false,

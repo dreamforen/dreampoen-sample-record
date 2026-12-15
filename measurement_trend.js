@@ -252,7 +252,7 @@
    let analyzed=[],analysisWarning='';
    try{
     analyzed=window.DFMeasurementTrendAnalysis.buildRows(loaded.sources||[],{
-     ...scope,model:model(),reports:loaded.reports,onWarning:message=>{analysisWarning=message;}
+     ...scope,model:model(),reports:loaded.reports,reportRows:saved,onWarning:message=>{analysisWarning=message;}
     });
    }catch(error){analysisWarning=error.message||'연결된 분석값을 불러오지 못했습니다.';}
    const originals=saved.concat(analyzed).filter(row=>(!range.from||row.date>=range.from)&&(!range.to||row.date<=range.to));
@@ -812,7 +812,7 @@
   root.querySelector('#mtReportOpen').addEventListener('click',()=>{
    if(!boardCurrent(b)||!b.loaded)return;
    if(!window.DFMeasurementTrendReport){window.alert('결과보고 기능을 불러오지 못했습니다. 새로고침해주세요.');return;}
-   window.DFMeasurementTrendReport.open({sites:b.sites,targets:b.targets,client:b.client,owner:b.owner,can,isCurrent:()=>boardCurrent(b),selectedId:b.selectedId,year:b.year});
+   window.DFMeasurementTrendReport.open({sites:b.sites,targets:b.targets,client:b.client,owner:b.owner,can,canEdit:()=>canManage(b),isCurrent:()=>boardCurrent(b),selectedId:b.selectedId,year:b.year});
   });
   root.querySelector('#mtBoardStatus').addEventListener('click',event=>{if(event.target.closest('[data-mt-retry]')&&boardCurrent(b))void loadSites(b);});
   root.querySelector('#mtBoardYear').addEventListener('change',event=>{

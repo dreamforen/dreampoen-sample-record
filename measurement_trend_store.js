@@ -460,10 +460,17 @@
             detailSources.set(key,src);shells.set(key,row.id);
           }
         }catch(error){optionalFailure(error);warnings.push('생성 파일에 저장된 입력값을 확인하지 못했습니다.');}
+        // v120.58: 성적서 완료 여부와 관계없이, 접수 건에 분석 입력값이 있으면 함께 읽는다.
+        // 성적서에 값이 적힌 항목은 성적서 값이 그대로 쓰이고, 값이 없는 항목만 분석값으로 채운다.
+        const fills=new Set();
+        for(const [key,src] of byReceipt){
+          if(detailSources.has(key)||!src?.trend_resolved_facility_id||src.trend_history_only)continue;
+          detailSources.set(key,src);fills.add(key);
+        }
         try{
           if(detailSources.size){
             sources=await global.DFMeasurementTrendSources.read({client,guard:()=>requireIncluded(verified.company),byReceipt:detailSources});
-            for(const source of sources){const id=shells.get(text(source.receipt_no));if(id)source.trend_empty_report_id=id;}
+            for(const source of sources){const key=text(source.receipt_no),id=shells.get(key);if(id)source.trend_empty_report_id=id;if(fills.has(key))source.trend_fill_only=true;}
           }
         }catch(error){optionalFailure(error);warnings.push('원본 분석 입력값을 불러오지 못했습니다.');}
       }
