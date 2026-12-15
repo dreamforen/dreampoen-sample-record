@@ -2054,6 +2054,8 @@ function importDfenLegacyXlsm(wb){
   f.windSpeed=cleanLegacyNumber(txt('P17')||xlsxText(ws,'Y10'));
   f.pitot=cleanLegacyNumber(txt('G15')||xlsxText(ws,'S4'))||'0.83';
   f.nozzleCm=cleanLegacyNumber(txt('G17')||xlsxText(ws,'E8'));
+  // 개정 양식(전압 칸 있음)은 노즐 직경을 mm로 적는다. 웹 저장 값은 cm.
+  if(String(txt('I17')).trim()==='mm'&&Number.isFinite(Number(f.nozzleCm))&&f.nozzleCm!=='')f.nozzleCm=String(Math.round(Number(f.nozzleCm)*100)/1000);
   f.filterNo=txt('P10')||xlsxText(ws,'R13');
   f.meterBefore=cleanLegacyNumber(txt('P20')||xlsxText(ws,'Y13'));
   data.leak=txt('Q20')||xlsxText(ws,'O11')||'적합';
@@ -2122,7 +2124,23 @@ function importDfenLegacyXlsm(wb){
   f.particleStart=tval('G29');
   f.particleEnd=tval('I29');
   data.points=[];
-  if(form){
+  const newFormLayout=!!form&&/전압/.test(String(txt('H30'))); // 개정 양식: H열 전압, 나머지는 한 칸씩 오른쪽
+  if(form&&newFormLayout){
+    for(let r=32;r<=36;r++){
+      const point=txt(`E${r}`),cols=['F','G','H','I','J','L','M','N','O','P','Q'];
+      if(!point&&!cols.some(col=>String(txt(`${col}${r}`)).trim()!==''))continue;
+      if(point && !/^\d+$/.test(String(point).trim()))continue;
+      const row={
+        time:cleanLegacyNumber(txt(`F${r}`)),temp:cleanLegacyOneDecimal(txt(`G${r}`)),
+        static:cleanLegacyNumber(txt(`I${r}`)),dynamic:cleanLegacyNumber(txt(`J${r}`)),
+        vacuum:cleanLegacyNumber(txt(`L${r}`)),holder:cleanLegacyOneDecimal(raw(`M${r}`)??txt(`M${r}`)),
+        meterIn:cleanLegacyNumber(txt(`N${r}`)),meterOut:cleanLegacyNumber(txt(`O${r}`)),
+        impinger:cleanLegacyNumber(txt(`P${r}`)),volume:cleanLegacyNumber(txt(`Q${r}`))
+      };
+      const total=cleanLegacyNumber(txt(`H${r}`));if(String(total).trim()!=='')row.total=total;
+      data.points.push(row);
+    }
+  }else if(form){
     for(let r=32;r<=36;r++){
       const point=txt(`E${r}`);
       const vals=[txt(`F${r}`),txt(`G${r}`),txt(`H${r}`),txt(`I${r}`),txt(`K${r}`),txt(`L${r}`),txt(`M${r}`),txt(`N${r}`),txt(`O${r}`),txt(`P${r}`)];
@@ -2433,7 +2451,7 @@ function setXmlCell(doc,ref,value,kind='auto'){
   c.setAttribute('t','inlineStr');
   const is=xmlChild(c,'is',ns),t=xmlChild(is,'t',ns);t.textContent=String(val);return true;
 }
-async function formatParticleExcelDecimals(zip,formDoc){
+async function formatParticleExcelDecimals(zip,formDoc,columns=['G','H','I','J','K']){
   // Export-only: preserve numeric values and each cell's borders/fonts/alignment.
   // Clone shared styles so unrelated columns using the same style are unchanged.
   const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -2453,7 +2471,7 @@ async function formatParticleExcelDecimals(zip,formDoc){
   }
   formats.setAttribute('count',String(formats.children.length));
   const formatId=format.getAttribute('numFmtId'),styles=new Map();
-  for(const row of [32,33,34,35,36,38])for(const column of ['G','H','I','J','K']){
+  for(const row of [32,33,34,35,36,38])for(const column of columns){
     const cell=findXmlCell(formDoc,`${column}${row}`);if(!cell)continue;
     const originalId=Number(cell.getAttribute('s')||0),original=xfs.children[originalId];
     if(!original)throw new Error('Excel 측정조건 셀 서식을 확인할 수 없습니다.');
@@ -2601,9 +2619,22 @@ function clearVisibleRefErrors(doc){
 function dfBase64ToUint8Array(b64){
   const bin=atob(b64),out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out;
 }
-async function dfLoadRecordTemplateBytes(){
+async function dfLoadRecordTemplateBytes(layout){
   // v120.37.19.1: 같은 파일명에 남은 CDN/브라우저 캐시를 피하도록 새 양식은
   // 고유 파일명을 먼저 읽는다. 배포 위치가 달라도 동작하도록 기존 경로도 순서대로 확인한다.
+  // v120.50: 개정 기준(2026) 기록은 전압 칸이 있는 새 양식을 쓴다. 새 양식을 못 읽으면 기존 양식으로 내보낸다.
+  window.DF_RECORD_TEMPLATE_LAYOUT='legacy';
+  if(layout==='2026'){
+    for(const url of ['./dreampoen_record_template_2026.xlsm?v=1205001','./assets/dreampoen_record_template_2026.xlsm?v=1205001']){
+      try{
+        const resp=await fetch(url,{cache:'no-store',credentials:'same-origin'});
+        if(!resp.ok)continue;
+        const bytes=new Uint8Array(await resp.arrayBuffer());
+        if(bytes.length>10000&&bytes[0]===0x50&&bytes[1]===0x4b){window.DF_RECORD_TEMPLATE_SOURCE=url;window.DF_RECORD_TEMPLATE_LAYOUT='2026';return bytes;}
+      }catch(e){console.warn('template 2026 fetch retry',url,e)}
+    }
+    console.warn('[DREAMFOREN] 2026 기록지 양식을 찾지 못해 기존 양식으로 내보냅니다.');
+  }
   const templateCandidates=[
     './dreampoen_record_template_v12037191.xlsm?v=120371910',
     './assets/dreampoen_record_template_v12037191.xlsm?v=120371910',
@@ -2633,7 +2664,8 @@ async function exactTemplateExcelExport(options={}){
   // v108: 현재 유형의 측정점 그림을 Excel 추출 직전에 최신 상태로 확정한다.
   updateTraverseAndRows();
   recalc();
-  const zip=await JSZip.loadAsync(await dfLoadRecordTemplateBytes());
+  const zip=await JSZip.loadAsync(await dfLoadRecordTemplateBytes(dustCalcStd()));
+  const newForm=window.DF_RECORD_TEMPLATE_LAYOUT==='2026'; // 전압 칸이 있는 개정 양식
   const parser=new DOMParser(),serializer=new XMLSerializer();
   const wbDoc=parser.parseFromString(await zip.file('xl/workbook.xml').async('text'),'application/xml');
   const relDoc=parser.parseFromString(await zip.file('xl/_rels/workbook.xml.rels').async('text'),'application/xml');
@@ -2705,12 +2737,13 @@ async function exactTemplateExcelExport(options={}){
 
   F('G10',numOrBlank($('#o2Avg').textContent),'number');F('I10','%');
   F('G11',numOrBlank($('#co2Avg').textContent),'number');F('I11','%');
-  F('G12',numOrBlank($('#avgOrifice').textContent),'number');
+  F('G12',newForm?numOrBlank(orificeCoeff()):numOrBlank($('#avgOrifice').textContent),'number'); // 개정 양식: 오리피스미터계수 ΔH@
   F('G13',numOrBlank($('#kFactor').textContent),'number');
   F('G14',numOrBlank($('#rIso').textContent),'number');F('I14','%');
   F('G15',numOrBlank(f.pitot),'number');
   F('G16',numOrBlank($('#equipmentOrifice').textContent),'number');
-  F('G17',numOrBlank(f.nozzleCm),'number');F('I17','cm');
+  if(newForm){const cm=parseFloat(f.nozzleCm);F('G17',Number.isFinite(cm)?Math.round(cm*1000)/100:'','number');F('I17','mm');}
+  else{F('G17',numOrBlank(f.nozzleCm),'number');F('I17','cm');}
   if(f.stackShape==='round'){
     // 원형: 위쪽 원형 내경 값 + 단위 m
     F('G18',numOrBlank(f.diameter),'number');
@@ -2777,15 +2810,24 @@ async function exactTemplateExcelExport(options={}){
   F('G29',excelTimeSerial(f.particleStart),'time');F('I29',excelTimeSerial(f.particleEnd),'time');
   for(let i=0;i<5;i++){
     const p=pts[i]||{},rr=32+i;
+    const orifice=Number.isFinite(pointOrifice(i,c))?pointOrifice(i,c):'';
+    if(newForm){ // 개정 양식: H열에 전압이 들어가고 나머지는 오른쪽으로 한 칸씩
+      const ps=parseFloat(p.static),pv=parseFloat(p.dynamic),pt=String(p.total??'').trim()!==''?p.total:(Number.isFinite(ps)&&Number.isFinite(pv)?Math.round((ps+pv)*100)/100:'');
+      F(`F${rr}`,numOrBlank(p.time),'number');F(`G${rr}`,numOrBlank(p.temp),'number');F(`H${rr}`,numOrBlank(pt),'number');F(`I${rr}`,numOrBlank(p.static),'number');
+      F(`J${rr}`,numOrBlank(p.dynamic),'number');F(`K${rr}`,orifice,'number');
+      F(`L${rr}`,numOrBlank(p.vacuum),'number');F(`M${rr}`,numOrBlank(p.holder),'number');F(`N${rr}`,numOrBlank(p.meterIn),'number');
+      F(`O${rr}`,numOrBlank(p.meterOut),'number');F(`P${rr}`,numOrBlank(p.impinger),'number');F(`Q${rr}`,numOrBlank(p.volume),'number');
+      continue;
+    }
     F(`F${rr}`,numOrBlank(p.time),'number');F(`G${rr}`,numOrBlank(p.temp),'number');F(`H${rr}`,numOrBlank(p.static),'number');
-    F(`I${rr}`,numOrBlank(p.dynamic),'number');F(`J${rr}`,Number.isFinite(pointOrifice(i,c))?pointOrifice(i,c):'','number');
+    F(`I${rr}`,numOrBlank(p.dynamic),'number');F(`J${rr}`,orifice,'number');
     F(`K${rr}`,numOrBlank(p.vacuum),'number');F(`L${rr}`,numOrBlank(p.holder),'number');F(`M${rr}`,numOrBlank(p.meterIn),'number');
     F(`N${rr}`,numOrBlank(p.meterOut),'number');F(`O${rr}`,numOrBlank(p.impinger),'number');F(`P${rr}`,numOrBlank(p.volume),'number');
   }
-  F('F37',numOrBlank($('#sumTime').textContent),'number');F('P37',numOrBlank($('#sumVolume').textContent),'number');
-  F('G38',numOrBlank($('#avgTemp').textContent),'number');F('H38',numOrBlank($('#avgStatic').textContent),'number');F('I38',numOrBlank($('#avgDynamic').textContent),'number');
-  F('J38',numOrBlank($('#avgOrifice').textContent),'number');F('K38',numOrBlank($('#avgVacuum').textContent),'number');F('L38',numOrBlank($('#avgHolder').textContent),'number');
-  F('M38',numOrBlank($('#avgMeterIn').textContent),'number');F('N38',numOrBlank($('#avgMeterOut').textContent),'number');F('O38',numOrBlank($('#avgImpinger').textContent),'number');
+  {const T=id=>numOrBlank($('#'+id).textContent),put=(refs,ids)=>refs.forEach((ref,i)=>F(ref,T(ids[i]),'number'));
+   F('F37',T('sumTime'),'number');F(newForm?'Q37':'P37',T('sumVolume'),'number');
+   if(newForm)put(['G38','H38','I38','J38','K38','L38','M38','N38','O38','P38'],['avgTemp','avgTotal','avgStatic','avgDynamic','avgOrifice','avgVacuum','avgHolder','avgMeterIn','avgMeterOut','avgImpinger']);
+   else put(['G38','H38','I38','J38','K38','L38','M38','N38','O38'],['avgTemp','avgStatic','avgDynamic','avgOrifice','avgVacuum','avgHolder','avgMeterIn','avgMeterOut','avgImpinger']);}
   for(let i=0;i<18;i++){
     const g=gases[i]||{},left=i<9,rr=42+(i%9),cols=left?['F','G','H','I','J','K']:['M','N','O','P','Q','R'];
     F(`${cols[0]}${rr}`,g.item||'');F(`${cols[1]}${rr}`,numOrBlank(g.flow),'number');F(`${cols[2]}${rr}`,numOrBlank(g.pressure),'number');
@@ -2823,7 +2865,7 @@ async function exactTemplateExcelExport(options={}){
   // 템플릿에 남아 있던 #REF! 오류 캐시/수식은 출력본에서 보이지 않게 제거
   clearVisibleRefErrors(formDoc);
   clearVisibleRefErrors(calcDoc);
-  await formatParticleExcelDecimals(zip,formDoc);
+  await formatParticleExcelDecimals(zip,formDoc,newForm?['G','H','I','J','K','L']:['G','H','I','J','K']);
   // 기록지는 본문 표의 식별정보를 사용하며 별도 머리말은 추가하지 않는다.
   zip.file(formPath,serializer.serializeToString(formDoc));
 
