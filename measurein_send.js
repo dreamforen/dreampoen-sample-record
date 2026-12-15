@@ -86,7 +86,7 @@
   const form=current.form,receiptNo=text(form.receipt_no||current.receiptNo);
   if(!receiptNo)throw Error('성적서에 접수번호가 없습니다.');
   const dates=[...text(form.analysis_period).matchAll(/(\d{4})\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})/g)].map(m=>m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'));
-  const analysts=text(form.analysis_engineer).split(/[,，·/\s]+/).map(text).filter(Boolean);
+  const analysts=text(form.analyst||form.analysis_engineer).replace(/\((?:서명|인)\)/g,' ').split(/[,，·/\s]+/).map(text).filter(Boolean);
   const noO2=!text(form.sampling?.standard_oxygen);
   const results=(form.results||[]).map(r=>{
    const label=text(r.item),unit=(label.match(/\(([^()]*)\)\s*$/)||[])[1]||text(r.unit),name=label.replace(/\([^()]*\)\s*$/,'').trim();
