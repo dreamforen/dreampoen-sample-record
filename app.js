@@ -1687,6 +1687,14 @@ $('#btnNew').onclick=()=>{
   renderTodayRecords();
 };
 $('#btnRestoreBackup').onclick=restoreBackup;
+// 초기화: 지금 화면에 적은 내용과 임시 초안만 비운다. 저장된 기록은 건드리지 않는다.
+$('#btnClearForm').onclick=()=>{
+  if(!confirm('지금 화면에 적은 내용을 모두 지우고 새로 시작할까요?\n이미 저장한 기록은 지워지지 않습니다.'))return;
+  const date=$('#measureDate')?.value||dfLocalDateKey();
+  makeFreshRecord(false); // 빈 양식 + 이전 기록에서 이어받는 적산유량계 '채취 전' 값
+  if($('#measureDate')&&!$('#measureDate').value){$('#measureDate').value=date;recalc();}
+  $('#saveStatus').textContent='화면을 비웠습니다. 새 기록 작성 중';
+};
 $('#btnReset').onclick=()=>{
   if(!confirm('현재 폼과 저장된 모든 시료채취기록을 삭제할까요?\n이 작업은 되돌릴 수 없습니다.'))return;
   writeRecordStore([]);
