@@ -15,30 +15,49 @@
 
  // ── 시료채취기록지에서 값 모으기 (화면에 보이는 계산 결과를 그대로 쓴다)
  function operationFromTemplate(cells){
-  // 성적서 한글 원본의 '시설가동상황' 구역: 제목 칸 바로 아래 칸들이 값이다. 칸 번호는 r(행)c(열).
+  // 성적서 한글 원본의 '시설가동상황' 구역. 칸 번호는 r(행)c(열). 제목 칸 아래(없으면 오른쪽) 칸이 값이다.
   const list=(cells||[]).map(c=>{const m=/r(\d+)c(\d+)$/.exec(text(c.cellId));return m?{row:+m[1],col:+m[2],value:text(c.value)}:null;}).filter(Boolean);
-  const key=v=>v.replace(/[\s·()]/g,'');
-  const labels={배출시설명칭:'facility',연료사용량:'fuel',제품생산량:'production',소각량:'incinerate',원료투입량:'raw',종류:'kind',단위:'unit'};
-  const columns={};let headRow=-1;
-  for(const cell of list){const name=labels[key(cell.value)];if(name&&!columns[name]){columns[name]=cell;headRow=Math.max(headRow,cell.row);}}
-  if(!Object.keys(columns).length)return [];
-  const rows=[...new Set(list.filter(c=>c.row>headRow).map(c=>c.row))].sort((a,b)=>a-b),out=[];
-  for(const row of rows){
-   const item={};
-   for(const [name,head] of Object.entries(columns)){const cell=list.find(c=>c.row===row&&c.col===head.col);if(cell&&cell.value&&!labels[key(cell.value)]&&!/^[-–—~\s]*$/.test(cell.value))item[name]=cell.value;}
-   if(Object.keys(item).length)out.push(item);
+  const kind=v=>{const k=v.replace(/\([^)]*\)/g,'').replace(/[\s·.:：]/g,'');
+   if(!k||/가동상황/.test(k))return k?'title':'';
+   if(/방지시설/.test(k))return 'prevention';
+   if(/배출시설|시설명/.test(k))return 'facility';
+   if(/연료/.test(k))return 'fuel';if(/제품|생산/.test(k))return 'production';if(/소각/.test(k))return 'incinerate';if(/원료/.test(k))return 'raw';
+   if(k==='종류')return 'kind';if(k==='단위')return 'unit';return '';};
+  const empty=v=>/^[-–—~\s]*$/.test(v),heads={};
+  for(const cell of list){const name=kind(cell.value);cell.kind=name;if(name&&name!=='title'&&name!=='prevention'&&!heads[name])heads[name]=cell;}
+  if(!Object.keys(heads).length)return [];
+  const byRow=new Map();
+  for(const [name,head] of Object.entries(heads)){
+   let values=list.filter(c=>c.col===head.col&&c.row>head.row&&!c.kind&&!empty(c.value));
+   let keyOf=c=>c.row;
+   if(!values.length){values=list.filter(c=>c.row===head.row&&c.col>head.col&&!c.kind&&!empty(c.value)).slice(0,1);keyOf=()=>head.row*1000;}
+   for(const cell of values){const k=keyOf(cell);if(!byRow.has(k))byRow.set(k,{});byRow.get(k)[name]=cell.value;}
   }
-  return out;
+  return [...byRow.entries()].sort((a,b)=>a[0]-b[0]).map(x=>x[1]).filter(x=>Object.keys(x).length);
  }
+ const TEMPLATE_TABLE='measurement_report_templates';
+ const nameKey=v=>text(v).normalize('NFKC').replace(/주식회사|\(주\)|㈜/g,'').replace(/[\s·.,()\-]/g,'').toLowerCase();
  async function templateOperation(fields){
-  const api=window.DF_REPORT_TEMPLATES;if(!api?.load||!api?.resolve)return {rows:[],note:'성적서 원본 기능을 찾지 못했습니다.'};
+  // 업체·시설에 연결된 성적서 원본(등록 정보)을 읽기만 한다. 원본 파일이나 등록 내용은 바꾸지 않는다.
+  const db=typeof dfSupabase!=='undefined'?dfSupabase:null;
+  if(!db)return {rows:[],note:'온라인 DB에 연결되어 있지 않아 성적서 원본을 읽지 못했습니다.'};
+  const columns='id,company_id,company_name,facility_id,facility_name,file_name,active,archived_at,mapping,updated_at';
+  let rows=[];
   try{
-   await api.load(fields.companyDbId?{id:fields.companyDbId}:null);
-   const row=api.resolve({fields});
-   if(!row)return {rows:[],note:'이 시설에 연결된 성적서 원본이 없습니다.'};
-   const rows=operationFromTemplate(row.mapping?.summary?.operation);
-   return {rows,note:rows.length?'':'성적서 원본의 시설가동상황 칸이 비어 있습니다.',file:text(row.file_name)};
+   const companyId=text(fields.companyDbId),companyName=text(fields.company);
+   if(companyId){const r=await db.from(TEMPLATE_TABLE).select(columns).eq('company_id',companyId);if(r.error)throw r.error;rows=r.data||[];}
+   if(!rows.length&&companyName){const r=await db.from(TEMPLATE_TABLE).select(columns).eq('company_name',companyName);if(r.error)throw r.error;rows=r.data||[];}
   }catch(error){return {rows:[],note:'성적서 원본을 읽지 못했습니다: '+text(error?.message||error)};}
+  rows=rows.filter(r=>r.active===true&&!r.archived_at);
+  if(!rows.length)return {rows:[],note:'이 업체에 등록된 성적서 원본이 없습니다.'};
+  const facilityId=text(fields.facilityDbId),facility=nameKey(fields.facility);
+  let hits=facilityId?rows.filter(r=>text(r.facility_id)===facilityId):[];
+  if(!hits.length&&facility)hits=rows.filter(r=>nameKey(r.facility_name)===facility);
+  if(!hits.length&&facility)hits=rows.filter(r=>{const k=nameKey(r.facility_name);return k&&(k.includes(facility)||facility.includes(k));});
+  if(!hits.length)return {rows:[],note:'이 시설에 연결된 성적서 원본을 찾지 못했습니다. 원본이 등록된 시설: '+rows.map(r=>text(r.facility_name)).filter(Boolean).join(', ')};
+  const row=hits.sort((a,b)=>text(b.updated_at).localeCompare(text(a.updated_at)))[0],cells=row.mapping?.summary?.operation||[];
+  const parsed=operationFromTemplate(cells),raw=cells.map(c=>text(c.value)).filter(Boolean).join(' | ').slice(0,200);
+  return {rows:parsed,file:text(row.file_name),note:parsed.length?'':(raw?'성적서 원본('+text(row.file_name)+')의 시설가동상황 칸을 해석하지 못했습니다. 원본 내용: '+raw:'성적서 원본('+text(row.file_name)+')에 시설가동상황 칸이 저장되어 있지 않습니다.')};
  }
  async function samplePayload(){
   if(typeof collect!=='function'||typeof calcCore!=='function')throw Error('시료채취기록지 화면에서만 보낼 수 있습니다.');
