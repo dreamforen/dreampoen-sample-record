@@ -761,6 +761,7 @@
  function updateManageButton(b){
   const btn=boardRoot()?.querySelector('#mtManageTargets');if(!btn)return;
   btn.hidden=!canManage(b);btn.disabled=!b.loaded||b.managing;
+  const report=boardRoot()?.querySelector('#mtReportOpen');if(report)report.disabled=!b.loaded||!b.sites.length;
  }
  async function openManagement(b){
   if(!canManage(b)||!b.loaded||b.managing)return;
@@ -802,11 +803,17 @@
   root.innerHTML='<div class="mt-board"><header class="mt-board-head"><h1>성적서 추이</h1></header>'+
    '<div class="mt-search-row"><label class="mt-board-year" for="mtBoardYear">관리연도<select id="mtBoardYear">'+years+'<option value="custom" hidden disabled>기간 지정</option></select></label>'+
    '<div class="mt-company-picker"><label for="mtBoardQuery">업체 검색</label><div class="mt-combobox"><input type="search" id="mtBoardQuery" role="combobox" maxlength="300" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="mtCompanyOptions" placeholder="상호·공장명·주소·사업자번호·담당자 검색"><div id="mtCompanyOptions" role="listbox" aria-label="업체 및 사업장" hidden></div></div></div>'+
-   '<button type="button" id="mtBoardReset">검색 초기화</button><button type="button" id="mtManageTargets" disabled>추이 대상 관리</button></div>'+
+   '<button type="button" id="mtBoardReset">검색 초기화</button><button type="button" id="mtReportOpen" disabled>결과보고</button><button type="button" id="mtManageTargets" disabled>추이 대상 관리</button></div>'+
    '<div id="mtBoardStatus" role="status" aria-live="polite"></div><div id="mtViewerHost"></div></div>';
   attachPicker(root);showEmptyBoard();updateManageButton(b);
   root.querySelector('#mtBoardReset').addEventListener('click',()=>{if(boardCurrent(b)&&canSwitchSite())clearSelection(b,true);});
   root.querySelector('#mtManageTargets').addEventListener('click',()=>void openManagement(b));
+  // 결과보고: 업체(여러 사업장)의 모든 설비·항목을 회차별로 한 장에 모아 본다. 자료는 읽기만 한다.
+  root.querySelector('#mtReportOpen').addEventListener('click',()=>{
+   if(!boardCurrent(b)||!b.loaded)return;
+   if(!window.DFMeasurementTrendReport){window.alert('결과보고 기능을 불러오지 못했습니다. 새로고침해주세요.');return;}
+   window.DFMeasurementTrendReport.open({sites:b.sites,targets:b.targets,client:b.client,owner:b.owner,can,isCurrent:()=>boardCurrent(b),selectedId:b.selectedId,year:b.year});
+  });
   root.querySelector('#mtBoardStatus').addEventListener('click',event=>{if(event.target.closest('[data-mt-retry]')&&boardCurrent(b))void loadSites(b);});
   root.querySelector('#mtBoardYear').addEventListener('change',event=>{
    if(!boardCurrent(b))return;
