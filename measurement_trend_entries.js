@@ -243,7 +243,68 @@
         guard(token,true);
       } finally {keys.forEach(key=>pending.delete(key));}
     }
-    return Object.freeze({load,rowKey,saveRow,addManual});
+    // v120.59: 직접 넣은 측정값(manual)의 값만 고치거나, 그 줄을 지운다. 성적서·분석서 값과 override 줄은 대상이 아니다.
+    function manualTarget(row) {
+      const key=targets.get(row)?.key, before=records.get(key);
+      if (!key || before?.entry_kind!=='manual') throw Error('직접 넣은 측정값만 고치거나 지울 수 있습니다.');
+      if (pending.has(key)) throw Error('이 값을 저장 중입니다.');
+      return {key,before};
+    }
+    const current=(site,key,token)=>request(client.from(TABLE).select(COLUMNS).eq('company_id',site).eq('entry_key',key).maybeSingle(),token);
+    async function updateManual(row, input) {
+      const token=epoch, site=company;
+      guard(token,true);
+      const {key,before}=manualTarget(row), value=bounded(input?.displayValue,100,'측정값',true);
+      if (value===before.value_text) return;
+      pending.add(key);
+      try {
+        let record,error;
+        try {
+          record=await request(client.from(TABLE).update({value_text:value}).eq('company_id',site).eq('entry_key',key)
+            .eq('entry_kind','manual').eq('revision',before.revision).select(COLUMNS).maybeSingle(),token);
+        } catch (err) { error=err; }
+        guard(token,true);
+        if (error?.code) throw error;
+        if (!record) {
+          // 응답을 못 받았거나 한 줄도 바뀌지 않았다. 서버의 현재 값을 보고 판단한다.
+          record=await current(site,key,token);
+          if (!record) throw Error('이미 지워진 값입니다. 화면을 다시 불러와 주세요.');
+          if (record.value_text!==value) {
+            if (error) throw error;
+            if (record.revision===before.revision) throw failure({code:'42501'});
+            throw Error('다른 사용자가 이 값을 바꿨습니다. 화면을 다시 불러와 확인해주세요.');
+          }
+        }
+        if (record.company_id!==site || record.entry_key!==key) throw failure();
+        records.set(key,record);
+      } finally {pending.delete(key);}
+    }
+    async function removeManual(row) {
+      const token=epoch, site=company;
+      guard(token,true);
+      const {key,before}=manualTarget(row);
+      pending.add(key);
+      try {
+        let removed,error;
+        try {
+          removed=await request(client.from(TABLE).delete().eq('company_id',site).eq('entry_key',key)
+            .eq('entry_kind','manual').eq('revision',before.revision).select('entry_key'),token);
+        } catch (err) { error=err; }
+        guard(token,true);
+        if (error?.code) throw error;
+        if (!Array.isArray(removed) || !removed.length) {
+          const still=await current(site,key,token);
+          if (still) {
+            if (error) throw error;
+            // 삭제 권한(정책)이 없으면 오류 없이 0줄이 지워진다.
+            if (still.revision===before.revision) throw failure({code:'42501'});
+            throw Error('다른 사용자가 이 값을 바꿨습니다. 화면을 다시 불러와 확인해주세요.');
+          }
+        }
+        records.delete(key);
+      } finally {pending.delete(key);}
+    }
+    return Object.freeze({load,rowKey,saveRow,addManual,updateManual,removeManual});
   }
   global.DFMeasurementTrendEntries=Object.freeze({create});
 })(typeof window==='undefined' ? globalThis : window);

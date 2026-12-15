@@ -790,6 +790,7 @@
       refreshFacilities({facility:active.facility});active.page=1;render();
      }
      finishSearch();message.textContent=b.warning;
+     window.DFMeasurementTrendReport?.setSites?.(b.sites);
     }
    });
   }catch(error){
@@ -800,11 +801,12 @@
   const root=boardRoot(),year=koreaYear();
   let years=option('','전체 연도',true);
   for(let y=year+2;y>=Math.min(2025,year-5);y--)years+=option(String(y),y+'년',false);
-  root.innerHTML='<div class="mt-board"><header class="mt-board-head"><h1>성적서 추이</h1></header>'+
+  // v120.59: 예전 검색 화면은 숨겨 두고(동작은 그대로), 결과보고를 이 페이지에 바로 표시한다.
+  root.innerHTML='<div class="mt-board"><div class="mt-legacy" hidden style="display:none"><header class="mt-board-head"><h1>성적서 추이</h1></header>'+
    '<div class="mt-search-row"><label class="mt-board-year" for="mtBoardYear">관리연도<select id="mtBoardYear">'+years+'<option value="custom" hidden disabled>기간 지정</option></select></label>'+
    '<div class="mt-company-picker"><label for="mtBoardQuery">업체 검색</label><div class="mt-combobox"><input type="search" id="mtBoardQuery" role="combobox" maxlength="300" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="mtCompanyOptions" placeholder="상호·공장명·주소·사업자번호·담당자 검색"><div id="mtCompanyOptions" role="listbox" aria-label="업체 및 사업장" hidden></div></div></div>'+
    '<button type="button" id="mtBoardReset">검색 초기화</button><button type="button" id="mtReportOpen" disabled>결과보고</button><button type="button" id="mtManageTargets" disabled>추이 대상 관리</button></div>'+
-   '<div id="mtBoardStatus" role="status" aria-live="polite"></div><div id="mtViewerHost"></div></div>';
+   '<div id="mtViewerHost"></div></div><div id="mtBoardStatus" role="status" aria-live="polite"></div><div id="mtReportHost"></div></div>';
   attachPicker(root);showEmptyBoard();updateManageButton(b);
   root.querySelector('#mtBoardReset').addEventListener('click',()=>{if(boardCurrent(b)&&canSwitchSite())clearSelection(b,true);});
   root.querySelector('#mtManageTargets').addEventListener('click',()=>void openManagement(b));
@@ -826,6 +828,14 @@
    byId('mtMode').value=year?'year':'all';if(year)byId('mtYear').value=year;
    periodControls();void query();
   });
+ }
+ function mountReport(b){
+  const host=boardRoot()?.querySelector('#mtReportHost');
+  if(!host||!boardCurrent(b)||!b.loaded)return;
+  const report=window.DFMeasurementTrendReport;
+  if(!report?.mount||!report.mount(host,{sites:b.sites,targets:b.targets,client:b.client,owner:b.owner,can,canEdit:()=>canManage(b),isCurrent:()=>boardCurrent(b),
+    selectedKey:b.reportKey||'',year:'',onKey:key=>{b.reportKey=key;},onManage:()=>void openManagement(b)}))
+   host.innerHTML='<p class="mt-board-empty">성적서 추이 화면을 불러오지 못했습니다. 새로고침(Ctrl+F5)해 주세요.</p>';
  }
  async function loadSites(b){
   if(b.loaded||b.loading)return b.loading;
@@ -849,7 +859,7 @@
   return b.loading;
  }
  function clearBoard(){
-  window.DFMeasurementTrendManage?.close(true);
+  window.DFMeasurementTrendManage?.close(true);window.DFMeasurementTrendReport?.close();
   if(active?.inline)close(false);
   board=null;const root=boardRoot();if(root)root.innerHTML='<p class="mt-board-empty">업체현황과 성적서 조회 권한을 확인해주세요.</p>';
  }
@@ -864,7 +874,8 @@
   board=b;
   b.targets=window.DFMeasurementTrendTargets.create({client:b.client,isCurrent:()=>boardCurrent(b),canEdit:()=>canManage(b)});
   b.store=window.DFMeasurementTrendStore.create({client:b.client,userId:b.owner,isCurrent:()=>boardCurrent(b),can,isIncluded:company=>b.targets.includedCompany(company)});
-  renderBoard(b);await loadSites(b);
+  window.DFMeasurementTrendReport?.close();
+  renderBoard(b);await loadSites(b);mountReport(b);
  }
  const navigation={
   capture(){return {key:'board',data:{}};},
