@@ -699,6 +699,50 @@ function dfComboParticleEnd(mode){
   const start=comboParticleTimes[mode]||'',mins=(comboParticleStates[mode]||[]).map(p=>parseFloat(p?.time)).filter(Number.isFinite).reduce((a,b)=>a+b,0);
   return start?addMinutesToTime(start,mins):'';
 }
+// v120.66: 통합 기록지의 적산유량계는 한 대를 이어서 쓴다. 채취 전 값은 한 번만 적고,
+// 먼저 채취한 쪽(시작시간이 빠른 쪽)이 그 값에서 시작하며 나중 쪽은 앞쪽의 채취 후 값을 이어받는다.
+let comboMeterBase='';
+function dfComboMeter(){
+  if(recordType!=='combo')return null;
+  const clock=v=>{const t=normalizeTimeValue(v||'');return /^\d{2}:\d{2}$/.test(t)?t:''};
+  const sum=mode=>((mode===comboParticleMode?capturePoints():comboParticleStates[mode])||[]).map(p=>parseFloat(p?.volume)).filter(Number.isFinite).reduce((a,b)=>a+b,0);
+  const v={dust:sum('dust'),metal:sum('metal')},t={dust:clock(comboParticleMode==='dust'?$('#particleStart').value:comboParticleTimes.dust),metal:clock(comboParticleMode==='metal'?$('#particleStart').value:comboParticleTimes.metal)};
+  const used=mode=>!!t[mode]||v[mode]>0;
+  let first='dust';
+  if(t.dust&&t.metal)first=t.metal<t.dust?'metal':'dust';       // 시작시간이 빠른 쪽이 먼저
+  else if(used('dust')!==used('metal'))first=used('dust')?'dust':'metal'; // 한쪽만 적혀 있으면 그쪽이 먼저
+  else if(t.dust||t.metal)first=t.dust?'dust':'metal';          // 시간은 한쪽에만 있을 때
+  else if(!used('dust'))first=comboParticleMode;                // 아직 아무것도 없으면 지금 쓰는 쪽
+  const second=first==='dust'?'metal':'dust',base=parseFloat(comboMeterBase),out={first,second,base,total:v.dust+v.metal};
+  out[first]={before:base,after:base+v[first],volume:v[first]};
+  out[second]={before:base+v[first],after:base+v[first]+v[second],volume:v[second]};
+  return out;
+}
+// 채취 전 칸: 먼저 채취한 탭에서는 직접 적고, 나중 탭에서는 이어받은 값을 보여 주기만 한다.
+function dfSyncComboMeter(){
+  const el=$('#meterBefore'),note=document.getElementById('meterComboNote');if(!el)return null;
+  if(recordType!=='combo'){
+    if(el.dataset.comboDerived!==undefined){el.value=comboMeterBase;el.readOnly=false;delete el.dataset.comboDerived;}
+    if(note)note.hidden=true;return null;
+  }
+  // 이어받은 값을 보여 주는 중에 다른 기능(팀별 자동 승계 등)이 값을 넣었으면 그 값을 시작값으로 본다.
+  if(el.dataset.comboDerived===undefined||el.value!==el.dataset.comboDerived)comboMeterBase=el.value;
+  const m=dfComboMeter(),name={dust:'먼지',metal:'중금속'},L=n=>Number.isFinite(n)?n.toFixed(1):'-';
+  if(m.second===comboParticleMode){const shown=Number.isFinite(m[m.second].before)?m[m.second].before.toFixed(1):'';el.value=shown;el.readOnly=true;el.dataset.comboDerived=shown;}
+  else{if(el.dataset.comboDerived!==undefined){el.value=comboMeterBase;delete el.dataset.comboDerived;}el.readOnly=false;}
+  if(note){
+    const ready=Number.isFinite(m.base);note.hidden=false;
+    note.textContent=ready&&m.total>0?`${name[m.first]} 먼저 ${L(m[m.first].before)} → ${L(m[m.first].after)}  ·  ${name[m.second]} ${L(m[m.second].before)} → ${L(m[m.second].after)}`+(m.second===comboParticleMode?`  (채취 전 값은 ${name[m.first]} 탭에서 고칩니다)`:'')
+      :'먼지·중금속이 적산유량계를 이어서 씁니다. 먼저 채취한 쪽에 채취 전 값을 적으면 나중 쪽이 이어받습니다.';
+  }
+  return m;
+}
+// 화면에 보이는 탭의 적산유량계 채취 전 값. 인쇄·엑셀은 이 값을 쓴다.
+function dfActiveMeterBefore(o){
+  const f=o?.fields||{};
+  if(o?.recordType==='combo'){const v=o.comboParticleMode==='metal'?o.comboMetalMeterBefore:o.comboDustMeterBefore;if(v!==undefined&&v!=='')return v;}
+  return f.meterBefore||'';
+}
 // 화면에 보이는(저장할 때 보던) 입자상 탭의 시료채취시간. 인쇄·엑셀은 이 값을 쓴다.
 function dfActiveParticleTimes(o){
   const f=o?.fields||{};
@@ -1276,6 +1320,7 @@ function recalc(){
    }}
   updateRawData(c,iso,avgOrifice,vic,An,Ts,Tm,Vm,im);
   $('#particleEnd').value=addMinutesToTime($('#particleStart').value,c.sums.time);
+  dfSyncComboMeter();
   const before=parseFloat($('#meterBefore').value);{const m3=document.getElementById('meterDiffM3');if(m3)m3.textContent=c.sums.volume>0?`= ${(c.sums.volume/1000).toFixed(4)} m³`:'';}
   if(Number.isFinite(before)){$('#meterAfter').textContent=fmt(before+c.sums.volume,1);$('#meterDifference').textContent=fmt(c.sums.volume,1)}else{$('#meterAfter').textContent='-';$('#meterDifference').textContent=fmt(c.sums.volume,1)}
 }
@@ -1320,6 +1365,12 @@ function collect(){
     obj.comboDustStart=comboParticleTimes.dust||'';obj.comboDustEnd=dfComboParticleEnd('dust');
     obj.comboMetalStart=comboParticleTimes.metal||'';obj.comboMetalEnd=dfComboParticleEnd('metal');
     obj.fields.particleStart=obj.comboDustStart;obj.fields.particleEnd=obj.comboDustEnd;
+    // 적산유량계: fields.meterBefore 는 맨 처음 채취 전 값(시작값)이고, 탭별 전·후 값은 따로 적어 둔다.
+    {const el=$('#meterBefore');if(el&&(el.dataset.comboDerived===undefined||el.value!==el.dataset.comboDerived))comboMeterBase=el.value;
+     const m=dfComboMeter(),S=n=>Number.isFinite(n)?n.toFixed(1):'';
+     obj.fields.meterBefore=comboMeterBase;obj.comboMeterFirst=m.first;
+     obj.comboDustMeterBefore=S(m.dust.before);obj.comboDustMeterAfter=S(m.dust.after);obj.comboMetalMeterBefore=S(m.metal.before);obj.comboMetalMeterAfter=S(m.metal.after);
+     obj.comboMeterLast=m.total>0?S(m[m.second].after):'';}
   }
   // 2026 개정식 기록은 계산에 쓴 오리피스미터계수를 팀과 함께 적어 둔다(나중에 기본값이 바뀌어도 숫자 유지).
   delete obj.fields.orificeCoeffUsed;
@@ -1387,7 +1438,7 @@ function apply(o){
   ['stackShape','diameter','stackW','stackH'].forEach(id=>{const el=$('#'+id);if(el)el.value=Object.prototype.hasOwnProperty.call(o.fields||{},id)?(o.fields[id]??''):'';});
   // Beta 3.32: ID가 없는 과거 기록을 열 때 직전 기록의 업체·시설 ID를 물려받지 않는다.
   ['companyDbId','facilityDbId'].forEach(id=>{const el=$('#'+id);if(el)el.value=o.fields?.[id]??'';});
-  if($('#meterBefore')){const n=parseFloat($('#meterBefore').value);if(Number.isFinite(n))$('#meterBefore').value=n.toFixed(1)}
+  if($('#meterBefore')){const el=$('#meterBefore'),n=parseFloat(el.value);if(Number.isFinite(n))el.value=n.toFixed(1);delete el.dataset.comboDerived;el.readOnly=false;comboMeterBase=el.value}
   // v108: 피토관계수는 모든 시료채취 유형에서 공통 기본값 0.83을 유지한다.
   if($('#pitot') && String($('#pitot').value||'').trim()==='') $('#pitot').value='0.83';
   dfV103SyncRecordTypeFields();
@@ -1420,7 +1471,8 @@ function dfV106SeedOtherRecord(source,target,targetType){
   if(separate){
     // 같은 가스미터로 이어서 채취하므로, 앞 기록의 채취 후 눈금을 채취 전 값으로 넣는다. 앞 기록에 채취량이 없으면 같은 채취 전 값을 쓴다.
     const before=parseFloat(sf.meterBefore),volume=(source?.points||[]).map(p=>parseFloat(p?.volume)).filter(Number.isFinite).reduce((a,b)=>a+b,0);
-    if(Number.isFinite(before))out.fields.meterBefore=volume>0?(before+volume).toFixed(1):sf.meterBefore;
+    if(source?.recordType==='combo'&&source.comboMeterLast)out.fields.meterBefore=source.comboMeterLast;
+    else if(Number.isFinite(before))out.fields.meterBefore=volume>0?(before+volume).toFixed(1):sf.meterBefore;
   }else{
     ['waterImpBefore','waterImpAfter','waterSilBefore','waterSilAfter'].forEach(k=>{out.fields[k]=sf[k]??''});
     out.moist=clone(source?.moist||[]);
@@ -1531,6 +1583,7 @@ function previousMeterAfter(team=selectedTeam){
     .sort((a,b)=>String(b.updatedAt||b.createdAt||'').localeCompare(String(a.updatedAt||a.createdAt||'')));
   for(const row of rows){
     const data=row.data||{},before=parseFloat(data.fields?.meterBefore);
+    if(data.recordType==='combo'&&data.comboMeterLast)return data.comboMeterLast; // 통합: 먼지·중금속을 모두 채취한 뒤의 눈금
     const points=data.recordType==='combo'?(data.comboDustPoints||data.points||[]):(data.points||[]);
     const volume=(points||[]).map(p=>parseFloat(p?.volume)).filter(Number.isFinite).reduce((s,v)=>s+v,0);
     if(Number.isFinite(before)&&volume>0)return (before+volume).toFixed(1);
@@ -1701,7 +1754,7 @@ function restoreBackup(){
 $('#btnSave').onclick=manualSaveRecord;
 $('#btnNew').onclick=()=>{
   if(!confirm('같은 업체의 다음 시설을 추가할까요? 업체/날짜/담당자/기상/장비 정보와 먼지 여지번호는 유지하고 측정값은 새로 시작합니다.'))return;
-  const old=collect(),previousAfter=String($('#meterAfter')?.textContent||'').trim();
+  const old=collect(),previousAfter=old.recordType==='combo'&&old.comboMeterLast?old.comboMeterLast:String($('#meterAfter')?.textContent||'').trim();
   currentRecordId=null;
   const fresh=clone(baseTemplates[recordType]);
   const keepFields=['measureDate','company','manager1','manager2','engineer','weather','airTemp','humidity','locationPressure','pressure','windDir','windSpeed','weatherRegion1','weatherRegion2','weatherRegion3','weatherRegionCode','weatherNx','weatherNy','weatherMatchedAddress','weatherLocationSource','pitot'];
@@ -1768,7 +1821,7 @@ function buildPrintDocument(){
   {const cm=parseFloat(o.fields.nozzleCm);setPrintText('pNozzle',Number.isFinite(cm)&&nozzleUnit()==='mm'?`${(cm*10).toFixed(2)} mm`:`${o.fields.nozzleCm||''} cm`);}
   setPrintText('pStackDims',$('#stackShape').value==='round'?(dfV384DimensionValue(o.fields.diameter)?`${o.fields.diameter} m`:'미등록'):$('#stackShape').value==='rect'?(dfV384DimensionValue(o.fields.stackW)&&dfV384DimensionValue(o.fields.stackH)?`${o.fields.stackW} × ${o.fields.stackH} m`:'미등록'):'미등록');
   setPrintText('pMoist',`${$('#moistAvg').textContent} %`);
-  setPrintText('pMeterBefore',o.fields.meterBefore||'');
+  setPrintText('pMeterBefore',dfActiveMeterBefore(o));
   setPrintText('pMeterAfter',$('#meterAfter').textContent);
 
   setPrintText('pFilterNo',o.fields.filterNo);
@@ -2754,7 +2807,7 @@ async function exactTemplateExcelExport(options={}){
   if(f.stackShape==='round'){R('T8',numOrBlank(f.diameter),'number')}else{R('T8','')}
   R('Y8',f.weather);R('Y9',numOrBlank(f.humidity),'number');R('Y10',numOrBlank(f.windSpeed),'number');R('Y11',f.windDir);
   R('F9',numOrBlank($('#avgOrifice').textContent),'number');R('E10',numOrBlank($('#o2Avg').textContent),'number');R('D11',numOrBlank($('#co2Avg').textContent),'number');
-  R('F12',numOrBlank($('#rIso').textContent),'number');R('E13',numOrBlank(calcCore().moist),'number');R('R13',f.filterNo);R('Y13',numOrBlank(f.meterBefore),'number');
+  R('F12',numOrBlank($('#rIso').textContent),'number');R('E13',numOrBlank(calcCore().moist),'number');R('R13',f.filterNo);R('Y13',numOrBlank(dfActiveMeterBefore(o)),'number');
   for(let i=0;i<5;i++){
     const p=pts[i]||{},rr=18+i;
     R(`C${rr}`,numOrBlank(p.temp),'number');R(`E${rr}`,numOrBlank(p.meterIn),'number');R(`G${rr}`,numOrBlank(p.meterOut),'number');
@@ -2820,7 +2873,7 @@ async function exactTemplateExcelExport(options={}){
   F('P10',f.filterNo);F('P11',f.weather);F('P12',numOrBlank(f.airTemp),'number');F('R12','℃');
   F('P13',numOrBlank(f.humidity),'number');F('R13','%');F('P14',numOrBlank(f.locationPressure),'number');F('R14','mmHg');
   F('P15',numOrBlank(f.pressure),'number');F('R15','mmHg');F('P16',f.windDir);F('P17',numOrBlank(f.windSpeed),'number');F('R17','m/s');
-  F('P20',numOrBlank(f.meterBefore),'number');F('P21',numOrBlank($('#meterAfter').textContent),'number');F('P22',numOrBlank($('#meterDifference').textContent),'number');
+  F('P20',numOrBlank(dfActiveMeterBefore(o)),'number');F('P21',numOrBlank($('#meterAfter').textContent),'number');F('P22',numOrBlank($('#meterDifference').textContent),'number');
   F('Q20',o.leak||'적합');
 
   // v37: 누출검사 결과 셀은 가운데 정렬.
@@ -8734,7 +8787,7 @@ function dfV1134PrintPreview(){
   </style></head><body><div class="bar"><b>시료채취기록지 미리보기 · Excel 탭1 기반</b><div><button onclick="window.print()">인쇄 / PDF 저장</button></div></div><div class="page">
   <div class="title">시 료 채 취 기 록 지<div class="receipt">접수번호 : <span class="value">${dfV1134Esc(f.receiptNo||'-')}</span></div></div>
   <table class="meta"><colgroup><col style="width:14%"><col style="width:36%"><col style="width:14%"><col style="width:36%"></colgroup><tr><th>측정일</th><td class="value">${dfV1134Esc(f.measureDate||'-')}</td><th>측정항목</th><td class="value">${dfV1134Esc(f.itemName||'먼지')}</td></tr><tr><th>업체명</th><td class="value">${dfV1134Esc(f.company||'-')}</td><th>시설명</th><td class="value">${dfV1134Esc(f.facility||'-')}</td></tr><tr><th>채취시간</th><td class="value">${dfV1134Esc(f.totalStart||'-')} ~ ${dfV1134Esc(f.totalEnd||'-')}</td><th>담당자</th><td class="sig value">${dfV1134Esc(f.manager1||'')} (인) &nbsp; ${dfV1134Esc(f.manager2||'')} (인) &nbsp; ${dfV1134Esc(f.engineer||'')} (인)</td></tr></table>
-  <div class="section"><div class="section-title">굴뚝 · 가스 · 측정점 정보</div><div class="grid3"><div><table class="tbl"><tr><th>굴뚝 단면</th><td class="value">${dfV1134Esc(stackDims)}</td></tr><tr><th>측정점수</th><td class="value">${dfV1134Esc(o.proficiencyMode ? (o.points?.length || o.manualPointCount || 1) : ((dfV385HasGeometrySync(o)||!tv.area) ? (pts.length || tv.count || '-') : (tv.count || '-')))} 개</td></tr><tr><th>굴뚝단면적</th><td class="value">${dfV1134Val($('#rArea').textContent,'m²')}</td></tr><tr><th>피토관계수</th><td class="value">${dfV1134Esc(f.pitot||'-')}</td></tr><tr><th>노즐직경</th><td class="value">${dfV1134Val(f.nozzleCm,'cm')}</td></tr><tr><th>O₂ 평균</th><td class="value">${dfV1134Val($('#o2Avg').textContent,'%')}</td></tr><tr><th>CO₂ 평균</th><td class="value">${dfV1134Val($('#co2Avg').textContent,'%')}</td></tr><tr><th>수분량</th><td class="value">${dfV1134Val(fmt(c.moist,1),'%')}</td></tr></table></div><div><div class="diagram">${diagram}</div><table class="tbl locs">${locs}</table></div><div><table class="tbl"><tr><th>유속(평균)</th><td class="value">${dfV1134Val($('#rVelocity').textContent,'m/s')}</td></tr><tr><th>유량(표준)</th><td class="value">${dfV1134Val($('#rFlow').textContent,'Sm³/min')}</td></tr><tr><th>산소보정 유량</th><td class="value">${dfV1134Val($('#rCorrectedFlow').textContent,'Sm³/min')}</td></tr><tr><th>등속흡인계수</th><td class="value">${dfV1134Val($('#rIso').textContent,'%')}</td></tr><tr><th>적산유량계 전</th><td class="value">${dfV1134Val(f.meterBefore,'L')}</td></tr><tr><th>적산유량계 후</th><td class="value">${dfV1134Val($('#meterAfter').textContent,'L')}</td></tr><tr><th>누출검사</th><td class="value">${dfV1134Esc(o.leak||'적합')}</td></tr><tr><th>입자상 가스온도 평균</th><td class="value">${dfV1134Val($('#avgTemp').textContent,'℃')}</td></tr></table></div></div></div>
+  <div class="section"><div class="section-title">굴뚝 · 가스 · 측정점 정보</div><div class="grid3"><div><table class="tbl"><tr><th>굴뚝 단면</th><td class="value">${dfV1134Esc(stackDims)}</td></tr><tr><th>측정점수</th><td class="value">${dfV1134Esc(o.proficiencyMode ? (o.points?.length || o.manualPointCount || 1) : ((dfV385HasGeometrySync(o)||!tv.area) ? (pts.length || tv.count || '-') : (tv.count || '-')))} 개</td></tr><tr><th>굴뚝단면적</th><td class="value">${dfV1134Val($('#rArea').textContent,'m²')}</td></tr><tr><th>피토관계수</th><td class="value">${dfV1134Esc(f.pitot||'-')}</td></tr><tr><th>노즐직경</th><td class="value">${dfV1134Val(f.nozzleCm,'cm')}</td></tr><tr><th>O₂ 평균</th><td class="value">${dfV1134Val($('#o2Avg').textContent,'%')}</td></tr><tr><th>CO₂ 평균</th><td class="value">${dfV1134Val($('#co2Avg').textContent,'%')}</td></tr><tr><th>수분량</th><td class="value">${dfV1134Val(fmt(c.moist,1),'%')}</td></tr></table></div><div><div class="diagram">${diagram}</div><table class="tbl locs">${locs}</table></div><div><table class="tbl"><tr><th>유속(평균)</th><td class="value">${dfV1134Val($('#rVelocity').textContent,'m/s')}</td></tr><tr><th>유량(표준)</th><td class="value">${dfV1134Val($('#rFlow').textContent,'Sm³/min')}</td></tr><tr><th>산소보정 유량</th><td class="value">${dfV1134Val($('#rCorrectedFlow').textContent,'Sm³/min')}</td></tr><tr><th>등속흡인계수</th><td class="value">${dfV1134Val($('#rIso').textContent,'%')}</td></tr><tr><th>적산유량계 전</th><td class="value">${dfV1134Val(dfActiveMeterBefore(o),'L')}</td></tr><tr><th>적산유량계 후</th><td class="value">${dfV1134Val($('#meterAfter').textContent,'L')}</td></tr><tr><th>누출검사</th><td class="value">${dfV1134Esc(o.leak||'적합')}</td></tr><tr><th>입자상 가스온도 평균</th><td class="value">${dfV1134Val($('#avgTemp').textContent,'℃')}</td></tr></table></div></div></div>
   <div class="section"><div class="section-title">기상 및 여지 정보</div><table class="meta"><tr><th>날씨</th><td class="value">${dfV1134Esc(f.weather||'-')}</td><th>기온</th><td class="value">${dfV1134Val(f.airTemp,'℃')}</td><th>습도</th><td class="value">${dfV1134Val(f.humidity,'%')}</td><th>풍향 / 풍속</th><td class="value">${dfV1134Esc(f.windDir||'-')} / ${dfV1134Val(f.windSpeed,'m/s')}</td></tr><tr><th>여지번호</th><td class="value" colspan="3">${dfV1134Esc(f.filterNo||'-')}</td><th>대기압</th><td class="value">${dfV1134Val(f.pressure,'mmHg')}</td><th>오리피스압차</th><td class="value">${dfV1134Val($('#avgOrifice').textContent,'mmH₂O')}</td></tr></table></div>
   <div class="section"><div class="section-title">입자상 시료채취 기록</div><table class="tbl points"><thead><tr><th>포인트</th><th>시간<br>min</th><th>가스온도<br>℃</th><th>정압<br>mmH₂O</th><th>동압<br>mmH₂O</th><th>오리피스<br>mmH₂O</th><th>진공<br>mmHg</th><th>홀더<br>℃</th><th>미터 In<br>℃</th><th>미터 Out<br>℃</th><th>임핀저<br>℃</th><th>채취량<br>L</th></tr></thead><tbody>${pointRows||'<tr><td colspan="12">입력된 측정점 자료가 없습니다.</td></tr>'}</tbody><tfoot><tr><th>평균/합계</th><td>${dfV1134Esc($('#sumTime').textContent)}</td><td>${dfV1134Esc($('#avgTemp').textContent)}</td><td>${dfV1134Esc($('#avgStatic').textContent)}</td><td>${dfV1134Esc($('#avgDynamic').textContent)}</td><td>${dfV1134Esc($('#avgOrifice').textContent)}</td><td>${dfV1134Esc($('#avgVacuum').textContent)}</td><td>${dfV1134Esc($('#avgHolder').textContent)}</td><td>${dfV1134Esc($('#avgMeterIn').textContent)}</td><td>${dfV1134Esc($('#avgMeterOut').textContent)}</td><td>${dfV1134Esc($('#avgImpinger').textContent)}</td><td>${dfV1134Esc($('#sumVolume').textContent)}</td></tr></tfoot></table></div>
   <div class="foot"><div><b>시료채취시간</b> <span class="value">${dfV1134Esc(dfActiveParticleTimes(o).start||'-')} ~ ${dfV1134Esc(dfActiveParticleTimes(o).end||'-')}</span></div><div><b>측정팀</b> <span class="value">${dfV1134Esc(o.selectedTeam||'-')}팀</span></div></div><div style="margin-top:8px;font-size:10px">${dfV1134Esc(window.DF_DOCUMENT_REVISIONS?.label('DFEN-QPF-14-01')||'DFEN-QPF-14-01')}</div><div class="no-print-note">※ 이 화면은 Excel 공식 기록지의 웹 인쇄용 복제본입니다. 값은 현재 시료채취기록 입력값에서 자동 반영됩니다.</div>

@@ -31,6 +31,8 @@
   }
   function meterAfterFromRecord(row){
     const data=row?.data||{};
+    // v120.66: 통합 기록지는 먼지·중금속을 모두 채취한 뒤의 눈금을 승계한다.
+    if(data.recordType==='combo'&&data.comboMeterLast)return String(data.comboMeterLast);
     const before=Number(data.fields?.meterBefore);
     const points=data.recordType==='combo'?(data.comboDustPoints||data.points||[]):(data.points||[]);
     const volume=(points||[]).reduce((sum,point)=>{
