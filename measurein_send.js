@@ -69,7 +69,11 @@
   const items=[],type=o.recordType||'dust',particle={start:clock(f.particleStart),end:clock(f.particleEnd)};
   if(particle.start||particle.end){
    if(type==='dust'||type==='combo')items.push({name:'먼지',...particle});
-   if(type==='metal'||type==='combo')for(const name of o.metalItems||[])items.push({name:text(name),...particle});
+   if(type==='metal')for(const name of o.metalItems||[])items.push({name:text(name),...particle});
+  }
+  if(type==='combo'){ // 통합 기록지: 중금속은 중금속 탭의 시료채취시간을 보낸다(예전 기록은 공통 시간).
+   const metal=o.comboMetalStart!==undefined?{start:clock(o.comboMetalStart),end:clock(o.comboMetalEnd)}:particle;
+   if(metal.start||metal.end)for(const name of o.metalItems||[])items.push({name:text(name),...metal});
   }
   for(const g of o.gasRows||[]){
    const item={name:text(g.item),start:clock(g.start),end:clock(g.end)};
