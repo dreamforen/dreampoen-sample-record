@@ -1248,16 +1248,17 @@ function recalc(){
    const box=document.getElementById('waterBox');if(box)box.classList.toggle('is-measured',im.vlcSource==='measured');}
   $('#rMoist').textContent=fmt(c.moist,2);$('#rDensity').textContent=fmt(c.density,2);$('#rVelocity').textContent=fmt(c.velocity,2);$('#rArea').textContent=fmt(c.area,2);$('#rFlow').textContent=fmt(c.flow,1);$('#rCorrectedFlow').textContent=c.oxygenCorrection?fmt(c.correctedFlow,1):'-';$('#rIso').textContent=fmt(iso,2);$('#equipmentIso').textContent=fmt(iso,2);
   $('#flowBeforeCorrection').textContent=fmt(c.flow,1);$('#flowAfterCorrection').textContent=c.oxygenCorrection?fmt(c.correctedFlow,1):'-';
-  {// 2026 개정 5.2.9: 흡입가스량 0.4 Sm³ 이상 또는 흡입 시간 40분 이상
+  {// 2026 개정 5.2.9: 먼지는 흡입가스량 0.4 Sm³ 이상 또는 흡입 시간 40분 이상. v120.64: 중금속은 1 Sm³ 이상.
    const box=document.getElementById('sampleVolumeCheck');
    if(box){
      const ok=im.isNew&&c.sums.volume>0&&Tm>273&&im.pm>0;box.hidden=!ok;
      if(ok){
-       const vstd=Vm*273/Tm*im.pm/760,needL=400*Tm/273*760/im.pm,byVolume=vstd>=0.4,byTime=c.sums.time>=40,pass=byVolume||byTime;
+       const metalRun=recordType==='metal'||(recordType==='combo'&&comboParticleMode==='metal'),goal=metalRun?1:0.4;
+       const vstd=Vm*273/Tm*im.pm/760,needL=goal*1000*Tm/273*760/im.pm,byVolume=vstd>=goal,byTime=!metalRun&&c.sums.time>=40,pass=byVolume||byTime;
        document.getElementById('sampleVolumeStd').textContent=vstd.toFixed(4);
        const badge=document.getElementById('sampleVolumeBadge');badge.textContent=pass?'적합':'부적합';badge.classList.toggle('is-fail',!pass);
-       document.getElementById('sampleVolumeNote').textContent=byVolume?'기준 0.4 Sm³ 이상 충족':byTime?`흡입 시간 ${fmt(c.sums.time,1)}분 (40분 이상) 충족`:`기준 미달 · ${(needL-c.sums.volume).toFixed(1)} L 부족`;
-       document.getElementById('sampleVolumeNeed').textContent=`현재 조건에서 0.4 Sm³ = ${needL.toFixed(1)} L`;
+       document.getElementById('sampleVolumeNote').textContent=byVolume?`${metalRun?'중금속 ':''}기준 ${goal} Sm³ 이상 충족`:byTime?`흡입 시간 ${fmt(c.sums.time,1)}분 (40분 이상) 충족`:`${metalRun?'중금속 ':''}기준 ${goal} Sm³ 미달 · ${(needL-c.sums.volume).toFixed(1)} L 부족`;
+       document.getElementById('sampleVolumeNeed').textContent=`현재 조건에서 ${goal} Sm³ = ${needL.toFixed(1)} L`;
      }
    }}
   updateRawData(c,iso,avgOrifice,vic,An,Ts,Tm,Vm,im);
@@ -1384,26 +1385,37 @@ function apply(o){
   if(typeof syncSampleCompanySelectors==='function')syncSampleCompanySelectors(true);
 }
 const DF_V106_SHARED_FIELDS=['measureDate','company','facility','manager1','manager2','engineer','weather','airTemp','humidity','locationPressure','pressure','windDir','windSpeed','weatherRegion1','weatherRegion2','weatherRegion3','weatherRegionCode','weatherNx','weatherNy','weatherMatchedAddress','weatherLocationSource','weatherBaseDate','weatherBaseTime','weatherFcstDate','weatherFcstTime','weatherMeasureDate','weatherMeasureTime','stackShape','diameter','stackW','stackH','dfRectDirection','dfRectSymmetry','dfRectLine','pitot','stdO2','totalStart','totalEnd','particleStart','meterBefore','nozzleCm'];
+// v120.64: 먼지와 중금속은 따로 채취하는 시료다. 다른 기록지로 처음 넘어갈 때 업체·시설·기상·굴뚝 같은 공통정보만 이어받고,
+// 채취하면서 적는 값(채취시간·포인트 표·O₂·CO₂·수분·물 무게·누출검사)은 이어받지 않는다. 그래야 한쪽을 쓰면 다른 쪽이 같이 채워지지 않는다.
+const DF_V106_RUN_FIELDS=['totalStart','totalEnd','particleStart','meterBefore'];
 function dfV106SeedOtherRecord(source,target,targetType){
   const out=clone(target||{});
   out.fields=out.fields||{};
   const sf=source?.fields||{};
-  DF_V106_SHARED_FIELDS.forEach(k=>{if(sf[k]!==undefined&&sf[k]!==null)out.fields[k]=sf[k]});
-  ['waterImpBefore','waterImpAfter','waterSilBefore','waterSilAfter'].forEach(k=>{out.fields[k]=sf[k]??''});
+  // 통합(먼지+중금속)으로 바꾸는 것은 같은 기록을 이어 쓰는 것이라 예전처럼 모두 이어받는다.
+  const separate=targetType!=='combo';
+  DF_V106_SHARED_FIELDS.forEach(k=>{if(separate&&DF_V106_RUN_FIELDS.includes(k))return;if(sf[k]!==undefined&&sf[k]!==null)out.fields[k]=sf[k]});
   if(source?.orificeCoeff)out.orificeCoeff=clone(source.orificeCoeff);else delete out.orificeCoeff;
   out.selectedTeam=source?.selectedTeam||out.selectedTeam;
   out.moistureMethod=source?.moistureMethod||out.moistureMethod;
-  out.moist=clone(source?.moist||[]);
-  out.o2vals=clone(source?.o2vals||[]);
-  out.co2vals=clone(source?.co2vals||[]);
-  // 먼지/중금속은 입자상 측정조건이 대부분 동일하므로 최초 전환 때만 복사한다. 이후에는 각 탭에서 독립 수정한다.
-  out.points=clone(source?.points||[]);
+  if(separate){
+    // 같은 가스미터로 이어서 채취하므로, 앞 기록의 채취 후 눈금을 채취 전 값으로 넣는다. 앞 기록에 채취량이 없으면 같은 채취 전 값을 쓴다.
+    const before=parseFloat(sf.meterBefore),volume=(source?.points||[]).map(p=>parseFloat(p?.volume)).filter(Number.isFinite).reduce((a,b)=>a+b,0);
+    if(Number.isFinite(before))out.fields.meterBefore=volume>0?(before+volume).toFixed(1):sf.meterBefore;
+  }else{
+    ['waterImpBefore','waterImpAfter','waterSilBefore','waterSilAfter'].forEach(k=>{out.fields[k]=sf[k]??''});
+    out.moist=clone(source?.moist||[]);
+    out.o2vals=clone(source?.o2vals||[]);
+    out.co2vals=clone(source?.co2vals||[]);
+    out.points=clone(source?.points||[]);
+    out.leak=source?.leak||out.leak;
+  }
   if(dfV385HasGeometrySync(source))out._dfFacilityGeometrySync=clone(source._dfFacilityGeometrySync);else delete out._dfFacilityGeometrySync;
   const reserve=window.DF_RECTANGULAR_DIAGRAM?.seedReserve(source,targetType);if(reserve)out.rectPointReserve=reserve;else delete out.rectPointReserve;
-  out.leak=source?.leak||out.leak;
   // 접수번호, 여지번호, 측정항목은 서로 다른 시료이므로 공유하지 않는다.
   if(targetType!=='combo')out.fields.receiptNo=''; out.fields.filterNo='';
-  if(targetType==='combo'){out.comboParticleMode='dust';out.comboDustPoints=clone(source?.points||[]);out.comboMetalPoints=clone(source?.points||[]);}
+  // 통합 기록지: 넘어온 기록의 포인트 값은 같은 종류 탭에만 넣고, 다른 종류 탭은 비워 둔다.
+  if(targetType==='combo'){const fromMetal=source?.recordType==='metal';out.comboParticleMode='dust';out.comboDustPoints=fromMetal?[]:clone(source?.points||[]);out.comboMetalPoints=fromMetal?clone(source?.points||[]):[];}
   return out;
 }
 function switchRecord(type){
@@ -1420,7 +1432,7 @@ function switchRecord(type){
     recordTypeInitialized[type]=true;
   }
   apply(clone(target));
-  $('#saveStatus').textContent=`${type==='dust'?'먼지':type==='metal'?'중금속':'먼지+중금속'} 기록지 · 공통정보 최초 공유 · 입자상 조건은 이후 탭별 독립 수정`;
+  $('#saveStatus').textContent=`${type==='dust'?'먼지':type==='metal'?'중금속':'먼지+중금속'} 기록지 · 공통정보만 이어받음 · 측정값은 기록지별로 따로 작성`;
   renderTodayRecords();
 }
 function dfV107SwitchComboParticle(mode){
