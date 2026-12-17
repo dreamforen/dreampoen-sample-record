@@ -5722,9 +5722,3 @@ body.df-safe-preview-open{overflow:hidden!important}
 /* v120.49: 개정 기준에서는 동압이 자동 계산(전압 − 정압) */
 html body .particle-card #pointTable:not(.no-pt) thead th#pvHead,html body .particle-card #pointTable:not(.no-pt) tfoot td#avgDynamic{background:#f0f5fa!important}
 #pointTable input[data-k="dynamic"][readonly]{background:transparent!important;border-color:transparent!important;color:var(--brand)!important;font-weight:900!important;box-shadow:none!important;pointer-events:none}
-
-/* v120.66 통합 기록지 적산유량계 안내 */
-.meter-combo-note{margin:6px 10px 6px;font-size:11.5px;line-height:1.45;color:#52657b;font-variant-numeric:tabular-nums}
-.meter-combo-note[hidden]{display:none}
-#meterBefore[readonly]{background:#eef3f8;color:#33475f}
-@media print{.meter-combo-note{display:none!important}}

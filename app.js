@@ -699,43 +699,65 @@ function dfComboParticleEnd(mode){
   const start=comboParticleTimes[mode]||'',mins=(comboParticleStates[mode]||[]).map(p=>parseFloat(p?.time)).filter(Number.isFinite).reduce((a,b)=>a+b,0);
   return start?addMinutesToTime(start,mins):'';
 }
-// v120.66: 통합 기록지의 적산유량계는 한 대를 이어서 쓴다. 채취 전 값은 한 번만 적고,
-// 먼저 채취한 쪽(시작시간이 빠른 쪽)이 그 값에서 시작하며 나중 쪽은 앞쪽의 채취 후 값을 이어받는다.
-let comboMeterBase='';
+// v120.67: 통합 기록지의 적산유량계.
+// · 직전 기록에서 넘어온 시작값(comboMeterStart)은 먼저 채취한 쪽이 쓰고, 나중 쪽은 앞쪽의 채취 후 값을 이어받는다.
+// · 어느 탭이든 채취 전 칸을 직접 고칠 수 있다(누출검사 등으로 눈금이 더 올라간 경우). 직접 적은 값(comboMeterOwn)이 우선한다.
+// · 직접 적은 값을 지우면 다시 이어받는다.
+let comboMeterOwn={dust:'',metal:''},comboMeterStart='';
+function dfComboMeterOrder(v){ // 아무도 직접 적지 않았을 때 누가 먼저인지: 시작시간이 빠른 쪽 → 한쪽만 쓴 경우 그쪽 → 먼지
+  const clock=x=>{const t=normalizeTimeValue(x||'');return /^\d{2}:\d{2}$/.test(t)?t:''};
+  const t={dust:clock(comboParticleMode==='dust'?$('#particleStart').value:comboParticleTimes.dust),metal:clock(comboParticleMode==='metal'?$('#particleStart').value:comboParticleTimes.metal)};
+  const used=mode=>!!t[mode]||v[mode]>0;
+  if(t.dust&&t.metal)return t.metal<t.dust?'metal':'dust';
+  if(used('dust')!==used('metal'))return used('dust')?'dust':'metal';
+  if(t.dust||t.metal)return t.dust?'dust':'metal';
+  return used('dust')?'dust':comboParticleMode;
+}
 function dfComboMeter(){
   if(recordType!=='combo')return null;
-  const clock=v=>{const t=normalizeTimeValue(v||'');return /^\d{2}:\d{2}$/.test(t)?t:''};
   const sum=mode=>((mode===comboParticleMode?capturePoints():comboParticleStates[mode])||[]).map(p=>parseFloat(p?.volume)).filter(Number.isFinite).reduce((a,b)=>a+b,0);
-  const v={dust:sum('dust'),metal:sum('metal')},t={dust:clock(comboParticleMode==='dust'?$('#particleStart').value:comboParticleTimes.dust),metal:clock(comboParticleMode==='metal'?$('#particleStart').value:comboParticleTimes.metal)};
-  const used=mode=>!!t[mode]||v[mode]>0;
-  let first='dust';
-  if(t.dust&&t.metal)first=t.metal<t.dust?'metal':'dust';       // 시작시간이 빠른 쪽이 먼저
-  else if(used('dust')!==used('metal'))first=used('dust')?'dust':'metal'; // 한쪽만 적혀 있으면 그쪽이 먼저
-  else if(t.dust||t.metal)first=t.dust?'dust':'metal';          // 시간은 한쪽에만 있을 때
-  else if(!used('dust'))first=comboParticleMode;                // 아직 아무것도 없으면 지금 쓰는 쪽
-  const second=first==='dust'?'metal':'dust',base=parseFloat(comboMeterBase),out={first,second,base,total:v.dust+v.metal};
-  out[first]={before:base,after:base+v[first],volume:v[first]};
-  out[second]={before:base+v[first],after:base+v[first]+v[second],volume:v[second]};
+  const v={dust:sum('dust'),metal:sum('metal')},own={dust:parseFloat(comboMeterOwn.dust),metal:parseFloat(comboMeterOwn.metal)},ok=Number.isFinite,start=parseFloat(comboMeterStart),out={total:v.dust+v.metal};
+  let first;
+  if(ok(own.dust)&&ok(own.metal))first=own.metal<own.dust?'metal':'dust';       // 둘 다 직접 적음: 눈금이 작은 쪽이 먼저
+  else if(ok(own.dust)||ok(own.metal))first=ok(own.dust)?'dust':'metal';        // 한쪽만 직접 적음: 그쪽이 기준
+  else first=dfComboMeterOrder(v);
+  const second=first==='dust'?'metal':'dust';
+  const b1=ok(own[first])?own[first]:start,b2=ok(own[second])?own[second]:b1+v[first];
+  out[first]={before:b1,after:b1+v[first],volume:v[first]};out[second]={before:b2,after:b2+v[second],volume:v[second]};
+  out.first=first;out.second=second;
+  const ends=[out.dust.after,out.metal.after].filter(ok);out.last=ends.length?Math.max(...ends):NaN;
   return out;
 }
-// 채취 전 칸: 먼저 채취한 탭에서는 직접 적고, 나중 탭에서는 이어받은 값을 보여 주기만 한다.
-function dfSyncComboMeter(){
-  const el=$('#meterBefore'),note=document.getElementById('meterComboNote');if(!el)return null;
-  if(recordType!=='combo'){
-    if(el.dataset.comboDerived!==undefined){el.value=comboMeterBase;el.readOnly=false;delete el.dataset.comboDerived;}
-    if(note)note.hidden=true;return null;
+// 채취 전 칸에 적힌 값을 지금 탭의 값으로 받아 둔다. 이어받아 보여 준 값 그대로면 계속 이어받는다.
+function dfCommitComboMeter(){
+  const el=$('#meterBefore');if(!el||recordType!=='combo')return;
+  if(el.dataset.comboDerived!==undefined&&el.value===el.dataset.comboDerived)return;
+  const value=String(el.value||'').trim(),other=comboParticleMode==='dust'?'metal':'dust';
+  if(el.dataset.dfMeterCarry==='auto'&&comboMeterOwn.dust===''&&comboMeterOwn.metal===''){comboMeterStart=value;el.dataset.comboDerived=el.value;return;} // 팀별 자동 승계값은 시작값으로 받는다
+  if(value!==''&&comboMeterStart!==''&&comboMeterOwn.dust===''&&comboMeterOwn.metal===''){
+    // 나중 쪽에서 값을 고치는 경우, 먼저 채취한 쪽은 넘어온 시작값을 그대로 가진다.
+    const m=dfComboMeter();if(m.first===other)comboMeterOwn[other]=comboMeterStart;
   }
-  // 이어받은 값을 보여 주는 중에 다른 기능(팀별 자동 승계 등)이 값을 넣었으면 그 값을 시작값으로 본다.
-  if(el.dataset.comboDerived===undefined||el.value!==el.dataset.comboDerived)comboMeterBase=el.value;
-  const m=dfComboMeter(),name={dust:'먼지',metal:'중금속'},L=n=>Number.isFinite(n)?n.toFixed(1):'-';
-  if(m.second===comboParticleMode){const shown=Number.isFinite(m[m.second].before)?m[m.second].before.toFixed(1):'';el.value=shown;el.readOnly=true;el.dataset.comboDerived=shown;}
-  else{if(el.dataset.comboDerived!==undefined){el.value=comboMeterBase;delete el.dataset.comboDerived;}el.readOnly=false;}
-  if(note){
-    const ready=Number.isFinite(m.base);note.hidden=false;
-    note.textContent=ready&&m.total>0?`${name[m.first]} 먼저 ${L(m[m.first].before)} → ${L(m[m.first].after)}  ·  ${name[m.second]} ${L(m[m.second].before)} → ${L(m[m.second].after)}`+(m.second===comboParticleMode?`  (채취 전 값은 ${name[m.first]} 탭에서 고칩니다)`:'')
-      :'먼지·중금속이 적산유량계를 이어서 씁니다. 먼저 채취한 쪽에 채취 전 값을 적으면 나중 쪽이 이어받습니다.';
+  if(value!=='')comboMeterStart='';
+  comboMeterOwn[comboParticleMode]=value;delete el.dataset.comboDerived;
+}
+function dfSyncComboMeter(){
+  const el=$('#meterBefore');if(!el)return null;
+  if(recordType!=='combo'){delete el.dataset.comboDerived;return null;}
+  dfCommitComboMeter();
+  const m=dfComboMeter();
+  if(comboMeterOwn[comboParticleMode]===''){
+    // 이어받는 중: 입력 중(커서가 칸 안)에는 건드리지 않고, 칸을 벗어나면 이어받은 값을 보여 준다.
+    if(document.activeElement===el)el.dataset.comboDerived=el.value;
+    else{const shown=Number.isFinite(m[comboParticleMode].before)?m[comboParticleMode].before.toFixed(1):'';el.value=shown;el.dataset.comboDerived=shown;}
   }
   return m;
+}
+// 탭을 바꾸거나 기록을 열 때: 그 탭의 값을 칸에 넣는다(없으면 이어받기 상태).
+function dfShowComboMeter(){
+  const el=$('#meterBefore');if(!el)return;
+  el.value=comboMeterOwn[comboParticleMode]||'';
+  if(comboMeterOwn[comboParticleMode]==='')el.dataset.comboDerived='';else delete el.dataset.comboDerived;
 }
 // 화면에 보이는 탭의 적산유량계 채취 전 값. 인쇄·엑셀은 이 값을 쓴다.
 function dfActiveMeterBefore(o){
@@ -916,7 +938,7 @@ function setTeam(team,preferredNozzle){
   // 새 기록에서 팀을 선택하면 같은 팀의 직전 채취 후 적산값을 자동 승계한다.
   if(!applying && String($('#meterBefore')?.value||'').trim()===''){
     const carried=previousMeterAfter(selectedTeam);
-    if(carried!=='')$('#meterBefore').value=carried;
+    if(carried!==''){$('#meterBefore').value=carried;if(recordType==='combo'&&comboMeterOwn.dust===''&&comboMeterOwn.metal===''){comboMeterStart=carried;$('#meterBefore').dataset.comboDerived=carried;}} // 통합: 넘어온 값은 시작값으로 둔다
   }
   if(!applying)recalc();
 }
@@ -1365,12 +1387,11 @@ function collect(){
     obj.comboDustStart=comboParticleTimes.dust||'';obj.comboDustEnd=dfComboParticleEnd('dust');
     obj.comboMetalStart=comboParticleTimes.metal||'';obj.comboMetalEnd=dfComboParticleEnd('metal');
     obj.fields.particleStart=obj.comboDustStart;obj.fields.particleEnd=obj.comboDustEnd;
-    // 적산유량계: fields.meterBefore 는 맨 처음 채취 전 값(시작값)이고, 탭별 전·후 값은 따로 적어 둔다.
-    {const el=$('#meterBefore');if(el&&(el.dataset.comboDerived===undefined||el.value!==el.dataset.comboDerived))comboMeterBase=el.value;
-     const m=dfComboMeter(),S=n=>Number.isFinite(n)?n.toFixed(1):'';
-     obj.fields.meterBefore=comboMeterBase;obj.comboMeterFirst=m.first;
+    // 적산유량계: fields.meterBefore 는 먼저 채취한 쪽의 채취 전 값이고, 탭별 전·후 값은 따로 적어 둔다.
+    {dfCommitComboMeter();const m=dfComboMeter(),S=n=>Number.isFinite(n)?n.toFixed(1):'';
+     obj.comboMeterOwn={dust:comboMeterOwn.dust||'',metal:comboMeterOwn.metal||''};obj.comboMeterStart=comboMeterStart||'';obj.comboMeterFirst=m.first;obj.fields.meterBefore=S(m[m.first].before);
      obj.comboDustMeterBefore=S(m.dust.before);obj.comboDustMeterAfter=S(m.dust.after);obj.comboMetalMeterBefore=S(m.metal.before);obj.comboMetalMeterAfter=S(m.metal.after);
-     obj.comboMeterLast=m.total>0?S(m[m.second].after):'';}
+     obj.comboMeterLast=m.total>0?S(m.last):'';}
   }
   // 2026 개정식 기록은 계산에 쓴 오리피스미터계수를 팀과 함께 적어 둔다(나중에 기본값이 바뀌어도 숫자 유지).
   delete obj.fields.orificeCoeffUsed;
@@ -1438,7 +1459,15 @@ function apply(o){
   ['stackShape','diameter','stackW','stackH'].forEach(id=>{const el=$('#'+id);if(el)el.value=Object.prototype.hasOwnProperty.call(o.fields||{},id)?(o.fields[id]??''):'';});
   // Beta 3.32: ID가 없는 과거 기록을 열 때 직전 기록의 업체·시설 ID를 물려받지 않는다.
   ['companyDbId','facilityDbId'].forEach(id=>{const el=$('#'+id);if(el)el.value=o.fields?.[id]??'';});
-  if($('#meterBefore')){const el=$('#meterBefore'),n=parseFloat(el.value);if(Number.isFinite(n))el.value=n.toFixed(1);delete el.dataset.comboDerived;el.readOnly=false;comboMeterBase=el.value}
+  if($('#meterBefore')){const el=$('#meterBefore'),n=parseFloat(el.value);if(Number.isFinite(n))el.value=n.toFixed(1);delete el.dataset.comboDerived;el.readOnly=false;
+    if(recordType==='combo'){ // 탭별 값(v120.67) → 어제 방식(먼저 채취한 쪽만 값) → 예전 기록(공통 값은 먼지 것으로) 순으로 읽는다.
+      const base=el.value,fix=v=>{const x=parseFloat(v);return Number.isFinite(x)?x.toFixed(1):''};
+      comboMeterStart='';
+      if(o.comboMeterOwn){comboMeterOwn={dust:fix(o.comboMeterOwn.dust),metal:fix(o.comboMeterOwn.metal)};comboMeterStart=fix(o.comboMeterStart);}
+      else if(o.comboMeterFirst)comboMeterOwn=o.comboMeterFirst==='metal'?{dust:'',metal:base}:{dust:base,metal:''};
+      else{comboMeterOwn={dust:'',metal:''};comboMeterStart=base;}
+      comboParticleMode=o.comboParticleMode||'dust';dfShowComboMeter();
+    }}
   // v108: 피토관계수는 모든 시료채취 유형에서 공통 기본값 0.83을 유지한다.
   if($('#pitot') && String($('#pitot').value||'').trim()==='') $('#pitot').value='0.83';
   dfV103SyncRecordTypeFields();
@@ -1510,8 +1539,10 @@ function dfV107SwitchComboParticle(mode){
   if(recordType!=='combo'||mode===comboParticleMode)return;
   comboParticleStates[comboParticleMode]=clone(capturePoints());
   comboParticleTimes[comboParticleMode]=$('#particleStart').value;
+  dfCommitComboMeter();
   comboParticleMode=mode;
   $('#particleStart').value=comboParticleTimes[mode]||'';
+  dfShowComboMeter();
   const pts=clone(comboParticleStates[mode]||[]);
   if(dfV385GeometrySyncMarker)dfV385PreserveGeometryPointCount=Math.max(1,pts.length);
   const m=traverseModel();buildPointRows(dfV385PreserveGeometryPointCount?(proficiencyMode?manualPointCount:dfV385PreserveGeometryPointCount):m.count,pts);updateTraverseAndRows();dfV103SyncRecordTypeFields();recalc();scheduleAutoSave();
@@ -1540,6 +1571,7 @@ function dfResetSampleForNewDay(today=dfLocalDateKey(),{notify=true}={}){
   comboParticleMode='dust';
   comboParticleStates={dust:[],metal:[]};
   comboParticleTimes={dust:'',metal:''};
+  comboMeterOwn={dust:'',metal:''};comboMeterStart='';
   recordTypeInitialized={dust:true,metal:false,combo:false};
   const fresh=clone(baseTemplates.dust);
   fresh.fields=fresh.fields||{};
