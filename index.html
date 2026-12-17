@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8" />
-  <meta name="df-build" content="120.67">
+  <meta name="df-build" content="120.68">
   <script src="modal_guard.js?v=120372600"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>드림포이엔 통합업무시스템</title>
@@ -64,6 +64,7 @@
 <link rel="stylesheet" href="contract_facility_ui.css?v=2">
 <link rel="stylesheet" href="sales_ui.css?v=1">
 <link rel="stylesheet" href="sample_record_teams.css?v=430">
+<link rel="stylesheet" href="bid_board.css?v=1">
 <style>
 #dfRegisteredSiteFinder[hidden] {display:none}
 #dfFacilitySiteChoice {box-sizing:border-box;width:min(520px,94vw);max-height:85dvh;margin:auto;padding:22px;border:1px solid #b9cdd2;border-radius:10px;background:#fff;color:#263d46}
@@ -232,9 +233,8 @@
     <section class="df-placeholder-view df-view" id="dfViewSalesSettings" hidden style="display:none"><div class="df-sales-page"><header class="df-sales-head"><div><h1>문서 설정</h1><p>문서에 표시되는 공급자 기본정보입니다.</p></div></header><form id="dfSalesSettingsForm" class="df-sales-settings"><label>상호<input name="supplier_name" value="주식회사 드림포이엔"></label><label>사업자등록번호<input name="supplier_biz_no" value="529-88-02491"></label><label>대표자<input name="supplier_representative" value="하준명"></label><label>전화<input name="supplier_phone" value="031-420-2156 ~ 8"></label><label>팩스<input name="supplier_fax" value="031-420-2155"></label><label class="wide">주소<input name="supplier_address" value="경기도 안양시 만안구 덕천로152번길 25, B동 2005호"></label><label class="wide">담당자 표기<input name="manager_text" value="하준명 대표(010.5657.1251) naynay2@naver.com"></label><button class="company-btn primary" type="submit">설정 저장</button></form></div></section>
 
     <section class="df-placeholder-view df-view" id="dfViewBid" hidden style="display:none">
-      <div class="df-bid-page"><div class="df-bid-head"><div><h1>입찰관리</h1><p>입찰현황과 업종별 맞춤공고를 한곳에서 확인합니다.</p></div><button type="button" class="company-btn primary" id="dfBidNew">+ 입찰 등록</button></div>
-      <div class="df-bid-summary"><div><span>진행 입찰</span><strong id="dfBidOpen">0</strong></div><div><span>누적 입찰</span><strong id="dfBidTotal">0</strong></div><div><span>낙찰</span><strong id="dfBidWon">0</strong></div><div><span>투찰 성공률</span><strong id="dfBidAvg">-</strong></div></div>
-      <div class="df-bid-toolbar"><input id="dfBidSearch" type="search" placeholder="입찰명 · 발주기관 검색"><select id="dfBidState"><option value="active" selected>투찰진행중</option><option value="all">전체 상태</option><option value="open">투찰대기</option><option value="submitted">투찰완료</option><option value="abandoned">투찰포기</option><option value="won">낙찰</option><option value="lost">미낙찰</option></select><button class="company-btn secondary" id="dfBidRefresh">새로고침</button></div><div id="dfBidList" class="df-bid-list"></div></div>
+      <div class="df-bid-page dfx"><div class="df-bid-head"><div><h1>입찰관리</h1><p>마감이 가까운 입찰부터 보여 줍니다.</p></div><button type="button" class="company-btn primary" id="dfBidNew">+ 입찰 등록</button></div>
+      <div class="df-bid-toolbar"><input id="dfBidSearch" type="search" placeholder="입찰명 · 발주기관 검색"><div class="dfx-seg" id="dfBidSeg" role="group" aria-label="상태"><button type="button" data-bid-seg="active" aria-pressed="true">진행중</button><button type="button" data-bid-seg="all" aria-pressed="false">전체</button><button type="button" data-bid-seg="won" aria-pressed="false">낙찰</button><button type="button" data-bid-seg="lost" aria-pressed="false">미낙찰</button><button type="button" data-bid-seg="abandoned" aria-pressed="false">포기</button></div><select id="dfBidState" hidden aria-hidden="true" tabindex="-1"><option value="active" selected>투찰진행중</option><option value="all">전체 상태</option><option value="open">투찰대기</option><option value="submitted">투찰완료</option><option value="abandoned">투찰포기</option><option value="won">낙찰</option><option value="lost">미낙찰</option></select><button type="button" class="company-btn secondary" id="dfBidRefresh">새로고침</button></div><div id="dfBidList" class="df-bid-list"></div></div>
     </section>
 
     <section class="df-placeholder-view df-contract-view" id="dfViewContract" hidden style="display:none">
@@ -1083,8 +1083,9 @@
 <script src="bid_analysis_model.js?v=bid-444"></script>
 <script src="bid_analysis_sources.js?v=bid-analysis-20261125"></script>
 <script src="bid_analysis.js?v=bid-444"></script>
+<script src="bid_board.js?v=1"></script>
 <script src="company_document_upload.js?v=462"></script>
-<script src="app.js?v=498"></script>
+<script src="app.js?v=499"></script>
 <script src="company_directory.js?v=478"></script>
 <script src="erp_import_model.js?v=erp357"></script>
 <script src="erp_transaction_identity.js?v=erp357"></script>

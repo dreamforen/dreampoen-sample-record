@@ -1,0 +1,284 @@
+/* 입찰관리 화면 (v120.68) — 첫 화면 · 상세 창. 다른 메뉴에는 영향을 주지 않도록 입찰 화면 안으로만 한정한다. */
+#dfViewBid .df-bid-page.dfx,#dfBidModal .df-bid-modal.dfx{--ink:#111c26;--sub:#5f6b77;--faint:#98a2ad;--line:#e3e8ed;--soft:#f5f7f9;--data:#0c6b62;--tint:#e9f5f2;--warn:#b86a00;--warnbg:#fff6e3;--blue:#2a5a9a;--bluebg:#e8eef7}
+
+/* ───────── 첫 화면 ───────── */
+#dfViewBid .df-bid-page.dfx{padding:30px 32px 44px;font-size:13.5px;line-height:1.5;color:var(--ink)}
+#dfViewBid .dfx .df-bid-head{align-items:flex-end;margin-bottom:16px}
+#dfViewBid .dfx .df-bid-head h1{margin:0;font-size:25px;font-weight:800;letter-spacing:-.03em;line-height:1.3;color:var(--ink)}
+#dfViewBid .dfx .df-bid-head p{margin:3px 0 0;font-size:13px;color:var(--sub)}
+#dfViewBid .dfx .company-btn{height:38px;min-height:38px;padding:0 16px;border-radius:8px;border:1px solid #cfd6de;background:#fff;color:var(--ink);font-size:13px;font-weight:700}
+#dfViewBid .dfx .company-btn.secondary:hover{background:var(--soft)}
+#dfViewBid .dfx .company-btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+#dfViewBid .dfx .company-btn.primary:hover{background:#22303c}
+#dfViewBid .dfx button:focus-visible,#dfViewBid .dfx input:focus-visible,#dfViewBid .dfx select:focus-visible{outline:2px solid var(--data);outline-offset:2px}
+
+#dfViewBid .dfx .df-bid-tabs{display:flex;gap:26px;margin:0 0 20px;padding:0;border-bottom:1px solid var(--line)}
+#dfViewBid .dfx .df-bid-tabs button{padding:0 2px 11px;border:0;border-radius:0;background:transparent;color:var(--sub);font-size:14.5px;font-weight:600}
+#dfViewBid .dfx .df-bid-tabs button[aria-selected=true]{background:transparent;border:0;color:var(--ink);font-weight:700;box-shadow:inset 0 -2.5px 0 var(--ink)}
+#dfViewBid .dfx .df-bid-pill{margin-left:6px;padding:1px 7px;border-radius:10px;background:var(--data);color:#fff;font-size:11.5px;font-weight:700}
+#dfViewBid .dfx .df-bid-panel{padding-top:0}
+#dfViewBid .dfx .df-bid-inline-message:empty{display:none}
+
+#dfViewBid .dfx-due{margin:0 0 22px}
+#dfViewBid .dfx-due h2{margin:0 0 10px;font-size:15px;font-weight:700;color:var(--ink)}
+#dfViewBid .dfx-due h2 small{margin-left:8px;font-size:12.5px;font-weight:400;color:var(--sub)}
+#dfViewBid .dfx-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#dfViewBid .dfx-cards.one{grid-template-columns:minmax(0,1fr)}
+#dfViewBid .dfx-card{position:relative;display:grid;grid-template-columns:96px minmax(0,1fr);border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden;transition:border-color .15s,box-shadow .15s}
+#dfViewBid .dfx-card:hover{border-color:#c3ccd5;box-shadow:0 4px 18px rgba(17,28,38,.06)}
+#dfViewBid .dfx-dday{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 6px;background:var(--tint);color:var(--data);text-align:center}
+#dfViewBid .dfx-dday b{font-size:26px;font-weight:800;letter-spacing:-.03em;line-height:1.1}
+#dfViewBid .dfx-dday span{margin-top:4px;font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums}
+#dfViewBid .dfx-card.late .dfx-dday{background:var(--warnbg);color:var(--warn)}
+#dfViewBid .dfx-card-body{min-width:0;padding:15px 18px 14px}
+#dfViewBid .dfx-card h3{margin:0;font-size:15px;line-height:1.45}
+#dfViewBid .dfx-card h3 button{display:block;width:100%;padding:0;border:0;background:transparent;color:var(--ink);font:inherit;font-weight:700;letter-spacing:-.01em;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+#dfViewBid .dfx-card h3 button::after{content:"";position:absolute;inset:0}
+#dfViewBid .dfx-card h3 button:focus-visible{outline:0}
+#dfViewBid .dfx-card:focus-within{border-color:var(--data);box-shadow:0 0 0 3px var(--tint)}
+#dfViewBid .dfx-who{margin:2px 0 11px;font-size:12.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dfViewBid .dfx-nums{display:flex;flex-wrap:wrap;gap:6px 26px;margin-bottom:12px}
+#dfViewBid .dfx-nums span{display:block;font-size:11.5px;color:var(--sub)}
+#dfViewBid .dfx-nums strong{display:block;font-size:16px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em;line-height:1.5}
+#dfViewBid .dfx-nums .rec strong{color:var(--data)}
+#dfViewBid .dfx-nums .none strong{padding-top:2px;font-size:13px;font-weight:600;color:var(--faint);line-height:1.7}
+#dfViewBid .dfx-none,#dfViewBid .dfx-more{margin:0;color:var(--sub);font-size:13px}
+#dfViewBid .dfx-none{padding:18px 20px;border:1px dashed #cfd6de;border-radius:12px;background:#fff}
+#dfViewBid .dfx-more{margin-top:8px;font-size:12.5px}
+
+/* 진행 단계 (카드 · 상세 공통) */
+.dfx-steps,.dfx-flow{display:flex;align-items:center;gap:6px;font-size:12px;color:#98a2ad}
+.dfx-steps b,.dfx-flow b{display:inline-flex;align-items:center;gap:6px;font-weight:400;white-space:nowrap}
+.dfx-steps b i{width:9px;height:9px;border-radius:50%;border:1.5px solid #c5ccd3;background:#fff;box-sizing:border-box}
+.dfx-steps b.done i{background:#0c6b62;border-color:#0c6b62}
+.dfx-steps b.now{color:#111c26;font-weight:600}
+.dfx-steps b.now i{border-color:#0c6b62;box-shadow:0 0 0 3px #e9f5f2}
+.dfx-steps u,.dfx-flow u{flex:0 1 26px;min-width:10px;height:1.5px;background:#dfe4e9;text-decoration:none}
+.dfx-steps u.done,.dfx-flow u.done{background:#0c6b62}
+.dfx-todo{margin-left:auto;padding:3px 10px;border-radius:12px;background:#fff6e3;color:#b86a00;font-size:12px;font-weight:700;font-style:normal;white-space:nowrap}
+
+#dfViewBid .dfx-year{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 30px;margin:0 0 16px;padding:13px 20px;border:1px solid var(--line);border-radius:12px;background:#fff}
+#dfViewBid .dfx-year span{font-size:12.5px;color:var(--sub);white-space:nowrap}
+#dfViewBid .dfx-year b{margin-left:8px;font-size:19px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+#dfViewBid .dfx-rate{flex:1 1 220px;display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--sub);white-space:nowrap}
+#dfViewBid .dfx-rate b{margin:0;font-size:15px}
+#dfViewBid .dfx-rate i{flex:1;display:block;height:6px;border-radius:3px;background:#e7ebef;overflow:hidden}
+#dfViewBid .dfx-rate s{display:block;height:100%;background:var(--data)}
+
+#dfViewBid .dfx .df-bid-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px}
+#dfViewBid .dfx .df-bid-toolbar input,#dfViewBid .dfx .df-bid-toolbar select{height:38px;padding:0 12px;border:1px solid #cfd6de;border-radius:8px;background:#fff;color:var(--ink);font-size:13.5px}
+#dfViewBid .dfx .df-bid-toolbar select{flex:0 0 auto;min-width:108px}
+#dfViewBid .dfx .df-bid-toolbar input{flex:1 1 220px;min-width:160px}
+#dfViewBid .dfx .df-bid-toolbar input::placeholder{color:var(--faint)}
+#dfViewBid .dfx #dfBidState{display:none!important}
+#dfViewBid .dfx-seg{display:inline-flex;border:1px solid #cfd6de;border-radius:8px;background:#fff;overflow:hidden}
+#dfViewBid .dfx-seg button{height:36px;padding:0 14px;border:0;border-right:1px solid var(--line);border-radius:0;background:#fff;color:var(--sub);font-size:13px;font-weight:600;cursor:pointer}
+#dfViewBid .dfx-seg button:last-child{border-right:0}
+#dfViewBid .dfx-seg button:hover{background:var(--soft)}
+#dfViewBid .dfx-seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+#dfViewBid .dfx-seg button:focus-visible{outline-offset:-3px}
+
+#dfViewBid .dfx-table-wrap{border:1px solid var(--line);border-radius:12px;background:#fff;overflow-x:auto}
+#dfViewBid .dfx-table{width:100%;min-width:900px;border-collapse:collapse;font-size:13.5px;line-height:1.5;background:#fff}
+#dfViewBid .dfx-table caption{caption-side:bottom;padding:9px 14px;border-top:1px solid #edf0f3;text-align:right;font-size:12px;color:var(--faint)}
+#dfViewBid .dfx-table th{padding:11px 14px;border:0;border-bottom:1px solid var(--ink);background:#fff;color:var(--sub);font-size:12px;font-weight:600;text-align:left;white-space:nowrap}
+#dfViewBid .dfx-table td{padding:12px 14px;border:0;border-bottom:1px solid #edf0f3;text-align:left;vertical-align:middle;color:var(--ink)}
+#dfViewBid .dfx-table tbody tr:last-child td{border-bottom:0}
+#dfViewBid .dfx-table tbody tr:hover td{background:#f8fafb}
+#dfViewBid .dfx-table td[data-bid-edit]{cursor:pointer}
+#dfViewBid .dfx-table .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#dfViewBid .dfx-table td.rec{color:var(--data);font-weight:700}
+#dfViewBid .dfx-mute{color:var(--faint)}
+#dfViewBid .dfx-when{white-space:nowrap;font-variant-numeric:tabular-nums}
+#dfViewBid .dfx-when b{display:block;font-weight:700;color:var(--ink)}
+#dfViewBid .dfx-when span{display:block;font-size:12px;color:var(--sub)}
+#dfViewBid .dfx-when.soon b{color:var(--data)}
+#dfViewBid .dfx-when.past b{font-weight:500;color:var(--faint)}
+#dfViewBid .dfx-name{min-width:260px}
+#dfViewBid .dfx-name .dfx-title{display:block;max-width:100%;padding:0;border:0;background:transparent;color:var(--ink);font-size:13.5px;font-weight:600;letter-spacing:-.01em;line-height:1.5;text-align:left;cursor:pointer}
+#dfViewBid .dfx-name .dfx-title:hover{text-decoration:underline;text-underline-offset:3px}
+#dfViewBid .dfx-name span{display:block;font-size:12px;color:var(--sub)}
+#dfViewBid .dfx-act{width:1%;text-align:right}
+#dfViewBid .dfx-act button{white-space:nowrap;padding:4px 8px;border:0;border-radius:6px;background:transparent;color:var(--faint);font-size:12px;cursor:pointer}
+#dfViewBid .dfx-act button:hover{background:#fdecea;color:#c2362c}
+#dfViewBid .dfx-empty{padding:34px 14px;text-align:center;color:var(--sub)}
+.dfx-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* 상태 표시 (목록 · 상세 공통) */
+.dfx-chip{display:inline-block;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:700;line-height:1.5;white-space:nowrap;background:#f1f3f5;color:#5f6b77}
+.dfx-chip.open{background:#e9f5f2;color:#0c6b62}
+.dfx-chip.sub{background:#e8eef7;color:#2a5a9a}
+.dfx-chip.wait{background:#fff6e3;color:#b86a00}
+.dfx-chip.won{background:#0c6b62;color:#fff}
+.dfx-chip.lost,.dfx-chip.drop{background:#f1f3f5;color:#5f6b77}
+
+/* 맞춤공고 · 알림설정 탭도 글자 크기와 표 모양을 맞춘다 (기능은 그대로) */
+#dfViewBid .dfx .df-bid-watch-status{padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:12.5px;color:var(--sub)}
+#dfViewBid .dfx .df-bid-watch-status strong{color:var(--ink)}
+#dfViewBid .dfx .df-bid-watch-status[data-tone=ok]{background:var(--tint);border-color:#cfe6e0}
+#dfViewBid .dfx .df-bid-watch-status[data-tone=error]{background:#fff4f0;border-color:#edd3c5}
+#dfViewBid .dfx .df-bid-selected{font-size:12.5px;color:var(--sub)}
+#dfViewBid .dfx .df-bid-table-wrap{border:1px solid var(--line);border-radius:12px;background:#fff}
+#dfViewBid .dfx .df-bid-table{font-size:12.5px;line-height:1.5}
+#dfViewBid .dfx .df-bid-table caption{padding:9px 14px;font-size:12px;color:var(--faint)}
+#dfViewBid .dfx .df-bid-table th,#dfViewBid .dfx .df-bid-table td{padding:10px;border:0;border-bottom:1px solid #edf0f3;font-size:12.5px}
+#dfViewBid .dfx .df-bid-table th{border-bottom:1px solid var(--ink);background:#fff;color:var(--sub);font-size:12px;font-weight:600}
+#dfViewBid .dfx .df-bid-table tbody tr:nth-child(even){background:#fff}
+#dfViewBid .dfx .df-bid-table tbody tr:hover{background:#f8fafb}
+#dfViewBid .dfx .df-bid-table tbody tr:last-child td{border-bottom:0}
+#dfViewBid .dfx .df-bid-title-button{color:var(--ink);font-size:12.5px}
+#dfViewBid .dfx .df-bid-pagination{font-size:12.5px;color:var(--sub)}
+#dfViewBid .dfx .df-bid-pagination button{height:32px;padding:0 12px;border:1px solid #cfd6de;border-radius:8px;background:#fff;color:var(--ink);font-size:12.5px}
+#dfViewBid .dfx .df-bid-settings,#dfViewBid .dfx .df-bid-watch-help{font-size:12.5px}
+
+/* ───────── 상세 창 ───────── */
+#dfBidModal .df-bid-modal.dfx{width:min(1200px,96vw);max-height:92dvh;border-radius:16px;background:#fff;color:var(--ink);font-size:13px;box-shadow:0 26px 90px rgba(17,28,38,.28)}
+#dfBidModal .dfx .company-modal-head{padding:13px 24px;border-bottom:1px solid var(--line);border-radius:16px 16px 0 0;background:#fff}
+#dfBidModal .dfx .company-modal-head h2{font-size:14px;font-weight:700;letter-spacing:0;color:var(--sub)}
+#dfBidModal .dfx .company-modal-head small{display:inline;margin:0 0 0 10px;font-size:12px;color:var(--faint)}
+#dfBidModal .dfx .company-modal-head>div{display:flex;align-items:baseline;flex-wrap:wrap}
+#dfBidModal .dfx .company-modal-close{border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--sub)}
+#dfBidModal .dfx .df-bid-form{display:block;padding:22px 24px 0}
+#dfBidModal .dfx :focus-visible{outline:2px solid var(--data);outline-offset:1px}
+
+#dfBidModal .dfx-hero{margin:0 0 20px}
+#dfBidModal .dfx-hero-top{display:flex;align-items:center;gap:14px}
+#dfBidModal .dfx-hero-title{flex:1;min-width:0}
+#dfBidModal .dfx .df-bid-form label.dfx-title-field{display:block;margin:0;font-size:0;line-height:0}
+#dfBidModal .dfx .df-bid-form label.dfx-title-field input{width:100%;min-height:0;height:auto;margin:0 0 0 -8px;padding:4px 8px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--ink);font-size:21px;font-weight:800;letter-spacing:-.02em;line-height:1.4}
+#dfBidModal .dfx .df-bid-form label.dfx-title-field input:hover{border-color:var(--line)}
+#dfBidModal .dfx .df-bid-form label.dfx-title-field input:focus{border-color:#8fbdb5;background:#fff;outline:2px solid var(--tint)}
+#dfBidModal .dfx .df-bid-form label.dfx-title-field input::placeholder{color:var(--faint);font-weight:700}
+#dfBidModal .dfx-hero-sub{display:flex;align-items:center;flex-wrap:wrap;gap:0 4px;margin:2px 0 14px;font-size:13px;color:var(--sub)}
+#dfBidModal .dfx-hero-sub b{color:var(--data);font-weight:700}
+#dfBidModal .dfx-hero-sub b.past{color:var(--warn)}
+#dfBidModal .dfx-hero-sub .dfx-todo{margin-left:10px}
+#dfBidModal .dfx-flow{gap:8px;padding:12px 16px;border-radius:10px;background:var(--soft);font-size:13px}
+#dfBidModal .dfx-flow b{padding:4px 13px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--sub);font-weight:600}
+#dfBidModal .dfx-flow b i{display:none}
+#dfBidModal .dfx-flow b.done{border-color:var(--data);background:var(--data);color:#fff}
+#dfBidModal .dfx-flow b.now{border-color:var(--data);color:var(--data)}
+#dfBidModal .dfx-flow b.off{color:var(--faint)}
+#dfBidModal .dfx-flow u{flex:1 1 20px}
+
+#dfBidModal .dfx-cols{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:26px;align-items:start}
+#dfBidModal .dfx-main,#dfBidModal .dfx-side{min-width:0}
+#dfBidModal .dfx .df-bid-form fieldset{margin:0 0 18px;padding:0;border:0;border-radius:0}
+#dfBidModal .dfx .df-bid-form legend{margin:0 0 8px;padding:0;font-size:13.5px;font-weight:700;color:var(--ink)}
+#dfBidModal .dfx .df-bid-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 14px}
+#dfBidModal .dfx .df-bid-form label{display:grid;gap:5px;font-size:12px;font-weight:500;line-height:1.5;color:var(--sub)}
+#dfBidModal .dfx .df-bid-form input,#dfBidModal .dfx .df-bid-form select,#dfBidModal .dfx .df-bid-form textarea{height:auto;min-height:38px;padding:8px 11px;border:1px solid #cfd6de;border-radius:8px;background:#fff;color:var(--ink);font-size:13.5px;font-weight:500;line-height:1.5;box-shadow:none;font-variant-numeric:tabular-nums}
+#dfBidModal .dfx .df-bid-form input:focus,#dfBidModal .dfx .df-bid-form select:focus,#dfBidModal .dfx .df-bid-form textarea:focus{border-color:#8fbdb5;outline:2px solid var(--tint);outline-offset:0}
+#dfBidModal .dfx .df-bid-form input:disabled,#dfBidModal .dfx .df-bid-form select:disabled,#dfBidModal .dfx .df-bid-form textarea:disabled{background:var(--soft);color:var(--sub)}
+#dfBidModal .dfx .df-bid-form label.dfx-memo-field{display:block;font-size:0;line-height:0}
+#dfBidModal .dfx .df-bid-form label.dfx-memo-field textarea{display:block;width:100%;min-height:76px;resize:vertical}
+#dfBidModal .dfx .df-bid-note-links{font-size:12.5px;line-height:1.5}
+#dfBidModal .dfx .df-bid-note-links a{color:var(--data);font-size:12.5px}
+#dfBidModal .dfx .df-bid-shortcut a{color:var(--data);border-color:#cfd6de;border-radius:8px}
+#dfBidModal .dfx .df-bid-files-toolbar small{font-size:12px;color:var(--faint)}
+#dfBidModal .dfx .df-bid-files-drop{padding:16px;border:1px dashed #c3ccd5;border-radius:10px;background:var(--soft);color:var(--sub)}
+#dfBidModal .dfx .df-bid-files-drop strong{font-size:13px;font-weight:600;color:var(--ink)}
+#dfBidModal .dfx .df-bid-files-drop small{font-size:12px;color:var(--sub)}
+#dfBidModal .dfx .df-bid-files-drop.dragging{border-color:var(--data);background:var(--tint)}
+#dfBidModal .dfx [data-bid-files-list]{border:1px solid var(--line);border-radius:10px}
+#dfBidModal .dfx .df-bid-file-row{border-bottom:1px solid #edf0f3}
+#dfBidModal .dfx .df-bid-file-row strong{font-size:13px;color:var(--ink)}
+#dfBidModal .dfx .df-bid-file-row small,#dfBidModal .dfx .df-bid-files-empty{font-size:12px;color:var(--sub)}
+#dfBidModal .dfx .df-bid-files-empty{background:#fff}
+#dfBidModal .dfx .df-bid-file-actions button{padding:5px 9px;border:1px solid #cfd6de;border-radius:6px;background:#fff;color:var(--ink);font-size:12px}
+#dfBidModal .dfx [data-files-message]{font-size:12px;color:var(--data)}
+#dfBidModal .dfx .df-bid-file-category{border-color:var(--line);border-radius:8px}
+#dfBidModal .dfx .df-bid-file-category h4{background:var(--soft);color:var(--ink);font-size:12.5px}
+
+/* 오른쪽: 투찰금액 추천 */
+#dfBidModal .dfx-side{position:sticky;top:60px;padding:20px 20px 6px;border:1px solid var(--line);border-radius:14px;background:#fff}
+#dfBidModal .dfx-side-title{margin:0 0 12px;font-size:16px;font-weight:700;color:var(--ink)}
+#dfBidModal .dfx .df-bid-overview{display:block;margin:0 0 16px;border:0;border-radius:12px;background:var(--tint);overflow:visible}
+#dfBidModal .dfx .df-bid-overview-cell{padding:16px 18px;background:transparent}
+#dfBidModal .dfx .df-bid-overview #bidRecommend{font-size:12.5px;color:var(--sub)}
+#dfBidModal .dfx .df-bid-prediction-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 8px}
+#dfBidModal .dfx .df-bid-prediction-line>span:first-child{grid-column:1/-1;font-size:12.5px;color:var(--sub)}
+#dfBidModal .dfx .df-bid-overview .df-bid-recommend-amount{display:block;margin:0;font-size:25px;font-weight:800;letter-spacing:-.02em;line-height:1.35;color:var(--data);font-variant-numeric:tabular-nums}
+#dfBidModal .dfx .df-bid-prediction-tax{font-size:12px;color:var(--sub)}
+#dfBidModal .dfx .df-bid-prediction-line .company-btn{grid-column:1/-1;margin-top:10px;width:100%;background:var(--data);border-color:var(--data);color:#fff}
+#dfBidModal .dfx .df-bid-prediction-line .company-btn:disabled{background:#fff;border-color:#cfd6de;color:var(--faint);cursor:default}
+#dfBidModal .dfx .df-bid-prediction-meta{margin-top:10px;font-size:12px;color:var(--sub)}
+#dfBidModal .dfx .df-bid-annual,#dfBidModal .dfx .df-bid-group{width:auto;margin:0 0 14px;padding:14px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;overflow:visible;color:var(--ink);font-size:13px}
+#dfBidModal .dfx .df-bid-annual>summary,#dfBidModal .dfx .df-bid-group-history>summary{padding:0;border:0;background:transparent;font-size:13.5px;font-weight:700;color:var(--ink);cursor:pointer}
+#dfBidModal .dfx .df-bid-annual>summary span,#dfBidModal .dfx .df-bid-group-history>summary span{margin-left:4px;font-size:12px;font-weight:500;color:var(--sub)}
+#dfBidModal .dfx .df-bid-annual-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 8px;padding:0;border:0;background:transparent}
+#dfBidModal .dfx .df-bid-annual-head span{font-size:12px;color:var(--sub)}
+#dfBidModal .dfx .df-bid-annual-head .company-btn{height:32px;min-height:32px;padding:0 12px;font-size:12.5px}
+#dfBidModal .dfx .df-bid-annual-rows{display:grid;gap:8px;padding:0}
+#dfBidModal .dfx .df-bid-annual-row{display:grid;grid-template-columns:72px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end;margin:0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+#dfBidModal .dfx .df-bid-annual-row label{display:grid;gap:4px;font-size:11.5px;color:var(--sub)}
+#dfBidModal .dfx .df-bid-annual-row input{height:auto;min-height:34px;padding:6px 9px;border:1px solid #cfd6de;border-radius:7px;font-size:13px;text-align:right;color:var(--ink)}
+#dfBidModal .dfx .df-bid-annual-row input[aria-invalid=true]{border-color:#c9886b}
+#dfBidModal .dfx .df-bid-annual-lower_rate{grid-column:1}
+#dfBidModal .dfx .df-bid-annual-assessment{grid-column:auto;display:grid;gap:4px;font-size:11.5px}
+#dfBidModal .dfx .df-bid-annual-assessment span{color:var(--sub)}
+#dfBidModal .dfx .df-bid-annual-assessment strong{display:flex;align-items:center;justify-content:flex-start;padding-left:2px;height:34px;font-size:14px;font-weight:700;color:var(--data);font-variant-numeric:tabular-nums}
+#dfBidModal .dfx .df-bid-annual-row>button{grid-column:3;justify-self:end;height:34px;min-height:34px;padding:0 12px;font-size:12px}
+#dfBidModal .dfx [data-annual-error]{grid-column:1/-1;font-size:12px;color:#c2362c}
+#dfBidModal .dfx .df-bid-annual-message{margin:8px 0 0;padding:0;font-size:12px;color:var(--warn)}
+#dfBidModal .dfx .df-bid-inherited{margin:10px 0 0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#dfBidModal .dfx .df-bid-inherited-title{padding:8px 10px;background:var(--soft);font-size:12.5px;font-weight:700;color:var(--ink)}
+#dfBidModal .dfx .df-bid-history-scroll table{width:100%;border-collapse:collapse;font-size:12px}
+#dfBidModal .dfx .df-bid-history-scroll th{padding:6px 8px;border:0;border-bottom:1px solid var(--line);background:#fff;color:var(--sub);font-size:11.5px;font-weight:600}
+#dfBidModal .dfx .df-bid-history-scroll td{padding:7px 8px;border:0;border-bottom:1px solid #edf0f3;color:var(--ink);font-variant-numeric:tabular-nums}
+#dfBidModal .dfx .df-bid-history-scroll td small{display:block;color:var(--sub)}
+#dfBidModal .dfx .df-bid-history-empty{margin:8px 0 0;font-size:12px;color:var(--sub)}
+#dfBidModal .dfx .df-bid-group>label{display:grid;gap:5px;font-size:12px;font-weight:500;color:var(--sub)}
+#dfBidModal .dfx .df-bid-group details{margin-top:12px;font-size:13px;color:var(--ink)}
+
+#dfBidModal .dfx .company-btn{height:38px;min-height:38px;padding:0 16px;border:1px solid #cfd6de;border-radius:8px;background:#fff;color:var(--ink);font-size:13px;font-weight:700}
+#dfBidModal .dfx .company-btn.secondary:hover{background:var(--soft)}
+#dfBidModal .dfx .company-btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+#dfBidModal .dfx .df-doc-editor-actions{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:18px -24px 0;padding:12px 24px;border-top:1px solid var(--line);border-radius:0 0 16px 16px;background:#fff}
+#dfBidModal .dfx #bidSaveStatus{margin-right:auto;font-size:12.5px;color:var(--data)}
+#dfBidModal .dfx .df-doc-editor-actions .company-btn{min-width:86px}
+
+@media(max-width:1100px){
+  #dfBidModal .dfx-cols{grid-template-columns:minmax(0,1fr)}
+  #dfBidModal .dfx-side{position:static}
+}
+@media(max-width:900px){
+  #dfViewBid .df-bid-page.dfx{padding:18px 14px 32px}
+  #dfViewBid .dfx-cards{grid-template-columns:minmax(0,1fr)}
+  #dfViewBid .dfx-card{grid-template-columns:78px minmax(0,1fr)}
+  #dfViewBid .dfx-dday b{font-size:22px}
+  #dfViewBid .dfx-card h3 button{white-space:normal}
+  #dfViewBid .dfx-steps{flex-wrap:wrap}
+  #dfViewBid .dfx-seg{width:100%}
+  #dfViewBid .dfx-seg button{flex:1;padding:0 6px}
+  #dfViewBid .dfx .df-bid-tabs{gap:20px}
+  #dfBidModal .dfx .df-bid-form{padding:16px 14px 0}
+  #dfBidModal .dfx .df-doc-editor-actions{margin:16px -14px 0;padding:10px 14px}
+  #dfBidModal .dfx .company-modal-head{padding:12px 14px}
+  #dfBidModal .dfx .df-bid-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #dfBidModal .dfx-flow{flex-wrap:wrap;gap:6px}
+  #dfBidModal .dfx-flow u{display:none}
+  #dfBidModal .dfx .df-bid-form label.dfx-title-field input{font-size:18px}
+}
+@media(max-width:700px){
+  /* 좁은 화면에서는 표를 옆으로 밀지 않고 한 건씩 쌓아 보여 준다 */
+  #dfViewBid .dfx-table{min-width:0}
+  #dfViewBid .dfx-table thead{display:none}
+  #dfViewBid .dfx-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 16px;padding:14px 16px;border-bottom:1px solid #edf0f3}
+  #dfViewBid .dfx-table tbody tr:last-child{border-bottom:0}
+  #dfViewBid .dfx-table td{padding:0;border:0}
+  #dfViewBid .dfx-table tbody tr:hover td{background:transparent}
+  #dfViewBid .dfx-table td.dfx-when{text-align:right}
+  #dfViewBid .dfx-when b,#dfViewBid .dfx-when span{display:inline}
+  #dfViewBid .dfx-when span{margin-left:6px}
+  #dfViewBid .dfx-name{grid-column:1/-1;min-width:0;margin:4px 0 6px}
+  #dfViewBid .dfx-table td[data-label]{display:block;margin-top:2px;font-size:13.5px;text-align:left}
+  #dfViewBid .dfx-table td[data-label]::before{content:attr(data-label);display:block;font-size:11.5px;font-weight:400;color:var(--sub)}
+  #dfViewBid .dfx-table td.dfx-act{grid-column:1/-1;width:auto;margin-top:2px;text-align:right}
+  #dfViewBid .dfx-table td.dfx-empty{grid-column:1/-1;padding:20px 0}
+}
+@media(max-width:480px){
+  #dfBidModal .dfx .df-bid-form-grid{grid-template-columns:minmax(0,1fr)}
+  #dfViewBid .dfx-year{gap:6px 18px;padding:12px 14px}
+}
+@media(prefers-reduced-motion:reduce){#dfViewBid .dfx-card{transition:none}}
