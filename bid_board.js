@@ -1,4 +1,4 @@
-/* 입찰관리 화면 (v120.68 · 추천 3안 v120.69)
+/* 입찰관리 화면 (v120.68 · 추천 3안 v120.69 · 나라장터 지난 결과 v120.70)
    첫 화면(지금 챙길 입찰 · 한 줄 요약 · 목록)과 상세 창의 배치만 맡는다.
    저장 · 금액 계산 · 첨부 · 맞춤공고는 기존 코드를 그대로 쓴다. */
 (function(){
@@ -148,7 +148,7 @@
     const cols=document.createElement('div'),main=document.createElement('div'),side=document.createElement('aside');
     cols.className='dfx-cols';main.className='dfx-main';side.className='dfx-side';side.setAttribute('aria-label','투찰금액 추천');
     form.querySelectorAll(':scope > fieldset').forEach(f=>main.append(f));
-    side.innerHTML='<h3 class="dfx-side-title">투찰금액 추천</h3><div class="dfx-rec" data-dfx-rec aria-live="polite"></div>';
+    side.innerHTML='<h3 class="dfx-side-title">투찰금액 추천</h3><div class="dfx-rec" data-dfx-rec aria-live="polite"></div><section class="dfx-fetch" data-dfx-fetch aria-label="나라장터 지난 결과"><div class="dfx-fetch-head"><strong>나라장터 지난 결과</strong><button type="button" data-dfx-fetch-run>가져오기</button></div><div class="dfx-fetch-body" data-dfx-fetch-body aria-live="polite"><p class="dfx-fetch-hint">같은 발주기관의 지난 3년 개찰 결과를 나라장터에서 찾아 옵니다.</p></div></section>';
     ['.df-bid-overview','.df-bid-annual','.df-bid-group'].forEach(sel=>{const node=form.querySelector(':scope > '+sel);if(node)side.append(node);});
     const annual=side.querySelector('.df-bid-annual'),head=annual?.querySelector('summary');
     if(head?.firstChild?.nodeType===3)head.firstChild.textContent='지난 결과 직접 넣기 ';
@@ -172,6 +172,7 @@
     };
     rec.addEventListener('click',e=>{const b=e.target.closest('[data-dfx-apply]'),own=$('bidOurs');if(!b||b.disabled||!own||own.disabled)return;const v=Number(b.dataset.dfxApply);if(!(v>0))return;own.value=own.type==='number'?String(v):v.toLocaleString('ko-KR');own.dispatchEvent(new Event('input',{bubbles:true}));});
     cols.append(main,side);form.prepend(hero,cols);
+    history(m,side.querySelector('[data-dfx-fetch]'),annual);
     const first=drawRec();if(annual)annual.open=!first||!first.valid||first.tier==='own'||first.tier==='none';
     const chip=hero.querySelector('[data-dfx-chip]'),sub=hero.querySelector('[data-dfx-sub]'),line=hero.querySelector('[data-dfx-flow]');
     const sync=()=>{
@@ -181,6 +182,68 @@
       line.innerHTML=flow(st,5);drawRec();
     };
     form.addEventListener('input',sync);form.addEventListener('change',sync);sync();
+  }
+
+  /* 나라장터 지난 개찰결과 가져오기 (v120.70). 서버 프로그램 bid-history 를 부른다. 읽기만 하고, 고른 결과만 '지난 결과'에 넣는다. */
+  function history(m,box,annual){
+    if(!box)return;
+    const $=id=>m.querySelector('#'+id),run=box.querySelector('[data-dfx-fetch-run]'),body=box.querySelector('[data-dfx-fetch-body]');
+    let rows=[],detail='',busy=false;
+    const n=v=>v>0?Math.round(v).toLocaleString('ko-KR'):'—';
+    const locked=()=>$('bidOurs')?.disabled!==false;
+    const tail=()=>detail?'<button type="button" class="dfx-fetch-copy" data-dfx-fetch-copy>자세한 내용 복사</button>':'';
+    const again=word=>'<div class="dfx-fetch-again"><input type="text" data-dfx-fetch-word maxlength="60" placeholder="검색어를 바꿔 다시 찾기 (예: 자가측정)" value="'+esc(word||'')+'" aria-label="검색어"><button type="button" data-dfx-fetch-retry>찾기</button></div>';
+    const say=(text,cls)=>'<p class="dfx-fetch-msg '+(cls||'')+'">'+esc(text)+'</p>';
+    function list(word){
+      body.innerHTML='<ul class="dfx-fetch-list">'+rows.map((r,i)=>{
+        const usable=r.base_amount>0&&r.winning_amount>0&&r.year>0,actual=r.base_amount>0&&r.estimated_price>0?(r.estimated_price/r.base_amount*100).toFixed(2)+'%':'';
+        return '<li><label><input type="checkbox" data-dfx-fetch-pick="'+i+'"'+(usable?' checked':' disabled')+'><span><b>'+esc(r.year||'')+'년</b> '+esc(r.title||'')+'<small>'+esc(r.agency||'')+(r.participants?' · '+r.participants+'곳 참가':'')+'</small>'+
+          '<em>기초 '+n(r.base_amount)+' · 낙찰 '+n(r.winning_amount)+(r.lower_rate?' · 하한율 '+r.lower_rate+'%':'')+'</em>'+
+          (r.estimated_price>0?'<small>예정가격 '+n(r.estimated_price)+(r.estimated_calc?'(계산값)':'')+(actual?' · 실제 사정률 '+actual:'')+'</small>':'')+
+          (usable?'':'<small class="warn">기초금액을 찾지 못해 넣을 수 없습니다. 아래에 직접 넣어 주세요.</small>')+'</span></label></li>';
+      }).join('')+'</ul><div class="dfx-fetch-foot"><button type="button" class="dfx-fetch-apply" data-dfx-fetch-apply'+(locked()||!rows.some(r=>r.base_amount>0&&r.winning_amount>0)?' disabled':'')+'>고른 결과 넣기</button>'+tail()+'</div>'+again(word);
+    }
+    async function load(word){
+      if(busy)return;const target=window.DFBidAnalysis?.current?.(m),A=window.DFBidAnalysisModel;
+      const client=typeof dfSupabase!=='undefined'?dfSupabase:null;
+      if(!target||!A||!client?.functions){body.innerHTML=say('온라인에 연결된 뒤 다시 눌러 주세요.','warn');return;}
+      if(!String(target.title||'').trim()&&!word){body.innerHTML=say('입찰명을 먼저 적어 주세요.','warn');return;}
+      busy=true;run.disabled=true;detail='';body.innerHTML=say('나라장터에서 찾는 중입니다. 길면 1분쯤 걸립니다.');
+      try{
+        const r=await client.functions.invoke('bid-history',{body:{title:target.title,agency:target.agency,deadline:window.DFBidModel.isoKst(target.deadline)||'',notice_no:A.noticeNo(target.notice_no||''),years:3,keyword:word||''}});
+        if(r.error){
+          let status='';try{status=r.error.context?.status||'';}catch(_){}
+          detail=JSON.stringify({step:'invoke',name:r.error.name,message:r.error.message,status},null,1);
+          body.innerHTML=say(status===404?'서버 프로그램(bid-history)을 찾지 못했습니다. Supabase에 배포되어 있는지 확인해 주세요.':'서버 프로그램에 연결하지 못했습니다. 잠시 뒤 다시 눌러 주세요.','warn')+'<div class="dfx-fetch-foot">'+tail()+'</div>';return;
+        }
+        const data=r.data&&typeof r.data==='object'?r.data:{};
+        detail=JSON.stringify({ok:data.ok,code:data.code,message:data.message,searched:data.searched,rows:(data.rows||[]).length,debug:data.debug},null,1);
+        if(!data.ok){body.innerHTML=say(data.message||'지난 결과를 가져오지 못했습니다.','warn')+'<div class="dfx-fetch-foot">'+tail()+'</div>'+again(word);return;}
+        rows=Array.isArray(data.rows)?data.rows:[];
+        if(!rows.length){body.innerHTML=say('같은 발주기관의 지난 결과를 찾지 못했습니다. 입찰명이 해마다 다르면 검색어를 바꿔 보세요.')+'<div class="dfx-fetch-foot">'+tail()+'</div>'+again(word);return;}
+        list(word);
+      }catch(error){detail=JSON.stringify({step:'client',message:String(error?.message||error)},null,1);body.innerHTML=say('가져오는 중에 문제가 생겼습니다. 잠시 뒤 다시 눌러 주세요.','warn')+'<div class="dfx-fetch-foot">'+tail()+'</div>';}
+      finally{busy=false;run.disabled=false;}
+    }
+    box.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-dfx-fetch-word]')){e.preventDefault();e.stopPropagation();load(e.target.value.trim());}});
+    box.addEventListener('click',async e=>{
+      if(e.target.closest('[data-dfx-fetch-run]')){load('');return;}
+      if(e.target.closest('[data-dfx-fetch-retry]')){load(box.querySelector('[data-dfx-fetch-word]')?.value.trim()||'');return;}
+      if(e.target.closest('[data-dfx-fetch-copy]')){
+        const b=e.target.closest('[data-dfx-fetch-copy]');
+        try{await navigator.clipboard.writeText(detail);b.textContent='복사했습니다';}
+        catch(_){const t=document.createElement('textarea');t.className='dfx-fetch-raw';t.readOnly=true;t.value=detail;b.replaceWith(t);t.select();}
+        return;
+      }
+      if(e.target.closest('[data-dfx-fetch-apply]')){
+        if(locked())return;
+        const picked=[...box.querySelectorAll('[data-dfx-fetch-pick]:checked')].map(c=>rows[Number(c.dataset.dfxFetchPick)]).filter(Boolean);
+        if(!picked.length){box.querySelector('.dfx-fetch-foot')?.insertAdjacentHTML('beforebegin',say('넣을 결과를 하나 이상 골라 주세요.','warn'));return;}
+        const count=window.DFBidAnalysis?.importAnnual?.(m,picked)||0;
+        if(count){if(annual)annual.open=true;body.innerHTML=say('지난 결과 '+count+'건을 넣었습니다. 추천 금액을 다시 계산했습니다. [저장]을 눌러야 남습니다.','ok');}
+        else body.innerHTML=say('넣지 못했습니다. 아래 "지난 결과 직접 넣기"에 직접 적어 주세요.','warn');
+      }
+    });
   }
 
   document.addEventListener('click',e=>{

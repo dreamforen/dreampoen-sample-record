@@ -140,6 +140,20 @@
     });
     s.form.querySelector('[data-bid-annual-add]').disabled=!writable(modal,s)||s.annual.length>=M.MAX_HISTORY;
   }
+  // v120.70: 나라장터에서 가져온 지난 결과를 연도별 금액에 넣는다. 같은 연도는 가져온 값으로 바꾼다. 저장은 기존 저장 버튼 그대로.
+  function importAnnual(modal,rows){
+    const s=states.get(modal);if(!s||!writable(modal,s)||!Array.isArray(rows))return 0;
+    const clean=rows.map(r=>({year:M.number(r?.year),base_amount:M.number(r?.base_amount),winning_amount:M.number(r?.winning_amount),lower_rate:M.number(r?.lower_rate)}))
+      .filter(r=>Number.isInteger(r.year)&&r.year>=1900&&r.year<=9999&&Number.isSafeInteger(r.base_amount)&&r.base_amount>0&&Number.isSafeInteger(r.winning_amount)&&r.winning_amount>0);
+    const seen=new Set(),unique=clean.filter(r=>!seen.has(r.year)&&seen.add(r.year));
+    if(!unique.length)return 0;
+    s.annual=s.annual.filter(x=>(String(x.base_amount??'').trim()||String(x.winning_amount??'').trim())&&!seen.has(M.number(x.year)));
+    for(const r of unique)s.annual.push({year:r.year,base_amount:r.base_amount,winning_amount:r.winning_amount,lower_rate:r.lower_rate>0&&r.lower_rate<=100?r.lower_rate:value(modal,'bidRate')});
+    s.annual.sort((a,b)=>Number(b.year)-Number(a.year));
+    if(s.annual.length>M.MAX_HISTORY)s.annual.length=M.MAX_HISTORY;
+    drawRows(modal);update(modal);s.form.dispatchEvent(new Event('input',{bubbles:true}));
+    return unique.length;
+  }
   function refresh(modal,records){const s=states.get(modal);if(!s)return;if(Array.isArray(records)){s.records=records;drawGroups(modal);}update(modal);}
-  root.DFBidAnalysis={mount,update,refresh,serializeMemo,validation,current};
+  root.DFBidAnalysis={mount,update,refresh,serializeMemo,validation,current,importAnnual};
 })(window);
