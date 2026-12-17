@@ -1,4 +1,4 @@
-/* 입찰관리 화면 (v120.68)
+/* 입찰관리 화면 (v120.68 · 추천 3안 v120.69)
    첫 화면(지금 챙길 입찰 · 한 줄 요약 · 목록)과 상세 창의 배치만 맡는다.
    저장 · 금액 계산 · 첨부 · 맞춤공고는 기존 코드를 그대로 쓴다. */
 (function(){
@@ -36,18 +36,53 @@
       return (i?'<u class="'+(!st.stopped&&i<=st.now?'done':'')+'"></u>':'')+'<b class="'+cls+'"><i></i>'+name+'</b>';
     }).join('');
   }
-  /* 상세 창과 같은 계산(기존 분석 코드)을 그대로 불러 목록에 보여 준다. */
-  function recommend(x,all){
-    try{
-      const A=window.DFBidAnalysisModel;if(!A)return null;
-      const memo=A.readMemo(x.memo),annual=Array.isArray(memo.meta.annual_history)?memo.meta.annual_history:[];
-      const own=A.effectiveGroupKey(x),group=A.groupOptions(all,x).find(g=>g.key===own);
-      const key=memo.meta.bid_group_id||(group?.members.length>1?own:'')||own||String(x.id||'');
-      const manual=A.analyzeAnnual(x,annual);
-      const result=manual.errors.length?manual:A.analyzeAnnual(x,A.combineAnnual(x,all,annual,key).annualRows);
-      return result.valid&&result.recommended>0?result.recommended:null;
-    }catch(_){return null;}
+  /* 투찰금액 추천 (v120.69)
+     금액 = 기초금액 × 사정률 × 낙찰하한율. 사정률은 아래 순서로 찾은 지난 결과에서 가져온다.
+     ① 이 입찰에 넣은 지난 결과(묶은 입찰 포함) ② 같은 발주기관의 지난 결과 ③ 다른 입찰의 지난 결과 ④ 없으면 100%
+     낙찰을 보장하는 값이 아니라 참고용이다. */
+  const BASIS={own:'이 입찰의 지난 결과',agency:'같은 발주기관의 지난 결과',all:'다른 입찰의 지난 결과',none:''};
+  function pastResults(target,all,sameAgency){
+    const A=window.DFBidAnalysisModel,now=Date.now(),end=A.dateValue(target.deadline),cutoff=Math.min(now,Number.isFinite(end)?end:now);
+    const range=A.number(target.range_percent),wide=Math.max(range===null?3:range,3)+.01,agency=A.agencyKey(target.agency),seen=new Set(),out=[];
+    const pool=[...(Array.isArray(all)?all:[]).map(r=>({...r,origin:'saved'})),...(Array.isArray(window.DFBidPublicHistory)?window.DFBidPublicHistory:[]).map(r=>({...r,origin:'public'}))];
+    for(const row of pool){
+      if(row.origin==='saved'&&(!['won','lost'].includes(row.status)||target.id&&String(row.id)===String(target.id)))continue;
+      if(row.origin==='saved'&&(A.readMemo(row.memo).meta.pricing_method||'floor')!=='floor')continue;
+      const date=A.dateValue(row.deadline),base=A.baseAmount(row),win=A.number(row.winning_amount),rate=A.number(row.lower_rate);
+      if(!Number.isFinite(date)||date>=cutoff||!(base>0)||!(win>0)||!(rate>0&&rate<=100))continue;
+      if(sameAgency&&(!agency||A.agencyKey(row.agency)!==agency))continue;
+      const a=win/(base*rate/100)*100;if(!(a>=100-wide&&a<=100+wide))continue;
+      const day=new Date(date+KST),key=A.agencyKey(row.agency)+'|'+A.titleKey(row.title)+'|'+day.getUTCFullYear();if(seen.has(key))continue;seen.add(key);
+      out.push({label:sameAgency?day.getUTCFullYear()+'년':String(row.agency||'').trim()||day.getUTCFullYear()+'년',title:String(row.title||''),base,win,a,date});
+    }
+    return out.sort((x,y)=>y.date-x.date);
   }
+  function suggest(target,all){
+    try{
+      const A=window.DFBidAnalysisModel;if(!A)return {valid:false,message:''};
+      const memo=A.readMemo(target.memo),base=A.baseAmount(target),rate=A.number(target.lower_rate),inputBase=A.number(target.base_amount);
+      if((target.pricing_method||memo.meta.pricing_method||'floor')!=='floor')return {valid:false,message:'이 낙찰방식은 따로 검토해 주세요.'};
+      if(!(base>0)||!Number.isSafeInteger(inputBase)||!(rate>0&&rate<=100))return {valid:false,message:'기초금액과 낙찰하한율을 넣으면 바로 계산합니다.'};
+      const annual=Array.isArray(memo.meta.annual_history)?memo.meta.annual_history:[],own=A.effectiveGroupKey(target),group=A.groupOptions(all,target).find(g=>g.key===own);
+      const key=memo.meta.bid_group_id||(group?.members.length>1?own:'')||own||String(target.id||'');
+      const manual=A.analyzeAnnual(target,annual);
+      if(manual.errors.length)return {valid:false,message:manual.errors[0].message};
+      const combined=A.combineAnnual(target,all,annual,key),exact=A.analyzeAnnual(target,combined.annualRows);
+      let tier='none',samples=[];
+      if(exact.valid&&exact.count>0&&exact.recommended>0){tier='own';samples=exact.rows.filter(r=>!r.error).map(r=>({label:r.year+'년',title:'',base:r.base_amount*(r.vat_mode==='excluded'?1.1:1),win:r.winning_amount,a:r.assessment,date:r.year})).sort((x,y)=>y.date-x.date);}
+      else{samples=pastResults(target,all,true);if(samples.length)tier='agency';else{samples=pastResults(target,all,false);if(samples.length)tier='all';}}
+      const range=A.number(target.range_percent),hasRange=range!==null&&range>0&&range<100,n=samples.length,sorted=samples.map(x=>x.a).sort((x,y)=>x-y);
+      const quant=q=>{const pos=(n-1)*q,lo=Math.floor(pos),hi=Math.ceil(pos);return sorted[lo]+(sorted[hi]-sorted[lo])*(pos-lo);};
+      let mid=n?sorted.reduce((t,v)=>t+v,0)/n:100,low,high;
+      if(n>=5){low=quant(.25);high=quant(.75);}else if(n>=2){low=sorted[0];high=sorted[n-1];}else{const d=hasRange?range*.145:.3;low=mid-d;high=mid+d;}
+      const clamp=v=>hasRange?Math.max(100-range,Math.min(100+range,v)):v;mid=clamp(mid);low=Math.min(clamp(low),mid);high=Math.max(clamp(high),mid);
+      const amount=a=>Math.ceil(base*a/100*rate/100-1e-7);
+      const options=[{key:'low',name:'낮게',a:low,amount:amount(low)},{key:'mid',name:'추천',a:mid,amount:tier==='own'?exact.recommended:amount(mid)},{key:'high',name:'높게',a:high,amount:amount(high)}];
+      return {valid:true,tier,basis:BASIS[tier],samples,count:n,base,rate,range:hasRange?range:null,options,recommended:options[1].amount,
+        floorLow:hasRange?amount(100-range):null,floorHigh:hasRange?amount(100+range):null};
+    }catch(_){return {valid:false,message:''};}
+  }
+  function recommend(x,all){const r=suggest(x,all);return r.valid?r.recommended:null;}
   function noticeNo(x){try{const A=window.DFBidAnalysisModel;return A?(A.readMemo(x.memo).meta.notice_no||''):'';}catch(_){return '';}}
   function files(x){try{return window.DFBidFiles?.count(x.attachments)||0;}catch(_){return 0;}}
 
@@ -59,10 +94,10 @@
     return {due,year};
   }
   function card(x,all){
-    const w=when(x.deadline),st=stage(x),base=num(x.base_amount),rec=recommend(x,all),ours=num(x.our_bid_amount),no=noticeNo(x),n=files(x);
+    const w=when(x.deadline),st=stage(x),base=num(x.base_amount),sg=suggest(x,all),rec=sg.valid?sg.recommended:null,ours=num(x.our_bid_amount),no=noticeNo(x),n=files(x);
     const cell=(label,value,cls)=>'<div class="'+(cls||'')+'"><span>'+label+'</span><strong>'+value+'</strong></div>';
     const nums=base
-      ?cell('기초금액',won(base))+(rec?cell('추천 투찰금액',won(rec),'rec'):cell('추천 투찰금액','지난 결과를 넣으면 계산','none'))+(ours?cell('우리 투찰금액',won(ours)):cell('우리 투찰금액','입력 안 됨','none'))
+      ?cell('기초금액',won(base))+(rec?cell('추천 투찰금액',won(rec),sg.tier==='none'?'':'rec'):cell('추천 투찰금액','계산할 수 없음','none'))+(ours?cell('우리 투찰금액',won(ours)):cell('우리 투찰금액','입력 안 됨','none'))
       :(num(x.estimated_price)?cell('추정가격',won(num(x.estimated_price))):cell('추정가격','미정','none'))+cell('기초금액','아직 발표 전','none')+cell('추천 투찰금액','기초금액이 나오면 계산','none');
     return '<article class="dfx-card '+(w.past?'late':w.soon?'soon':'')+'"><div class="dfx-dday"><b>'+esc(w.dday)+'</b><span>'+esc(w.short)+'</span></div><div class="dfx-card-body">'+
       '<h3><button type="button" data-dfx-bid="'+esc(x.id)+'">'+esc(x.title||'입찰명 없음')+'</button></h3>'+
@@ -89,12 +124,12 @@
     const amount=(v,empty)=>num(v)?won(num(v)):'<span class="dfx-mute">'+(empty||'—')+'</span>';
     box.innerHTML='<div class="dfx-table-wrap"><table class="dfx-table"><caption>조회 '+list.length+'건</caption><thead><tr><th>상태</th><th>마감</th><th>입찰명</th><th class="r">기초금액</th><th class="r">추천 투찰금액</th><th class="r">우리 투찰금액</th><th class="r">낙찰금액</th><th><span class="dfx-sr">관리</span></th></tr></thead><tbody>'+
       (list.map(x=>{
-        const w=when(x.deadline),st=stage(x),rec=recommend(x,all),n=files(x);
+        const w=when(x.deadline),st=stage(x),sg=suggest(x,all),rec=sg.valid?sg.recommended:null,n=files(x);
         return '<tr data-bid="'+esc(x.id)+'"><td data-bid-edit><span class="dfx-chip '+st.key+'">'+st.label+'</span></td>'+
           '<td data-bid-edit class="dfx-when '+(w.past||w.none?'past':w.soon?'soon':'')+'"><b>'+esc(w.dday)+'</b><span>'+esc(w.none?'':w.short)+'</span></td>'+
           '<td data-bid-edit class="dfx-name"><button type="button" class="dfx-title" data-bid-edit>'+esc(x.title||'입찰명 없음')+'</button><span>'+esc([x.agency||'발주기관 미입력',n?'첨부 '+n+'개':''].filter(Boolean).join(' · '))+'</span></td>'+
           '<td data-bid-edit class="r" data-label="기초금액">'+amount(x.base_amount,w.past?'—':'발표 전')+'</td>'+
-          '<td data-bid-edit class="r'+(rec?' rec':'')+'" data-label="추천 투찰금액">'+(rec?won(rec):'<span class="dfx-mute">—</span>')+'</td>'+
+          '<td data-bid-edit class="r'+(rec&&sg.tier!=='none'?' rec':'')+'" data-label="추천 투찰금액"'+(rec?' title="'+esc(sg.basis||'지난 결과 없음 · 사정률 100% 기준')+'"':'')+'>'+(rec?won(rec):'<span class="dfx-mute">—</span>')+'</td>'+
           '<td data-bid-edit class="r" data-label="우리 투찰금액">'+amount(x.our_bid_amount)+'</td><td data-bid-edit class="r" data-label="낙찰금액">'+amount(x.winning_amount)+'</td>'+
           '<td class="dfx-act"><button type="button" data-bid-delete aria-label="'+esc(x.title||'입찰')+' 삭제">삭제</button></td></tr>';
       }).join('')||'<tr><td colspan="8" class="dfx-empty">조회 조건에 맞는 입찰이 없습니다.</td></tr>')+'</tbody></table></div>';
@@ -112,19 +147,38 @@
     if(title){title.classList.add('dfx-title-field');$('bidTitle').placeholder='입찰명을 적어 주세요';$('bidTitle').setAttribute('aria-label','입찰명');hero.querySelector('.dfx-hero-title').append(title);}
     const cols=document.createElement('div'),main=document.createElement('div'),side=document.createElement('aside');
     cols.className='dfx-cols';main.className='dfx-main';side.className='dfx-side';side.setAttribute('aria-label','투찰금액 추천');
-    const note=$('bidMemo'),memo=note?.closest('label');
     form.querySelectorAll(':scope > fieldset').forEach(f=>main.append(f));
-    if(memo){const f=document.createElement('fieldset');f.className='dfx-memo';f.innerHTML='<legend>메모</legend>';memo.hidden=false;memo.classList.add('dfx-memo-field');note.setAttribute('aria-label','메모');note.placeholder='메모를 적어 두는 칸';f.append(memo);main.append(f);}
-    side.innerHTML='<h3 class="dfx-side-title">투찰금액 추천</h3>';
+    side.innerHTML='<h3 class="dfx-side-title">투찰금액 추천</h3><div class="dfx-rec" data-dfx-rec aria-live="polite"></div>';
     ['.df-bid-overview','.df-bid-annual','.df-bid-group'].forEach(sel=>{const node=form.querySelector(':scope > '+sel);if(node)side.append(node);});
-    const annual=side.querySelector('.df-bid-annual');if(annual)annual.open=true;
+    const annual=side.querySelector('.df-bid-annual'),head=annual?.querySelector('summary');
+    if(head?.firstChild?.nodeType===3)head.firstChild.textContent='지난 결과 직접 넣기 ';
+    const rec=side.querySelector('[data-dfx-rec]');
+    const drawRec=()=>{
+      const target=window.DFBidAnalysis?.current?.(m);if(!target){rec.innerHTML='';return null;}
+      const r=suggest(target,last.bids),locked=$('bidOurs')?.disabled!==false,ours=num($('bidOurs')?.value);
+      if(!r.valid){rec.innerHTML='<p class="dfx-rec-wait">'+esc(r.message||'기초금액과 낙찰하한율을 넣으면 바로 계산합니다.')+'</p>';return r;}
+      const pct=a=>a.toFixed(2)+'%',pos=a=>r.range?Math.max(0,Math.min(100,(a-(100-r.range))/(2*r.range)*100)):50;
+      const why={low:'예정가격이 기초금액의 '+pct(r.options[0].a)+'보다 높게 나오면 하한가에 못 미쳐 탈락합니다.',
+        mid:r.count?'지난 결과 '+r.count+'건의 평균 사정률로 계산한 금액입니다.':'예정가격이 기초금액과 같게 나온다고 본 금액입니다.',
+        high:'탈락할 위험은 줄지만, 더 낮게 쓴 업체가 있으면 밀립니다.'};
+      const oursA=ours>0?ours/(r.base*r.rate/100)*100:null;
+      rec.innerHTML='<p class="dfx-rec-basis">'+(r.count?esc(r.basis)+' <b>'+r.count+'건</b>으로 계산했습니다.':'지난 결과가 없어 <b>사정률 100%</b>로 계산했습니다. 지난 결과를 넣으면 더 정확해집니다.')+'</p>'+
+        (r.range?'<div class="dfx-range"><div class="dfx-range-bar"><i style="left:'+pos(r.options[0].a)+'%;width:'+Math.max(1.5,pos(r.options[2].a)-pos(r.options[0].a))+'%"></i><b style="left:'+pos(r.options[1].a)+'%"></b>'+(oursA!==null?'<u style="left:'+pos(oursA)+'%" title="우리 투찰금액"></u>':'')+'</div><div class="dfx-range-ends"><span>'+won(r.floorLow)+'<small>예정가격 '+(100-r.range)+'%일 때 하한가</small></span><span>'+won(r.floorHigh)+'<small>예정가격 '+(100+r.range)+'%일 때 하한가</small></span></div></div>':'')+
+        '<div class="dfx-opts">'+r.options.map(o=>'<div class="dfx-opt '+o.key+'"><div class="dfx-opt-top"><span>'+o.name+'<em>사정률 '+pct(o.a)+'</em></span><strong>'+won(o.amount)+'</strong><button type="button" data-dfx-apply="'+o.amount+'"'+(locked?' disabled':'')+' aria-label="'+o.name+' 금액을 우리 투찰금액에 넣기">넣기</button></div><p>'+why[o.key]+'</p></div>').join('')+'</div>'+
+        (oursA!==null?'<p class="dfx-ours">우리 투찰금액 <b>'+won(ours)+'</b> · 예정가격이 기초금액의 <b>'+pct(oursA)+'</b> 이하로 나오면 하한가를 넘깁니다.</p>':'')+
+        (r.count?'<table class="dfx-basis"><caption>계산에 쓴 지난 결과</caption><thead><tr><th>구분</th><th>기초금액</th><th>낙찰금액</th><th>사정률</th></tr></thead><tbody>'+r.samples.slice(0,5).map(x=>'<tr><td title="'+esc(x.title)+'">'+esc(x.label)+'</td><td>'+Math.round(x.base).toLocaleString('ko-KR')+'</td><td>'+Math.round(x.win).toLocaleString('ko-KR')+'</td><td>'+pct(x.a)+'</td></tr>').join('')+'</tbody></table>'+(r.count>5?'<p class="dfx-basis-more">외 '+(r.count-5)+'건</p>':''):'')+
+        '<p class="dfx-rec-note">참고용입니다. 예정가격은 추첨으로 정해지므로 낙찰을 보장하지 않습니다.</p>';
+      return r;
+    };
+    rec.addEventListener('click',e=>{const b=e.target.closest('[data-dfx-apply]'),own=$('bidOurs');if(!b||b.disabled||!own||own.disabled)return;const v=Number(b.dataset.dfxApply);if(!(v>0))return;own.value=own.type==='number'?String(v):v.toLocaleString('ko-KR');own.dispatchEvent(new Event('input',{bubbles:true}));});
     cols.append(main,side);form.prepend(hero,cols);
+    const first=drawRec();if(annual)annual.open=!first||!first.valid||first.tier==='own'||first.tier==='none';
     const chip=hero.querySelector('[data-dfx-chip]'),sub=hero.querySelector('[data-dfx-sub]'),line=hero.querySelector('[data-dfx-flow]');
     const sync=()=>{
       const cur={status:$('bidStatus').value,deadline:window.DFBidModel.isoKst($('bidDeadline').value)},st=stage(cur),w=when(cur.deadline);
       chip.className='dfx-chip '+st.key;chip.textContent=st.label;
       sub.innerHTML=esc($('bidAgency')?.value.trim()||'발주기관 미입력')+' · 마감 '+esc(w.long)+(w.none?'':' · <b class="'+(w.past?'past':'')+'">'+esc(w.dday)+'</b>')+(st.todo?'<em class="dfx-todo">'+st.todo+'</em>':'');
-      line.innerHTML=flow(st,5);
+      line.innerHTML=flow(st,5);drawRec();
     };
     form.addEventListener('input',sync);form.addEventListener('change',sync);sync();
   }
@@ -135,5 +189,5 @@
     const open=e.target.closest('#dfBidDue [data-dfx-bid]');
     if(open){const x=last.bids.find(b=>String(b.id)===open.dataset.dfxBid);if(x)window.dfBidOpen?.(x);}
   });
-  window.DFBidBoard={render,modal,stage,when,recommend};
+  window.DFBidBoard={render,modal,stage,when,recommend,suggest};
 })();
