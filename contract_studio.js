@@ -44,6 +44,8 @@
  const writerCodec=()=>root.DF_CONTRACT_WRITER?._test||{};
  const decodeData=v=>{const f=writerCodec().restoreData;return f?f(v):v;};
  const encodeData=v=>{const f=writerCodec().storageData;return f?f(v):v;};
+ const unsafeText=v=>{const f=writerCodec().unsafeUnicode;return f?f(v):v.includes('\u0000');};
+ function hasUnsafe(v){if(typeof v==='string')return unsafeText(v);if(Array.isArray(v))return v.some(hasUnsafe);if(v&&typeof v==='object')return Object.entries(v).some(([k,x])=>unsafeText(k)||hasUnsafe(x));return false;}
  // 계약마다 달라지는 값은 기본 양식에서 가져오지 않는다.
  const TEMPLATE_SKIP=new Set(['contract_id','contract_no','client_name','client_address','client_representative','client_biz_no','client_phone','site_name','site_address','site_biz_no','contract_date','start_date','end_date','signing_date','receipt_no','receipt_date','plan_year_month','contract_amount','facilities','amount_korean','duration_months']);
  function newData(){
@@ -544,7 +546,9 @@
   try{const n=writerCodec().normalize?writerCodec().normalize(r.data):decodeData(r.data.data);return {documents:docMaps(n?.documents),styles:docMaps(n?.styles),plan_page_breaks:clone(n?.common?.plan_page_breaks||{})};}catch(_){return null;}
  }
  async function fromContractRow(row){
-  const saved=row.extra_data?.contract_studio_v1?.data,M=model(),base=saved&&typeof saved==='object'?normalizeData(saved):newData();
+  // v120.72: 반영할 때 보관용으로 바꿔 둔 글자(한글 문서의 특수 제어 글자)를 원래대로 되돌려 읽는다.
+  let saved=row.extra_data?.contract_studio_v1?.data;if(saved&&typeof saved==='object'){try{saved=decodeData(saved);}catch(_){saved=null;}}
+  const M=model(),base=saved&&typeof saved==='object'?normalizeData(saved):newData();
   if(!(saved&&typeof saved==='object')){const pkg=await packageDocumentsFor(row);if(pkg){base.documents=pkg.documents;base.styles=pkg.styles;base.plan_page_breaks=pkg.plan_page_breaks;}}
   const live=M.fromContract(row);
   // 계약현황에서 직접 고친 값이 있으면 그 값을 우선한다.
@@ -642,7 +646,9 @@
   if(!existing){payload.source_file='계약작성';if(S.copiedFrom?.id)payload.extra_data={...payload.extra_data,copied_from_contract_id:S.copiedFrom.id};if(S.copiedFrom?.extra_sites?.length){const mine=new Set([String(company.id)]);payload.extra_data.site_group_version=1;payload.extra_data.additional_site_company_ids=S.copiedFrom.extra_sites.filter(i=>!mine.has(String(i)));}}
   const snapshot=clone(d);snapshot.contract_no=contractNo;
   payload.extra_data={...payload.extra_data,site_company_id:String(company.id),manual_company_legacy_id:clean(company.legacy_id)||String(company.id),site_link_version:2,manual_company_linked_at:new Date().toISOString(),
-   contract_studio_v1:{version:1,saved_at:new Date().toISOString(),saved_by:u.id,data:snapshot}};
+   contract_studio_v1:{version:1,saved_at:new Date().toISOString(),saved_by:u.id,data:encodeData(snapshot)}};
+  // v120.72: 예전 계약작성으로 만든 문서에는 DB가 받지 못하는 제어 글자가 들어 있을 수 있다(오류: unsupported Unicode escape sequence).
+  if(hasUnsafe(payload))throw Error('문서에 저장할 수 없는 글자가 남아 있습니다. 새로고침(Ctrl+F5)한 뒤 다시 반영해주세요.');
   // 3) 저장
   setStatus('계약현황에 반영하는 중…');
   let result;
