@@ -50,12 +50,22 @@
     for(const n of container.childNodes)read(n);
     return container.textContent.trim()?{html:container.innerHTML,text:plain.trim()}:{html:'',text:''};
   }
+  // 본문 글자 크기(공문 한 건 전체). 따로 칸을 만들지 않고 본문 맨 바깥에 표시만 해 둔다.
+  const sizes=Object.freeze(['11','10.5','10','9.5','9','8.5']);
+  function sizeOf(markup){
+    const m=/^<div data-dl-size="(10\.5|10|9\.5|9|8\.5)">([\s\S]*)<\/div>$/.exec(String(markup??''));
+    return m?{size:m[1],html:m[2]}:{size:sizes[0],html:String(markup??'')};
+  }
+  function withSize(html,size){
+    const value=String(size??''),inner=sizeOf(html).html;
+    return inner&&value!==sizes[0]&&sizes.includes(value)?'<div data-dl-size="'+value+'">'+inner+'</div>':inner;
+  }
   function bodyFor(row,edit=false){
-    const content=sanitizedBody(row?.body_html);
+    const content=sanitizedBody(sizeOf(row?.body_html).html);
     if(!content.text){const legacy=row?.body_text||'';return edit&&legacy?legacy.split(/\r?\n/).map(line=>'<div>'+(line?esc(line):'<br>')+'</div>').join(''):esc(legacy);}
     const root=document.createElement('div');root.innerHTML=content.html;format.decorate(root);return root.innerHTML;
   }
-  const toolbar='<div class="df-letter-format" role="group" aria-label="본문 서식"><label><span class="dl-format-label">글꼴</span><select data-letter-font aria-label="글꼴"><option value="">글꼴</option><option value="gothic">맑은 고딕</option><option value="batang">바탕</option><option value="dotum">돋움</option></select></label>'+[
+  const toolbar='<div class="df-letter-format" role="group" aria-label="본문 서식"><label><span class="dl-format-label">글꼴</span><select data-letter-font aria-label="글꼴"><option value="">글꼴</option><option value="gothic">맑은 고딕</option><option value="batang">바탕</option><option value="dotum">돋움</option></select></label><label><span class="dl-format-label">본문 글자 크기</span><select data-letter-size aria-label="본문 글자 크기" title="본문 전체 글자 크기 · 한 장에 맞출 때 줄여 보세요">'+sizes.map((v,i)=>'<option value="'+v+'">글자 '+v+'pt'+(i?'':' (기본)')+'</option>').join('')+'</select></label>'+[
     ['number','공문 항목'],['indent','들여쓰기'],['outdent','내어쓰기'],['bold','굵게'],['underline','밑줄'],['insertUnorderedList','글머리'],['justifyLeft','왼쪽'],['justifyCenter','가운데'],['justifyRight','오른쪽']
   ].map(([key,label])=>'<button type="button" data-letter-format="'+key+'">'+label+'</button>').join('')+'</div>';
   function attachmentNames(row){
@@ -76,7 +86,8 @@
     const names=attachmentNames(row),attachments=edit?'<section class="dl-attachments"><div class="dl-attachment-heading"><b>붙임</b><button type="button" class="company-btn secondary" data-letter-add-files>+ 파일 첨부</button><input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" data-letter-file-input data-df-drop="off" multiple hidden></div><div class="dl-file-drop" data-letter-file-drop tabindex="0" role="button" aria-label="붙임 파일 선택">파일을 끌어 놓거나 선택 <small>PDF · JPG · PNG</small></div><ol class="dl-file-list" data-letter-file-list></ol><textarea class="dl-inline" name="attachments_text" maxlength="2000" rows="1" aria-label="붙임 메모" placeholder="붙임 메모 (선택)">'+esc(row.attachments_text)+'</textarea><small class="dl-file-status" data-letter-file-status role="status"></small></section>':names||row.attachments_text?'<div class="dl-attachments"><b>붙임</b>'+(row.attachments_text?' '+esc(row.attachments_text):'')+names+'</div>':'';
     const signerPrint=company===sender.name&&signer===sender.representative?'대표이사 '+signer:signer;
     const tag=edit?'article':'main';
-    return '<'+tag+' class="dl-paper" aria-label="'+(edit?'발송용 공문 편집':'발송용 공문')+'">'+
+    const size=sizeOf(row.body_html).size;
+    return '<'+tag+' class="dl-paper"'+(size!==sizes[0]?' data-dl-size="'+size+'"':'')+' aria-label="'+(edit?'발송용 공문 편집':'발송용 공문')+'">'+
       '<header class="dl-issuer"><img alt="드림포이엔 로고" src="'+asset('assets/dreamforen-logo.jpg')+'" data-fallback="'+asset('dreamforen-logo.jpg')+'"><h1>'+esc(sender.name)+'</h1><span></span></header>'+
       '<table class="dl-meta"><tbody>'+
       line('수신',edit?input('recipient','수신',row.recipient,200,'placeholder="기관명 또는 담당자"'):esc(row.recipient))+
@@ -91,11 +102,12 @@
       '<p>'+esc(sender.address)+'</p><p>전화 '+esc(sender.phone)+' · 팩스 '+esc(sender.fax)+' · '+esc(sender.email)+'</p></footer></'+tag+'>';
   }
   const css='.dl-paper,.dl-paper *{box-sizing:border-box}.dl-paper{width:min(100%,210mm);min-height:297mm;padding:17mm 19mm;margin:14px auto;background:#fff;color:#10243a;font:11pt/1.65 "Malgun Gothic","Noto Sans KR",sans-serif;box-shadow:0 2px 20px #17394d24}.dl-issuer{display:grid;grid-template-columns:16mm 1fr 16mm;align-items:center;text-align:center;margin-bottom:7mm;break-inside:avoid}.dl-issuer img{width:13mm;height:13mm;object-fit:contain}.dl-issuer h1{font-size:20pt;line-height:1.2;margin:0;letter-spacing:.015em;color:inherit}.dl-meta{border-collapse:collapse;width:100%;margin-bottom:6mm;border-bottom:1.2pt solid #263b4c;padding-bottom:2mm;break-inside:avoid}.dl-meta th,.dl-meta td{padding:.9mm 1mm;text-align:left;vertical-align:top;overflow-wrap:anywhere}.dl-meta th{width:24mm;font-size:10pt;color:#334c61}.dl-subject{font-weight:750}.dl-body{line-height:1.8;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;orphans:2;widows:2}.dl-body p{margin:.35em 0}.dl-body ol,.dl-body ul{margin:.28em 0;padding-inline-start:1.8em}.dl-body li{white-space:pre-wrap}.dl-body [data-dl-level]{display:flex;align-items:baseline;gap:1ch}.dl-body [data-dl-marker]{flex:none;user-select:none;white-space:nowrap}.dl-body [data-dl-text]{display:block;flex:1 1 0;min-width:0}.dl-detail-title{display:block;text-align:center;font-size:11pt;margin:5mm 0 3mm;break-after:avoid}.dl-detail-text{padding:0 4mm}.dl-attachments{border-top:1px solid #d8e1e8;margin-top:5mm;padding-top:2mm;white-space:pre-wrap;overflow-wrap:anywhere}.dl-attachment-names{margin:.15em 0 0;padding-inline-start:2em}.dl-signature{margin:10mm 0 6mm;text-align:center;break-inside:avoid}.dl-signer{display:inline-flex;align-items:center;justify-content:center;gap:2mm;font-size:13pt;font-weight:750;flex-wrap:wrap;max-width:100%}.dl-seal-slot{display:inline-flex;vertical-align:middle}.dl-square{width:15mm;height:15mm;object-fit:contain}.dl-footer{border-top:1px solid #8b9bab;padding-top:3mm;font-size:8.7pt;color:#395165;overflow-wrap:anywhere;break-inside:avoid}.dl-footer>p{margin:0}.dl-footer b{color:#172b3e}'+
+    '.dl-paper{--dl-size:11pt}'+sizes.slice(1).map(v=>'.dl-paper[data-dl-size="'+v+'"]{--dl-size:'+v+'pt}').join('')+'.dl-paper .dl-body,.dl-paper .dl-detail,.dl-paper .dl-attachments{font-size:var(--dl-size)}'+
     '@media screen and (max-width:640px){.dl-paper{min-height:0;padding:8mm 5mm;margin:0 auto}.dl-issuer{grid-template-columns:12mm 1fr 12mm}.dl-issuer h1{font-size:16pt}.dl-issuer img{width:10mm;height:10mm}.dl-meta th{width:12mm}}'+
     '@media print{.dl-paper{width:auto;min-height:0;margin:0;padding:0;box-shadow:none;color:#000}.dl-footer,.dl-meta th{color:#000}}';
   function buildPrint(row,base,seal){
     const controls='@page{size:A4 portrait;margin:17mm 19mm}body{margin:0;background:#eaf0f4}.dl-print-tools{position:sticky;top:0;z-index:1;display:flex;gap:12px;align-items:center;justify-content:center;padding:10px;background:#162c40;color:white;font:14px "Malgun Gothic",sans-serif}.dl-print-tools button{font:inherit;border:0;border-radius:7px;padding:5px 14px;cursor:pointer}@media print{body{background:white}.dl-print-tools{display:none}.dl-paper:not([data-dl-print-ready]){display:none}}';
     return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(clean(row.subject)||'발송용 공문')+'</title><style>'+css+controls+'</style></head><body><div class="dl-print-tools"><button id="printLetter" type="button" disabled>인쇄 / PDF 저장</button><span id="printLetterStatus" role="status">인쇄 준비 중…</span></div>'+shape(row,base,{seal})+'</body></html>';
   }
-  window.DF_OUTGOING_LETTER_PAPER=Object.freeze({sender,css,esc,sealAllowed,sanitizedBody,bodyFor,shape,buildPrint});
+  window.DF_OUTGOING_LETTER_PAPER=Object.freeze({sender,css,esc,sealAllowed,sanitizedBody,bodyFor,shape,buildPrint,sizes,sizeOf,withSize});
 })();

@@ -237,7 +237,7 @@
     if(body().innerHTML.length>240000){say('본문 서식을 줄여주세요.',true);return null;}
     const content=paper.sanitizedBody(body().innerHTML);
     if(content.text.length>15000||content.html.length>100000){say('본문은 15,000자 이내로 작성해주세요.',true);return null;}
-    data.body_text=content.text;data.body_html=content.html;data.apply_square_seal=f.elements.apply_square_seal.checked;
+    data.body_text=content.text;data.body_html=paper.withSize(content.html,body().closest('.dl-paper')?.dataset.dlSize);data.apply_square_seal=f.elements.apply_square_seal.checked;
     data.attachments=editing.files.map(files.metadata);
     data.document_no=data.document_no||editing?.row?.document_no||null;data.issue_date=data.issue_date||null;
     data.status=operation==='draft'?'draft':operation==='save'?(editing.row?.status==='sent'?'sent':'ready'):editing.row?.status||'draft';
@@ -452,6 +452,16 @@
     const font=toolbar.querySelector('[data-letter-font]');
     font.onpointerdown=remember;
     font.onchange=e=>{e.stopPropagation();if(format.fonts[font.value])apply('fontName',format.fonts[font.value]);font.value='';};
+    // 본문 글자 크기: 공문 한 건 전체에 적용되고 인쇄·PDF에도 같은 크기로 나온다.
+    const size=toolbar.querySelector('[data-letter-size]'),sheet=node.closest('.dl-paper');
+    if(size&&sheet){
+      size.value=paper.sizes.includes(sheet.dataset.dlSize)?sheet.dataset.dlSize:paper.sizes[0];
+      size.onchange=e=>{
+        e.stopPropagation();if(!editing||editing.busy){size.value=sheet.dataset.dlSize||paper.sizes[0];return;}
+        if(size.value===paper.sizes[0]||!paper.sizes.includes(size.value))delete sheet.dataset.dlSize;else sheet.dataset.dlSize=size.value;
+        markDirty();
+      };
+    }
     node.onpaste=e=>{e.preventDefault();e.stopPropagation();if(!editing?.busy)plainPaste(e.clipboardData?.getData('text/plain')||'');};
     node.ondrop=e=>{e.preventDefault();e.stopPropagation();if(!editing?.busy&&!e.dataTransfer?.files?.length)plainPaste(e.dataTransfer?.getData('text/plain')||'');};
     node.onkeydown=e=>{
