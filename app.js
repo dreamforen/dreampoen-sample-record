@@ -7599,6 +7599,16 @@ function dfV70OpenContractEditor(r=null,options={}){
   window.DFContractRenewal?.mount(seed,body);
 }
 function dfV68RenderContracts(){
+  // v120.74: 연도 목록을 계약 자료에 맞춰 만든다(예: 내년 계약). 예전에는 2026까지만 있어 2027년 계약을 볼 수 없었다. 고른 연도는 그대로 둔다.
+  (function(){
+    const sel=document.getElementById('contractYear');if(!sel)return;
+    const now=new Date().getFullYear(),years=new Set([2024,2025,2026,now,now+1]);
+    for(const r of dfV68ContractState.rows)for(const v of [r.start_date,r.end_date,r.contract_date]){const d=dfV68Date(v);if(d){const y=d.getFullYear();if(y>=2000&&y<=now+5)years.add(y);}}
+    const cur=String(dfV68ContractState.year||'all');if(cur!=='all'&&Number(cur))years.add(Number(cur));
+    const want=['all',...[...years].sort((a,b)=>a-b).map(String)],have=[...sel.options].map(o=>o.value);
+    if(want.join()!==have.join())sel.innerHTML=want.map(v=>`<option value="${v}">${v==='all'?'전체':v}</option>`).join('');
+    sel.value=cur;
+  })();
   const all=dfV68ContractState.rows, list=dfV68FilteredContracts();
   const yearOnly=all.filter(r=>{
     if(dfV68ContractState.year==='all')return true;
@@ -7615,7 +7625,9 @@ function dfV68RenderContracts(){
   const endedEl=document.getElementById('contractCountEnded');if(endedEl)endedEl.textContent=stAll.filter(x=>x.key==='ended').length;
   const yearRows=yearOnly;
   document.getElementById('contractAmountYear').textContent=dfV68Money(yearRows.reduce((s,r)=>s+Number(r.amount||0),0));
-  document.getElementById('contractPosition').textContent=`표시 ${list.length}건 / 전체 ${all.length}건`;
+  let laterNote='';
+  if(dfV68ContractState.year!=='all'){const y=Number(dfV68ContractState.year),yEnd=new Date(y,11,31,23,59,59),later=all.filter(r=>{const st=dfV68Date(r.start_date||r.contract_date);return st&&st>yEnd;}).length;if(later)laterNote=` · ${y+1}년 이후 시작하는 계약 ${later}건은 연도를 바꾸면 보입니다`;}
+  document.getElementById('contractPosition').textContent=`표시 ${list.length}건 / 전체 ${all.length}건${laterNote}`;
   const body=document.getElementById('contractTbody');if(!body)return;
   body.innerHTML=list.map(r=>{const st=dfV68ContractStatus(r);return `<tr data-contract-id="${dfV68Esc(r.id)}" class="${dfV68ContractState.selectedId===r.id?'selected':''}">
     <td><span class="contract-status ${st.key}">${dfV68Esc(st.label)}</span></td><td>${dfV68Esc(r.contract_no)}</td>
