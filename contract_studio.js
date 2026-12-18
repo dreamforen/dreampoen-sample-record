@@ -7,7 +7,7 @@
  */
 (function(root){
  'use strict';
- const VERSION='studio-1.2.0';
+ const VERSION='studio-1.3.0';
  const DRAFT_KEY='dreamforen_contract_studio_draft_v1';
  const PROVIDER={name:'주식회사 드림포이엔',short:'㈜드림포이엔'};
  const doc=root.document;
@@ -357,9 +357,41 @@
  function facilityRowsHtml(){
   return (S.data.facilities||[]).map((f,i)=>`<tr>${FAC_COLS.map(([key,l])=>`<td><input data-fac="${i}" data-col="${key}" value="${esc(f[key]||'')}" aria-label="${l} ${i+1}행" ${key==='quantity'?'inputmode="numeric"':''}></td>`).join('')}<td class="cs-rowtools"><button type="button" data-fac-up="${i}" aria-label="${i+1}행 위로" ${i===0?'disabled':''}>↑</button><button type="button" data-fac-del="${i}" aria-label="${i+1}행 삭제">삭제</button></td></tr>`).join('');
  }
+ /* v120.73: 왼쪽 입력칸을 탭마다 나눠 보여 준다. 값은 모두 같은 S.data 에 들어가므로 탭을 옮겨도 그대로 남는다. */
+ function guideHtml(){
+  const c=S.contract,from=S.copiedFrom;
+  if(c)return `<div class="cs-guide cs-guide-edit"><strong>반영한 계약 ${esc(c.contract_no||'')} 고치는 중</strong><span>다시 반영하면 <b>이 계약의 내용이 바뀝니다.</b> 계약번호도 여기서 바꿀 수 있습니다. 다른 계약을 새로 만들려면 위의 "새 계약"이나 "기존 계약 불러오기"를 누르세요.</span></div>`;
+  if(from)return `<div class="cs-guide cs-guide-new"><strong>새 계약 작성 중</strong><span>기존 계약 <b>${esc(from.contract_no||'')}</b>의 내용을 복사해 왔습니다. 반영하면 <b>새 계약으로 따로 저장</b>되고, 기존 계약은 바뀌지 않고 그대로 남습니다. <b>계약번호는 비워 두었으니 새 번호를 넣어 주세요.</b></span></div>`;
+  return `<div class="cs-guide cs-guide-new"><strong>새 계약 작성 중</strong><span>반영하면 계약현황에 <b>새 계약</b>으로 저장됩니다.</span></div>`;
+ }
+ const nextHtml=(id,label)=>`<div class="cs-next"><button type="button" class="cs-primary" data-tab="${id}">다음 · ${label}</button></div>`;
  function formHtml(){
   const d=S.data;
-  return `
+  if(S.tab==='plan')return `${guideHtml()}
+  <section class="cs-sec"><h3>측정시설</h3>
+   <p class="cs-note-line">과업수행계획서의 측정시설 표가 됩니다. 행 수는 제한 없이 늘릴 수 있습니다.</p>
+   <div class="cs-table-wrap"><table class="cs-fac"><thead><tr>${FAC_COLS.map(([,l])=>`<th>${l}</th>`).join('')}<th></th></tr></thead><tbody id="cs-fac-body">${facilityRowsHtml()}</tbody></table></div>
+   <div class="cs-row-actions"><button type="button" data-act="fac-add">행 추가</button><button type="button" data-act="fac-load">업체현황 시설 불러오기</button></div>
+  </section>
+  <section class="cs-sec"><h3>과업수행계획서 항목</h3>
+   <div class="cs-grid2">
+    ${field('plan_year_month','표지 작성연월',{type:'month'})}
+    ${field('team_text','측정 인원')}
+    ${field('plan_payment_terms','수수료 청구 시점',{wide:true})}
+   </div>
+  </section>${nextHtml('notice','체결사실통보서')}`;
+  if(S.tab==='notice')return `${guideHtml()}
+  <section class="cs-sec"><h3>체결사실통보서 항목</h3>
+   <div class="cs-grid2">
+    ${field('notice_sequence','번호')}
+    ${field('notice_items_cycle','측정항목 및 주기')}
+    ${field('notice_analysis_fee','분석수수료 단가')}
+    ${field('notice_remark','비고')}
+    ${field('notice_recipient','수신 (비우면 "시·도지사 / 대도시 시장")',{wide:true})}
+   </div>
+  </section>
+${nextHtml('ledger','계약체결 현황')}`;
+  return `${guideHtml()}
   <section class="cs-sec"><h3>측정 사업장</h3>
    <div class="cs-search"><input id="cs-company-q" type="search" placeholder="업체명·사업자번호·주소로 업체현황 검색" autocomplete="off" aria-label="업체 검색"><div id="cs-company-list" class="cs-dropdown" hidden></div></div>
    <div id="cs-company-chip">${companyChip()}</div>
@@ -379,6 +411,7 @@
   </section>
   <section class="cs-sec"><h3>계약 조건</h3>
    <div class="cs-grid2">
+    ${field('contract_no','계약번호',{wide:true,ph:S.copiedFrom&&!S.contract?'새 계약번호 (기존 '+(S.copiedFrom.contract_no||'')+' 와 달라야 합니다)':'측정인 계약번호',hint:'비워 두면 임시 번호가 붙고, 나중에 바꿀 수 있습니다. 이미 있는 번호로는 저장되지 않습니다.'})}
     ${field('service_name','용역명',{wide:true})}
     ${field('contract_date','계약일',{type:'date'})}
     ${field('signing_date','문서 작성일',{type:'date'})}
@@ -387,15 +420,9 @@
     ${field('contract_amount','계약금액(원)',{inputmode:'numeric',ph:'예: 300000',hint:''})}
     ${field('fee_basis','금액 기준',{ph:'반기 측정'})}
     ${field('vat_mode','부가세',{options:[['별도','별도'],['포함','포함']]})}
-    ${field('contract_no','계약번호',{ph:'비워두면 반영할 때 자동 부여'})}
    </div>
   </section>
-  <section class="cs-sec"><h3>측정시설</h3>
-   <p class="cs-note-line">과업수행계획서의 측정시설 표가 됩니다. 행 수는 제한 없이 늘릴 수 있습니다.</p>
-   <div class="cs-table-wrap"><table class="cs-fac"><thead><tr>${FAC_COLS.map(([,l])=>`<th>${l}</th>`).join('')}<th></th></tr></thead><tbody id="cs-fac-body">${facilityRowsHtml()}</tbody></table></div>
-   <div class="cs-row-actions"><button type="button" data-act="fac-add">행 추가</button><button type="button" data-act="fac-load">업체현황 시설 불러오기</button></div>
-  </section>
-  <section class="cs-sec" data-for="contract"><h3>표준계약서 항목</h3>
+  <details class="cs-sec cs-fold" ${['contract_management_required','management_agency','receipt_no','receipt_date','contract_guarantee','advance_payment','penalty_rate'].some(k=>clean(d[k]))?'open':''}><summary><h3>표준계약서 추가 항목</h3><span>계약관리 대상여부 · 접수번호 · 보증금 · 선금 · 지체상금률 (필요할 때만)</span></summary>
    <div class="cs-grid2">
     ${field('contract_management_required','계약관리 대상여부',{options:[['','표시 안 함'],['yes','여'],['no','부']]})}
     ${field('management_agency','계약관리기관명')}
@@ -405,35 +432,22 @@
     ${field('advance_payment','선금')}
     ${field('penalty_rate','지체상금률')}
    </div>
-  </section>
-  <section class="cs-sec" data-for="plan"><h3>과업수행계획서 항목</h3>
-   <div class="cs-grid2">
-    ${field('plan_year_month','표지 작성연월',{type:'month'})}
-    ${field('team_text','측정 인원')}
-    ${field('plan_payment_terms','수수료 청구 시점',{wide:true})}
-   </div>
-  </section>
-  <section class="cs-sec" data-for="notice"><h3>체결사실통보서 항목</h3>
-   <div class="cs-grid2">
-    ${field('notice_sequence','번호')}
-    ${field('notice_items_cycle','측정항목 및 주기')}
-    ${field('notice_analysis_fee','분석수수료 단가')}
-    ${field('notice_remark','비고')}
-    ${field('notice_recipient','수신 (비우면 "시·도지사 / 대도시 시장")',{wide:true})}
-   </div>
-  </section>
-  <section class="cs-sec"><h3>계약현황·체결 현황 항목</h3>
+  </details>${nextHtml('plan','과업수행계획서')}`;
+ }
+ function ledgerFormHtml(){
+  return `${guideHtml()}
+  <section class="cs-sec"><h3>이 계약이 표에 들어갈 때 쓰는 값</h3>
    <div class="cs-grid2">
     ${field('authority','관할기관',{ph:'안양'})}
     ${field('field','분야',{ph:'대기'})}
     ${field('grade','종별',{options:[['','미지정'],['1','1종'],['2','2종'],['3','3종'],['4','4종'],['5','5종']]})}
    </div>
-  </section>`;
- }
- function ledgerFormHtml(){
-  return `<section class="cs-sec"><h3>체결 현황 기간</h3>
+   <div class="cs-finish"><strong>문서를 다 확인했으면</strong><span>아래 오른쪽의 <b>${S.contract?'고친 내용 다시 반영':'새 계약으로 반영'}</b>을 누르세요. 반영한 계약은 오른쪽 표에 자동으로 들어갑니다.</span></div>
+  </section>
+  <section class="cs-sec"><h3>체결 현황 기간</h3>
    <div class="cs-grid2">${`<label class="cs-field" for="cs-ledger-month"><span>대상 월</span><input id="cs-ledger-month" type="month" value="${esc(S.ledgerMonth)}"></label>`}</div>
-   <p class="cs-note-line">계약현황에서 계약일이 이 달인 계약을 모읍니다. 보고서에서 뺄 계약은 체크를 해제하고, 비고는 표에 바로 적으면 됩니다.</p>
+   <p class="cs-note-line">계약현황에 <b>반영한 계약 가운데 계약일이 이 달인 것</b>이 자동으로 모입니다. 따로 넣는 버튼은 없습니다. 보고서에서 뺄 계약은 체크를 해제하고, 비고는 표에 바로 적으면 됩니다.</p>
+   <p class="cs-note-line">엑셀 파일은 아래 오른쪽의 <b>엑셀 받기</b>로 받습니다.</p>
    <div class="cs-row-actions"><button type="button" data-act="ledger-reload">계약현황 다시 불러오기</button></div>
   </section>`;
  }
@@ -460,8 +474,8 @@
  }
  function barHtml(){
   if(S.templateMode)return `<button type="button" data-act="template-leave">나가기</button><button type="button" class="cs-primary" data-act="template-save">기본 양식 저장</button>`;
-  if(S.tab==='ledger')return `<button type="button" data-act="print">인쇄·PDF</button><button type="button" class="cs-primary" data-act="ledger-excel">엑셀 받기</button>`;
-  return `<button type="button" data-act="print">인쇄·PDF</button><button type="button" data-act="hwp">한글 받기</button><button type="button" data-act="hwp-set">한글 3종 받기</button><button type="button" class="cs-seal" data-act="reflect">계약현황에 반영</button>`;
+  if(S.tab==='ledger')return `<button type="button" data-act="print">인쇄·PDF</button><button type="button" class="cs-primary" data-act="ledger-excel">엑셀 받기</button><button type="button" class="cs-seal" data-act="reflect">${S.contract?'고친 내용 다시 반영':'새 계약으로 반영'}</button>`;
+  return `<button type="button" data-act="print">인쇄·PDF</button><button type="button" data-act="hwp">한글 받기</button><button type="button" data-act="hwp-set">한글 3종 받기</button><button type="button" class="cs-seal" data-act="reflect">${S.contract?'고친 내용 다시 반영':'새 계약으로 반영'}</button>`;
  }
  function currentHtml(){
   const c=S.contract;
@@ -637,6 +651,14 @@
    if(S.contract.updated_at&&existing.updated_at&&String(existing.updated_at)!==String(S.contract.updated_at)){
     const go=await modal(`<h4>다른 곳에서 계약이 바뀌었습니다</h4><p>불러온 뒤 계약현황에서 이 계약이 수정되었습니다. 지금 입력한 내용으로 덮어쓸까요?</p><div class="cs-modal-actions"><button type="button" data-m="cancel">취소</button><button type="button" class="cs-seal" data-m="ok">덮어쓰고 반영</button></div>`);if(go!=='ok')return;}
   }
+  // v120.73: 계약번호는 계약마다 달라야 한다(측정인 계약번호). 이미 있는 번호를 적으면 저장하지 않는다.
+  const typedNo=clean(d.contract_no);
+  if(typedNo){const clash=(await loadContracts(true)).find(c=>clean(c.contract_no)===typedNo&&String(c.id)!==String(existing?.id||''));
+   if(clash)throw Error('계약번호 "'+typedNo+'"는 이미 계약현황에 있는 번호입니다 ('+(clean(clash.target_name)||clean(clash.requester_name)||'다른 계약')+').\n기존 계약에는 저장하지 않았습니다. 새 계약번호를 넣어주세요.');}
+  if(!existing&&S.copiedFrom){
+   const go=await modal(`<h4>새 계약으로 저장합니다</h4><p>기존 계약 <b>${esc(S.copiedFrom.contract_no||'')}</b>은 바뀌지 않고 그대로 남습니다.</p><dl class="cs-dl"><dt>계약번호</dt><dd>${typedNo?esc(typedNo)+' (새 번호)':'비어 있음 · 임시 번호가 붙습니다. 측정인 계약번호가 나오면 넣고 다시 반영하세요.'}</dd><dt>업체</dt><dd>${esc(company.name||'')}</dd><dt>계약기간</dt><dd>${esc(clean(d.start_date)||'-')} ~ ${esc(clean(d.end_date)||'-')}</dd><dt>계약금액</dt><dd>${esc(comma(d.contract_amount)||'-')}원</dd></dl><div class="cs-modal-actions"><button type="button" data-m="cancel">취소</button><button type="button" class="cs-seal" data-m="ok">새 계약으로 반영</button></div>`);
+   if(go!=='ok'){setStatus('반영을 취소했습니다.');return;}
+  }
   const id=existing?.id||uuid(),t=today();
   const contractNo=clean(d.contract_no)||clean(existing?.contract_no)||'DFEN-WEB-'+t.replace(/-/g,'')+'-'+id.replace(/-/g,'').slice(0,12).toUpperCase();
   const common={...modelCommon(d,'contract'),contract_no:contractNo,notice_authority:clean(d.authority)};
@@ -703,7 +725,7 @@
   host.addEventListener('change',e=>{const t=e.target;if(t.dataset.ledgerOn){if(t.checked)S.ledgerExclude.delete(t.dataset.ledgerOn);else S.ledgerExclude.add(t.dataset.ledgerOn);t.closest('tr')?.classList.toggle('cs-off',!t.checked);}if(t.dataset.f&&t.tagName==='SELECT')renderPreview();});
   host.addEventListener('focusin',e=>{const key=e.target.dataset?.f||(e.target.dataset?.fac!==undefined?'facilities':'');if(key!==S.focus){S.focus=key;applyFocus();}});
   host.addEventListener('click',e=>{
-   const tab=e.target.closest('[data-tab]');if(tab){S.tab=tab.dataset.tab;render();const dk=$('#cs-desk');if(dk)dk.scrollTop=0;const sec=$(`#cs-form [data-for="${S.tab}"]`);if(sec&&!root.matchMedia?.('(max-width:900px)').matches)sec.scrollIntoView({block:'nearest'});if(S.tab==='ledger'&&!S.contracts)run(async()=>{await loadContracts();renderPreview();},'계약현황을 불러오는 중…');return;}
+   const tab=e.target.closest('[data-tab]');if(tab){S.tab=tab.dataset.tab;render();const fm=$('#cs-form');if(fm)fm.scrollTop=0;const dk=$('#cs-desk');if(dk)dk.scrollTop=0;const sec=$(`#cs-form [data-for="${S.tab}"]`);if(sec&&!root.matchMedia?.('(max-width:900px)').matches)sec.scrollIntoView({block:'nearest'});if(S.tab==='ledger'&&!S.contracts)run(async()=>{await loadContracts();renderPreview();},'계약현황을 불러오는 중…');return;}
    const pane=e.target.closest('[data-pane]');if(pane){S.mobilePane=pane.dataset.pane;$('.cs-body').dataset.paneActive=S.mobilePane;$$('[data-pane]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.pane===S.mobilePane)));const dk=$('#cs-desk');if(dk)dk.scrollTop=0;fitPaper();return;}
    const pick=e.target.closest('[data-company]');if(pick){const c=(S.companies||[]).find(x=>String(x.id)===pick.dataset.company);if(c){applyCompany(c);$('#cs-company-list').hidden=true;$('#cs-company-q').value='';render();changed();setStatus(c.name+' 업체에 연결했습니다. 반영할 때 이 업체로 고정됩니다.','ok');}return;}
    const up=e.target.closest('[data-fac-up]');if(up){const i=+up.dataset.facUp,f=S.data.facilities;[f[i-1],f[i]]=[f[i],f[i-1]];redrawFacilities();changed();return;}
@@ -717,11 +739,11 @@
    if(act==='unlink'){S.company=null;$('#cs-company-chip').innerHTML=companyChip();changed();return;}
    if(act==='fac-add'){S.data.facilities.push({emission:'',prevention:'',cycle:'반기 1회',items:'',quantity:'1'});redrawFacilities();const last=$$('#cs-fac-body tr').pop();last?.querySelector('input')?.focus();changed();return;}
    if(act==='fac-load')return run(async()=>{const rows=await loadCompanyFacilities();const hasData=S.data.facilities.some(f=>FAC_COLS.some(([key])=>clean(f[key])&&!(key==='quantity'||key==='cycle')));if(hasData){const ok=await modal(`<h4>시설 표를 바꿀까요?</h4><p>업체현황에 등록된 시설 ${rows.length}행으로 지금 표를 바꿉니다.</p><div class="cs-modal-actions"><button type="button" data-m="cancel">취소</button><button type="button" class="cs-primary" data-m="ok">바꾸기</button></div>`);if(ok!=='ok')return;}S.data.facilities=rows;redrawFacilities();changed();setStatus('업체현황 시설 '+rows.length+'행을 불러왔습니다.','ok');},'시설을 불러오는 중…');
-   if(act==='new')return run(async()=>{if(S.dirty){const ok=await modal(`<h4>새 계약을 시작할까요?</h4><p>지금 입력 중인 내용은 지워집니다. 계약현황에 반영한 내용은 남아 있습니다.</p><div class="cs-modal-actions"><button type="button" data-m="cancel">취소</button><button type="button" class="cs-primary" data-m="ok">새 계약</button></div>`);if(ok!=='ok')return;}try{await loadTemplate(true);}catch(e){setStatus('기본 양식을 불러오지 못해 빈 양식으로 시작합니다: '+e.message,'bad');}S.data=newData();S.company=null;S.contract=null;S.copiedFrom=null;S.dirty=false;clearDraft();render();setStatus('새 계약을 시작합니다. 기본 양식이 적용되었습니다.');});
+   if(act==='new')return run(async()=>{if(S.dirty){const ok=await modal(`<h4>새 계약을 시작할까요?</h4><p>지금 입력 중인 내용은 지워집니다. 계약현황에 반영한 내용은 남아 있습니다.</p><div class="cs-modal-actions"><button type="button" data-m="cancel">취소</button><button type="button" class="cs-primary" data-m="ok">새 계약</button></div>`);if(ok!=='ok')return;}try{await loadTemplate(true);}catch(e){setStatus('기본 양식을 불러오지 못해 빈 양식으로 시작합니다: '+e.message,'bad');}S.data=newData();S.company=null;S.contract=null;S.copiedFrom=null;S.dirty=false;S.tab='contract';clearDraft();render();setStatus('새 계약을 시작합니다. 기본 양식이 적용되었습니다.');});
    if(act==='open-contract')return run(async()=>{const row=await pickContract();if(!row)return;await loadCompanies();S.data=await fromContractRow(row);
      // 계약은 매번 새로 작성한다: 불러온 내용은 복사만 하고, 반영하면 새 계약번호로 따로 저장된다.
      const t=today();Object.assign(S.data,{contract_no:'',contract_date:t,signing_date:t,plan_year_month:t.slice(0,7),start_date:t,end_date:'',receipt_no:'',receipt_date:''});
-     S.contract=null;S.copiedFrom={id:row.id,contract_no:row.contract_no||'',extra_sites:(root.DFContractSites?.additionalIds?.(row)||[]).slice(0,50)};S.company=await linkedCompanyFor(row);S.dirty=true;saveDraft();render();
+     S.contract=null;S.copiedFrom={id:row.id,contract_no:row.contract_no||'',extra_sites:(root.DFContractSites?.additionalIds?.(row)||[]).slice(0,50)};S.company=await linkedCompanyFor(row);S.dirty=true;S.tab='contract';saveDraft();render();
      setStatus((row.target_name||row.requester_name||'')+' 계약 내용을 새 계약으로 불러왔습니다. 계약일·기간·금액을 확인하세요. 반영하면 새 계약번호로 저장되고 기존 계약('+(row.contract_no||'')+')은 그대로 남습니다.','ok');});
    if(act==='print')return run(async()=>{if(S.tab==='ledger')await loadContracts();print();setStatus('인쇄 창에서 "PDF로 저장"을 고르면 PDF 파일이 됩니다.');});
    if(act==='hwp')return run(async()=>{download(await hwpBlob(S.tab),fileName(S.tab,'hwp'));setStatus(fileName(S.tab,'hwp')+' 파일을 만들었습니다.','ok');},'한글 파일을 만드는 중…');

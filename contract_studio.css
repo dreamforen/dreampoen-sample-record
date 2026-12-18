@@ -326,3 +326,24 @@ body.cs-print{margin:0;background:#fff}
 .cs-template-tips .cs-sec{border:0;padding:10px 0 0}
 
 .cs-modal-sub{font-size:13px;color:var(--muted);margin:-4px 0 6px!important}
+
+/* ---- v1.3 (v120.73): 탭마다 나눈 입력칸, 새 계약/수정 안내 ---- */
+.cs-guide{display:grid;gap:3px;margin:14px 0 2px;padding:11px 14px;border:1px solid var(--line);border-left:4px solid var(--ink-2);border-radius:8px;background:#f5f8fb;font-size:12.5px;line-height:1.55;color:var(--muted)}
+.cs-guide strong{font-size:13.5px;color:var(--ink)}
+.cs-guide b{color:var(--text)}
+.cs-guide-edit{border-left-color:var(--seal);background:#fdf5f4}
+.cs-guide-edit strong{color:var(--seal-d)}
+.cs-next{display:flex;justify-content:flex-end;padding:14px 0 4px}
+.cs-root .cs-next button{padding:9px 18px;border:1px solid var(--ink);border-radius:6px;font-size:13.5px;font-weight:700}
+.cs-finish{display:grid;gap:3px;margin:16px 0 0;padding:12px 14px;border:1px dashed var(--line);border-radius:8px;font-size:12.5px;line-height:1.55;color:var(--muted)}
+.cs-finish strong{font-size:13.5px;color:var(--ink)}
+.cs-finish b{color:var(--seal-d)}
+.cs-fold>summary{display:grid;gap:2px;cursor:pointer;list-style:none}
+.cs-fold>summary::-webkit-details-marker{display:none}
+.cs-fold>summary h3{margin:0;display:flex;align-items:center;gap:8px}
+.cs-fold>summary h3::before{content:"";width:0;height:0;border-left:6px solid var(--ink);border-top:4.5px solid transparent;border-bottom:4.5px solid transparent;transition:transform .15s}
+.cs-fold[open]>summary h3::before{transform:rotate(90deg)}
+.cs-fold>summary span{font-size:12.5px;color:var(--muted)}
+.cs-fold[open]>summary{margin-bottom:12px}
+.cs-sec .cs-finish{margin-top:14px}
+@media (prefers-reduced-motion:reduce){.cs-fold>summary h3::before{transition:none}}
