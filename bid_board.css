@@ -302,6 +302,91 @@
 #dfBidModal .dfx #bidSaveStatus{margin-right:auto;font-size:12.5px;color:var(--data)}
 #dfBidModal .dfx .df-doc-editor-actions .company-btn{min-width:86px}
 
+/* ───────── 상세 창 배치 v120.71: 위에 추천·지난 결과, 아래에 작게 줄인 입력칸 ───────── */
+#dfBidModal .dfx2 .company-modal-head{padding:10px 24px}
+#dfBidModal .dfx2 .company-modal-head>div{flex:1}
+#dfBidModal .dfx2 .dfx-open{display:inline-flex;align-items:center;height:34px;margin-right:8px;padding:0 14px;border:1px solid var(--data);border-radius:8px;background:#fff;color:var(--data);font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap}
+#dfBidModal .dfx2 .dfx-open:hover{background:var(--tint)}
+#dfBidModal .dfx2 .dfx-open[hidden]{display:none}
+#dfBidModal .dfx2 .df-bid-form{padding:16px 24px 0}
+#dfBidModal .dfx2 .dfx-hero{margin:0 0 14px}
+#dfBidModal .dfx2 .dfx-hero-sub{margin:0 0 10px}
+#dfBidModal .dfx2 .dfx-flow{padding:8px 12px;font-size:12.5px}
+#dfBidModal .dfx2 .dfx-flow b{padding:3px 12px}
+
+#dfBidModal .dfx-top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;align-items:stretch;margin:0 0 16px}
+#dfBidModal .dfx-panel{min-width:0;margin:0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:#fff}
+#dfBidModal .dfx2 .dfx-side-title{margin:0 0 4px;font-size:14.5px}
+#dfBidModal .dfx2 .dfx-rec{margin:0}
+#dfBidModal .dfx2 .dfx-rec-basis{margin:0 0 10px;font-size:12px}
+#dfBidModal .dfx2 .dfx-opts{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#dfBidModal .dfx2 .dfx-opt{padding:10px 12px}
+#dfBidModal .dfx2 .dfx-opt-top{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+#dfBidModal .dfx2 .dfx-opt>strong{display:block;margin-top:4px;font-size:17px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.02em;white-space:nowrap}
+#dfBidModal .dfx2 .dfx-opt.mid>strong{font-size:19px;font-weight:800;color:var(--data)}
+#dfBidModal .dfx2 .dfx-opt p{margin:3px 0 0;font-size:11.5px;line-height:1.45}
+#dfBidModal .dfx2 .dfx-opt-top button{height:26px;padding:0 10px}
+#dfBidModal .dfx2 .dfx-range{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;margin:12px 0 0;font-size:11.5px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+#dfBidModal .dfx2 .dfx-range span:last-child{text-align:right}
+#dfBidModal .dfx2 .dfx-range small{display:block;font-size:10.5px;font-weight:400;color:var(--faint)}
+#dfBidModal .dfx2 .dfx-range-bar{height:8px}
+#dfBidModal .dfx2 .dfx-range-bar b{top:-4px;height:16px}
+#dfBidModal .dfx2 .dfx-range-bar u{top:-4px}
+#dfBidModal .dfx2 .dfx-ours{margin:10px 0 0;padding:7px 10px}
+#dfBidModal .dfx-basis-box{margin:10px 0 0;font-size:12px}
+#dfBidModal .dfx-basis-box>summary{display:inline-block;padding:0;color:var(--sub);font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer;list-style:none}
+#dfBidModal .dfx-basis-box>summary::-webkit-details-marker{display:none}
+#dfBidModal .dfx-basis-box>summary span{font-weight:400}
+#dfBidModal .dfx2 .dfx-basis-box .dfx-basis{margin:8px 0 0}
+
+#dfBidModal .dfx2 .dfx-fetch{display:flex;flex-direction:column;margin:0;padding:14px 16px;border:1px solid var(--line)}
+#dfBidModal .dfx2 .dfx-fetch-head .dfx-side-title{margin:0}
+#dfBidModal .dfx2 .dfx-fetch{position:relative;min-height:250px}
+#dfBidModal .dfx2 .dfx-fetch-body{position:absolute;top:56px;right:12px;bottom:12px;left:16px;margin:0;padding-right:6px;overflow-y:auto}
+#dfBidModal .dfx2 .dfx-fetch-foot{position:sticky;bottom:0;margin-top:8px;padding:8px 0 2px;background:#fff}
+#dfBidModal .dfx2 .dfx-fetch-list{gap:6px;margin-top:8px}
+#dfBidModal .dfx2 .df-bid-form .dfx-fetch-list label{padding:8px 10px;gap:8px;font-size:12px}
+
+#dfBidModal .dfx2 .dfx-main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px 20px;align-items:start}
+#dfBidModal .dfx2 .dfx-fields,#dfBidModal .dfx2 .dfx-extra{min-width:0}
+#dfBidModal .dfx2 .df-bid-form fieldset{margin:0 0 12px}
+#dfBidModal .dfx2 .df-bid-form legend{margin:0 0 5px;font-size:12.5px}
+#dfBidModal .dfx2 .df-bid-form-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px}
+#dfBidModal .dfx2 .df-bid-form-grid label{gap:3px;font-size:11.5px}
+#dfBidModal .dfx2 .df-bid-form-grid input,#dfBidModal .dfx2 .df-bid-form-grid select{min-height:32px;height:32px;padding:4px 9px;font-size:13px}
+#dfBidModal .dfx2 [data-bid-field-group="0"] .df-bid-form-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1.3fr) minmax(0,1fr)}
+#dfBidModal .dfx2 .df-bid-form-grid label{min-width:0}
+#dfBidModal .dfx2 .df-bid-form-grid input,#dfBidModal .dfx2 .df-bid-form-grid select{width:100%;min-width:0}
+#dfBidModal .dfx2 .dfx-extra>.df-bid-overview{display:none}
+#dfBidModal .dfx2 .dfx-extra .df-bid-files-drop{padding:10px}
+#dfBidModal .dfx2 .dfx-extra .df-bid-files-toolbar{margin-bottom:4px}
+#dfBidModal .dfx2 .dfx-extra .df-bid-annual,#dfBidModal .dfx2 .dfx-extra .df-bid-group,#dfBidModal .dfx2 .dfx-more{margin:0 0 10px;padding:10px 0 0;border-top:1px solid var(--line)}
+#dfBidModal .dfx2 .dfx-more>summary{font-size:13.5px;font-weight:700;color:var(--ink);cursor:pointer}
+#dfBidModal .dfx2 .dfx-more>summary span{margin-left:4px;font-size:12px;font-weight:500;color:var(--sub)}
+#dfBidModal .dfx2 .df-bid-form label.dfx-url-field{display:block;margin-top:8px;font-size:0;line-height:0}
+#dfBidModal .dfx2 .df-bid-form label.dfx-url-field .df-bid-shortcut{display:block}
+#dfBidModal .dfx2 .df-bid-form label.dfx-url-field .df-bid-shortcut a{display:none}
+#dfBidModal .dfx2 .df-bid-form label.dfx-url-field input{width:100%;min-height:32px;height:32px;padding:4px 9px;font-size:12.5px}
+#dfBidModal .dfx2 .df-doc-editor-actions{margin-top:8px;padding:10px 24px}
+
+@media(max-width:1000px){
+  #dfBidModal .dfx-top,#dfBidModal .dfx2 .dfx-main{grid-template-columns:minmax(0,1fr)}
+  #dfBidModal .dfx2 .dfx-fetch{min-height:0}
+  #dfBidModal .dfx2 .dfx-fetch-body{position:static;margin-top:4px;padding-right:0;overflow:visible}
+  #dfBidModal .dfx2 .dfx-fetch-foot{position:static}
+}
+@media(max-width:700px){
+  #dfBidModal .dfx2 .df-bid-form-grid,#dfBidModal .dfx2 [data-bid-field-group="0"] .df-bid-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #dfBidModal .dfx2 [data-bid-field-group="0"] .df-bid-form-grid label:first-child{grid-column:1/-1}
+  #dfBidModal .dfx2 .df-bid-form{padding:14px 14px 0}
+  #dfBidModal .dfx2 .company-modal-head{padding:10px 14px}
+  #dfBidModal .dfx2 .df-doc-editor-actions{margin:8px -14px 0;padding:10px 14px}
+}
+@media(max-width:560px){
+  #dfBidModal .dfx2 .dfx-opts{grid-template-columns:minmax(0,1fr)}
+  #dfBidModal .dfx2 .dfx-range{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #dfBidModal .dfx2 .dfx-range-bar{grid-column:1/-1;grid-row:1}
+}
 @media(max-width:1100px){
   #dfBidModal .dfx-cols{grid-template-columns:minmax(0,1fr)}
   #dfBidModal .dfx-side{position:static}

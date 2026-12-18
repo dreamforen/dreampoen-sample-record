@@ -1,4 +1,4 @@
-/* 입찰관리 화면 (v120.68 · 추천 3안 v120.69 · 나라장터 지난 결과 v120.70)
+/* 입찰관리 화면 (v120.68 · 추천 3안 v120.69 · 나라장터 지난 결과 v120.70 · 상세 배치 v120.71)
    첫 화면(지금 챙길 입찰 · 한 줄 요약 · 목록)과 상세 창의 배치만 맡는다.
    저장 · 금액 계산 · 첨부 · 맞춤공고는 기존 코드를 그대로 쓴다. */
 (function(){
@@ -140,46 +140,57 @@
     const box=m?.querySelector('.df-bid-modal'),form=m?.querySelector('.df-bid-form');
     if(!box||!form||form.querySelector(':scope > .dfx-hero'))return;
     const $=id=>m.querySelector('#'+id);if(!$('bidTitle')||!$('bidStatus')||!$('bidDeadline'))return;
-    box.classList.add('dfx');
+    box.classList.add('dfx','dfx2');
     const hero=document.createElement('div');hero.className='dfx-hero';
     hero.innerHTML='<div class="dfx-hero-top"><div class="dfx-hero-title"></div><span class="dfx-chip" data-dfx-chip></span></div><p class="dfx-hero-sub" data-dfx-sub></p><div class="dfx-flow" data-dfx-flow></div>';
     const title=$('bidTitle').closest('label');
     if(title){title.classList.add('dfx-title-field');$('bidTitle').placeholder='입찰명을 적어 주세요';$('bidTitle').setAttribute('aria-label','입찰명');hero.querySelector('.dfx-hero-title').append(title);}
-    const cols=document.createElement('div'),main=document.createElement('div'),side=document.createElement('aside');
-    cols.className='dfx-cols';main.className='dfx-main';side.className='dfx-side';side.setAttribute('aria-label','투찰금액 추천');
-    form.querySelectorAll(':scope > fieldset').forEach(f=>main.append(f));
-    side.innerHTML='<h3 class="dfx-side-title">투찰금액 추천</h3><div class="dfx-rec" data-dfx-rec aria-live="polite"></div><section class="dfx-fetch" data-dfx-fetch aria-label="나라장터 지난 결과"><div class="dfx-fetch-head"><strong>나라장터 지난 결과</strong><button type="button" data-dfx-fetch-run>가져오기</button></div><div class="dfx-fetch-body" data-dfx-fetch-body aria-live="polite"><p class="dfx-fetch-hint">같은 발주기관의 지난 3년 개찰 결과를 나라장터에서 찾아 옵니다.</p></div></section>';
-    ['.df-bid-overview','.df-bid-annual','.df-bid-group'].forEach(sel=>{const node=form.querySelector(':scope > '+sel);if(node)side.append(node);});
-    const annual=side.querySelector('.df-bid-annual'),head=annual?.querySelector('summary');
+    /* v120.71 배치: 단계 아래에 [투찰금액 추천 | 나라장터 지난 결과], 그 아래에 작게 줄인 입력칸 */
+    const urlInput=$('bidShortcutUrl'),urlLabel=urlInput?.closest('label');
+    const top=document.createElement('div'),main=document.createElement('div'),fields=document.createElement('div'),extra=document.createElement('div');
+    top.className='dfx-top';main.className='dfx-main';fields.className='dfx-fields';extra.className='dfx-extra';
+    top.innerHTML='<section class="dfx-panel dfx-panel-rec" aria-label="투찰금액 추천"><h3 class="dfx-side-title">투찰금액 추천</h3><div class="dfx-rec" data-dfx-rec aria-live="polite"></div></section>'+
+      '<section class="dfx-panel dfx-fetch" data-dfx-fetch aria-label="나라장터 지난 결과"><div class="dfx-fetch-head"><h3 class="dfx-side-title">나라장터 지난 결과</h3><button type="button" data-dfx-fetch-run>가져오기</button></div><div class="dfx-fetch-body" data-dfx-fetch-body aria-live="polite"><p class="dfx-fetch-hint">같은 발주기관의 지난 3년 개찰 결과를 나라장터에서 찾아 옵니다.</p></div></section>';
+    form.querySelectorAll(':scope > fieldset').forEach(f=>(f.matches('[data-bid-field-group]')?fields:extra).append(f));
+    ['.df-bid-annual','.df-bid-group','.df-bid-overview'].forEach(sel=>{const node=form.querySelector(':scope > '+sel);if(node)extra.append(node);});
+    if(urlLabel){const more=document.createElement('details');more.className='dfx-more';more.innerHTML='<summary>바로가기 주소 <span>공고 열기 버튼에 쓰는 주소</span></summary>';urlLabel.classList.add('dfx-url-field');more.append(urlLabel);extra.append(more);}
+    main.append(fields,extra);
+    const annual=extra.querySelector('.df-bid-annual'),head=annual?.querySelector('summary');
     if(head?.firstChild?.nodeType===3)head.firstChild.textContent='지난 결과 직접 넣기 ';
-    const rec=side.querySelector('[data-dfx-rec]');
+    /* 창 맨 위 오른쪽: 공고 열기 */
+    const bar=box.querySelector('.company-modal-head'),close=bar?.querySelector('.company-modal-close');
+    let openLink=null;
+    if(bar&&close&&!bar.querySelector('.dfx-open')){openLink=document.createElement('a');openLink.className='dfx-open';openLink.target='_blank';openLink.rel='noopener noreferrer';openLink.textContent='공고 열기';openLink.hidden=true;close.before(openLink);}
+    const rec=top.querySelector('[data-dfx-rec]');
+    let basisOpen=false;
     const drawRec=()=>{
       const target=window.DFBidAnalysis?.current?.(m);if(!target){rec.innerHTML='';return null;}
       const r=suggest(target,last.bids),locked=$('bidOurs')?.disabled!==false,ours=num($('bidOurs')?.value);
+      const was=rec.querySelector('.dfx-basis-box');if(was)basisOpen=was.open;
       if(!r.valid){rec.innerHTML='<p class="dfx-rec-wait">'+esc(r.message||'기초금액과 낙찰하한율을 넣으면 바로 계산합니다.')+'</p>';return r;}
       const pct=a=>a.toFixed(2)+'%',pos=a=>r.range?Math.max(0,Math.min(100,(a-(100-r.range))/(2*r.range)*100)):50;
-      const why={low:'예정가격이 기초금액의 '+pct(r.options[0].a)+'보다 높게 나오면 하한가에 못 미쳐 탈락합니다.',
-        mid:r.count?'지난 결과 '+r.count+'건의 평균 사정률로 계산한 금액입니다.':'예정가격이 기초금액과 같게 나온다고 본 금액입니다.',
-        high:'탈락할 위험은 줄지만, 더 낮게 쓴 업체가 있으면 밀립니다.'};
+      const why={low:'예정가격이 기초금액의 '+pct(r.options[0].a)+'보다 높게 나오면 탈락',
+        mid:r.count?'지난 결과 '+r.count+'건의 평균 사정률':'예정가격이 기초금액과 같다고 본 금액',
+        high:'안전하지만 더 낮게 쓴 업체에 밀릴 수 있음'};
       const oursA=ours>0?ours/(r.base*r.rate/100)*100:null;
-      rec.innerHTML='<p class="dfx-rec-basis">'+(r.count?esc(r.basis)+' <b>'+r.count+'건</b>으로 계산했습니다.':'지난 결과가 없어 <b>사정률 100%</b>로 계산했습니다. 지난 결과를 넣으면 더 정확해집니다.')+'</p>'+
-        (r.range?'<div class="dfx-range"><div class="dfx-range-bar"><i style="left:'+pos(r.options[0].a)+'%;width:'+Math.max(1.5,pos(r.options[2].a)-pos(r.options[0].a))+'%"></i><b style="left:'+pos(r.options[1].a)+'%"></b>'+(oursA!==null?'<u style="left:'+pos(oursA)+'%" title="우리 투찰금액"></u>':'')+'</div><div class="dfx-range-ends"><span>'+won(r.floorLow)+'<small>예정가격 '+(100-r.range)+'%일 때 하한가</small></span><span>'+won(r.floorHigh)+'<small>예정가격 '+(100+r.range)+'%일 때 하한가</small></span></div></div>':'')+
-        '<div class="dfx-opts">'+r.options.map(o=>'<div class="dfx-opt '+o.key+'"><div class="dfx-opt-top"><span>'+o.name+'<em>사정률 '+pct(o.a)+'</em></span><strong>'+won(o.amount)+'</strong><button type="button" data-dfx-apply="'+o.amount+'"'+(locked?' disabled':'')+' aria-label="'+o.name+' 금액을 우리 투찰금액에 넣기">넣기</button></div><p>'+why[o.key]+'</p></div>').join('')+'</div>'+
+      rec.innerHTML='<p class="dfx-rec-basis">'+(r.count?esc(r.basis)+' <b>'+r.count+'건</b>으로 계산':'지난 결과가 없어 <b>사정률 100%</b>로 계산')+' · 참고용이며 낙찰을 보장하지 않습니다.</p>'+
+        '<div class="dfx-opts">'+r.options.map(o=>'<div class="dfx-opt '+o.key+'"><div class="dfx-opt-top"><span>'+o.name+'<em>사정률 '+pct(o.a)+'</em></span><button type="button" data-dfx-apply="'+o.amount+'"'+(locked?' disabled':'')+' aria-label="'+o.name+' 금액을 우리 투찰금액에 넣기">넣기</button></div><strong>'+won(o.amount)+'</strong><p>'+why[o.key]+'</p></div>').join('')+'</div>'+
+        (r.range?'<div class="dfx-range"><span>'+won(r.floorLow)+'<small>예정가격 '+(100-r.range)+'%</small></span><div class="dfx-range-bar"><i style="left:'+pos(r.options[0].a)+'%;width:'+Math.max(1.5,pos(r.options[2].a)-pos(r.options[0].a))+'%"></i><b style="left:'+pos(r.options[1].a)+'%"></b>'+(oursA!==null?'<u style="left:'+pos(oursA)+'%" title="우리 투찰금액"></u>':'')+'</div><span>'+won(r.floorHigh)+'<small>예정가격 '+(100+r.range)+'%</small></span></div>':'')+
         (oursA!==null?'<p class="dfx-ours">우리 투찰금액 <b>'+won(ours)+'</b> · 예정가격이 기초금액의 <b>'+pct(oursA)+'</b> 이하로 나오면 하한가를 넘깁니다.</p>':'')+
-        (r.count?'<table class="dfx-basis"><caption>계산에 쓴 지난 결과</caption><thead><tr><th>구분</th><th>기초금액</th><th>낙찰금액</th><th>사정률</th></tr></thead><tbody>'+r.samples.slice(0,5).map(x=>'<tr><td title="'+esc(x.title)+'">'+esc(x.label)+'</td><td>'+Math.round(x.base).toLocaleString('ko-KR')+'</td><td>'+Math.round(x.win).toLocaleString('ko-KR')+'</td><td>'+pct(x.a)+'</td></tr>').join('')+'</tbody></table>'+(r.count>5?'<p class="dfx-basis-more">외 '+(r.count-5)+'건</p>':''):'')+
-        '<p class="dfx-rec-note">참고용입니다. 예정가격은 추첨으로 정해지므로 낙찰을 보장하지 않습니다.</p>';
+        (r.count?'<details class="dfx-basis-box"'+(basisOpen?' open':'')+'><summary>계산에 쓴 지난 결과 보기 <span>'+r.count+'건</span></summary><table class="dfx-basis"><thead><tr><th>구분</th><th>기초금액</th><th>낙찰금액</th><th>사정률</th></tr></thead><tbody>'+r.samples.slice(0,12).map(x=>'<tr><td title="'+esc(x.title)+'">'+esc(x.label)+'</td><td>'+Math.round(x.base).toLocaleString('ko-KR')+'</td><td>'+Math.round(x.win).toLocaleString('ko-KR')+'</td><td>'+pct(x.a)+'</td></tr>').join('')+'</tbody></table>'+(r.count>12?'<p class="dfx-basis-more">외 '+(r.count-12)+'건</p>':'')+'</details>':'');
       return r;
     };
     rec.addEventListener('click',e=>{const b=e.target.closest('[data-dfx-apply]'),own=$('bidOurs');if(!b||b.disabled||!own||own.disabled)return;const v=Number(b.dataset.dfxApply);if(!(v>0))return;own.value=own.type==='number'?String(v):v.toLocaleString('ko-KR');own.dispatchEvent(new Event('input',{bubbles:true}));});
-    cols.append(main,side);form.prepend(hero,cols);
-    history(m,side.querySelector('[data-dfx-fetch]'),annual);
-    const first=drawRec();if(annual)annual.open=!first||!first.valid||first.tier==='own'||first.tier==='none';
+    form.prepend(hero,top,main);
+    history(m,top.querySelector('[data-dfx-fetch]'),annual);
+    drawRec();
     const chip=hero.querySelector('[data-dfx-chip]'),sub=hero.querySelector('[data-dfx-sub]'),line=hero.querySelector('[data-dfx-flow]');
     const sync=()=>{
       const cur={status:$('bidStatus').value,deadline:window.DFBidModel.isoKst($('bidDeadline').value)},st=stage(cur),w=when(cur.deadline);
       chip.className='dfx-chip '+st.key;chip.textContent=st.label;
       sub.innerHTML=esc($('bidAgency')?.value.trim()||'발주기관 미입력')+' · 마감 '+esc(w.long)+(w.none?'':' · <b class="'+(w.past?'past':'')+'">'+esc(w.dday)+'</b>')+(st.todo?'<em class="dfx-todo">'+st.todo+'</em>':'');
       line.innerHTML=flow(st,5);drawRec();
+      if(openLink){const url=window.DFBidAnalysisModel?.safeUrl(urlInput?.value||'')||'';openLink.hidden=!url;if(url)openLink.href=url;else openLink.removeAttribute('href');}
     };
     form.addEventListener('input',sync);form.addEventListener('change',sync);sync();
   }
