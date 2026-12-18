@@ -1,0 +1,71 @@
+/* 출장일정표 (v120.75) — 새 창 전용. 통합관리 화면의 모양에는 영향을 주지 않는다. */
+:root{--ink:#111c26;--sub:#5f6b77;--faint:#98a2ad;--line:#d9dee4;--soft:#f5f7f9;--data:#0c6b62;--blue:#1a73e8;--warn:#b86a00}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:#fff;color:var(--ink);font-family:"Pretendard","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;font-size:13px;line-height:1.5}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--data);outline-offset:2px}
+.tp-top{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:#fff}
+.tp-top h1{margin:0 4px 0 0;font-size:18px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.tp-top button,.tp-top select{height:34px;padding:0 12px;border:1px solid #cfd6de;border-radius:8px;background:#fff;font-size:12.5px;font-weight:700;white-space:nowrap}
+.tp-top button:hover{background:var(--soft)}
+.tp-top button.dark,.tp-dialog button.dark{background:var(--ink);border-color:var(--ink);color:#fff}
+.tp-sep{width:1px;height:22px;background:var(--line);margin:0 2px}
+.tp-paint-label{font-size:12px;color:var(--sub);white-space:nowrap}
+.tp-paint{display:inline-flex;gap:6px;align-items:center}
+.tp-paint button{height:30px;border-color:rgba(0,0,0,.16)}
+.tp-paint button:hover{filter:brightness(.96)}
+.tp-paint .swatch{width:30px;padding:0}
+.tp-status{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--sub);white-space:nowrap}
+.tp-status[data-tone=ok]{color:var(--data)}
+.tp-status[data-tone=bad]{color:#c2362c}
+.tp-banner{margin:0;padding:10px 16px;border-bottom:1px solid #ecd9a6;background:#fff8e1;color:#5e4500;font-size:13px}
+.tp-banner code{padding:1px 5px;border-radius:4px;background:#fff;font-size:12px}
+.tp-main{flex:1;min-height:0;overflow:auto;padding:12px 16px 8px}
+.tp-wrap{position:relative;overflow-x:auto}
+.tp-grid{width:100%;min-width:1500px;border-collapse:collapse;table-layout:fixed;user-select:none}
+.tp-grid td,.tp-grid th{border:1px solid #b8c0c9;padding:0}
+.tp-col-memo{width:3.2%}
+.tp-date th{height:26px;background:#eceff2;font-size:13px;font-weight:800;cursor:default}
+.tp-date th b{font-weight:800}
+.tp-date th span{margin-left:4px;font-weight:600;color:var(--sub)}
+.tp-date th.off{background:#f6f7f9}
+.tp-names td{height:22px;text-align:center;font-size:11.5px;color:var(--sub);background:#fafbfc;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:default}
+.tp-names td.memo{color:var(--faint)}
+.tp-cell{position:relative;height:76px;vertical-align:middle;text-align:center;cursor:cell;background:#fff}
+.tp-cell div{padding:3px 2px;font-size:11.5px;font-weight:700;line-height:1.35;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;pointer-events:none}
+.tp-cell.memo{background:#fcfcfd}
+.tp-cell.off,.tp-names td.off{background:#f1f3f5;cursor:default}
+.tp-cell.sel::after{content:"";position:absolute;inset:0;background:rgba(26,115,232,.14);pointer-events:none}
+.tp-cell.act{outline:2.5px solid var(--blue);outline-offset:-2px;z-index:1}
+.tp-cell.act::after{background:transparent}
+.tp-cell.copied{outline:2px dashed var(--blue);outline-offset:-2px;z-index:1}
+.tp-edit{position:absolute;z-index:3;margin:0;padding:3px 4px;border:2.5px solid var(--blue);border-radius:0;background:#fff;font-size:12px;font-weight:700;line-height:1.35;text-align:center;resize:none;overflow:hidden;opacity:0;pointer-events:none;outline:0}
+.tp-edit.on{opacity:1;pointer-events:auto;box-shadow:0 6px 18px rgba(17,28,38,.18)}
+.tp-help{display:flex;flex-wrap:wrap;gap:4px 18px;margin:8px 0 10px;font-size:12px;color:var(--sub)}
+.tp-help #tpWhere{font-weight:700;color:var(--ink);min-width:150px}
+kbd{padding:0 5px;border:1px solid #cfd6de;border-bottom-width:2px;border-radius:5px;background:#fff;font:inherit;font-size:11px;color:var(--ink)}
+.tp-bottom{display:grid;grid-template-columns:1fr 1.6fr .8fr;gap:12px}
+.tp-bottom label{display:grid;gap:4px;font-size:12.5px;font-weight:700}
+.tp-bottom textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;font-weight:400;line-height:1.6;resize:vertical}
+.tp-tabs{display:flex;gap:2px;padding:6px 16px 0;border-top:1px solid var(--line);background:var(--soft);overflow-x:auto}
+.tp-tabs button{position:relative;padding:7px 14px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;background:transparent;font-size:12.5px;font-weight:600;color:var(--sub);white-space:nowrap}
+.tp-tabs button.has::after{content:"";position:absolute;top:6px;right:5px;width:5px;height:5px;border-radius:50%;background:var(--data)}
+.tp-tabs button.on{background:#fff;border-color:var(--line);color:var(--ink);font-weight:800}
+.tp-dialog{width:min(460px,92vw);padding:0;border:0;border-radius:14px;box-shadow:0 24px 80px rgba(17,28,38,.3)}
+.tp-dialog::backdrop{background:rgba(17,28,38,.4)}
+.tp-ask{display:grid;gap:10px;padding:20px 22px}
+.tp-ask h2{margin:0;font-size:16px;font-weight:800}
+.tp-ask p{margin:0;font-size:12.5px;color:var(--sub)}
+.tp-ask p.warn{color:var(--warn)}
+.tp-ask input[type=text],.tp-ask textarea{width:100%;padding:8px 10px;border:1px solid #cfd6de;border-radius:8px;font-size:13.5px}
+.tp-ask ul{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin:0;padding:0;list-style:none}
+.tp-ask li label{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;cursor:pointer}
+.tp-ask li span{font-size:12px;color:var(--sub)}
+.tp-ask li em{font-style:normal;color:var(--warn)}
+.tp-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
+.tp-actions button{height:36px;padding:0 14px;border:1px solid #cfd6de;border-radius:8px;background:#fff;font-size:13px;font-weight:700}
+.tp-actions [data-all]{margin-right:auto}
+@media(max-width:900px){.tp-bottom{grid-template-columns:1fr}.tp-status{margin-left:0}}
+@media print{.tp-top,.tp-help,.tp-tabs,.tp-banner,.tp-edit{display:none!important}.tp-main{overflow:visible}.tp-grid{min-width:0}}

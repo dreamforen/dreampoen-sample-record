@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>출장일정표</title>
+<link rel="stylesheet" href="trip_plan.css?v=1">
+</head>
+<body>
+<header class="tp-top">
+  <h1 id="tpTitle">출장일정표</h1>
+  <select id="tpYear" aria-label="연도"></select>
+  <span class="tp-sep"></span>
+  <button type="button" id="tpImport">엑셀 올리기</button>
+  <button type="button" id="tpExport">엑셀로 받기</button>
+  <input type="file" id="tpFile" accept=".xlsx,.xlsm" hidden>
+  <span class="tp-sep"></span>
+  <span class="tp-paint-label">고른 칸 색</span>
+  <div class="tp-paint" id="tpPaint"></div>
+  <span class="tp-sep"></span>
+  <button type="button" id="tpStaff">담당자</button>
+  <button type="button" id="tpUndo">되돌리기</button>
+  <span class="tp-status" id="tpStatus" role="status" aria-live="polite"></span>
+  <button type="button" class="dark" id="tpSave">저장</button>
+</header>
+<p class="tp-banner" id="tpBanner" hidden></p>
+<main class="tp-main">
+  <div class="tp-wrap" id="tpWrap">
+    <table class="tp-grid" id="tpGrid" aria-label="월별 출장일정표"></table>
+    <textarea id="tpEdit" class="tp-edit" aria-label="고른 칸 입력" spellcheck="false" autocomplete="off"></textarea>
+  </div>
+  <p class="tp-help"><span id="tpWhere"></span><span>칸을 누르고 바로 입력 · <kbd>Enter</kbd> 아래 칸 · <kbd>Alt</kbd>+<kbd>Enter</kbd> 줄 바꿈</span><span>끌어서 여러 칸 선택 · <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd> (엑셀과 서로 붙여넣기)</span><span><kbd>Delete</kbd> 지우기 · <kbd>Ctrl</kbd>+<kbd>Z</kbd> 되돌리기</span><span>날짜·담당자 이름은 두 번 눌러 고치기</span></p>
+  <section class="tp-bottom">
+    <label>비고<textarea id="tp-notes" rows="6"></textarea></label>
+    <label>측정주기<textarea id="tp-cycle" rows="6"></textarea></label>
+    <label>측정팀<textarea id="tp-team" rows="6"></textarea></label>
+  </section>
+</main>
+<nav class="tp-tabs" id="tpTabs" role="tablist" aria-label="월"></nav>
+<dialog id="tpDialog" class="tp-dialog"></dialog>
+<script src="config.js?v=120371502"></script>
+<script src="df_auth_storage.js?v=auth405"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="trip_plan_model.js?v=1"></script>
+<script src="trip_plan.js?v=1"></script>
+</body>
+</html>
