@@ -27,7 +27,40 @@
 
   async function mobileRefresh(){if(!dfSupabase||!dfCloudUser)return;try{const q=await dfSupabase.from('profiles').select('*').eq('id',dfCloudUser.id).maybeSingle();if(!q.error&&!q.data){dfCloudProfile=null;dfLogin('직원 계정의 사용이 중지되었습니다. 관리자에게 문의하세요.','bad');return}if(!q.error&&q.data){dfCloudProfile=q.data;if(q.data.retired_at){dfLogin('삭제 처리된 직원 계정입니다. 관리자에게 문의하세요.','bad');return}refreshSession()}const view=(location.hash||'').slice(1);if(view==='home')await dfHomeLoad();if(view==='repository')await window.dfRepositorySync?.({quiet:true});if(view==='billing')document.getElementById('dfErpRefresh')?.click()}catch(e){window.DF_DIAG?.warn('MOBILE-SYNC','휴대폰 최신화 실패',e.message||e)}}
   document.addEventListener('DOMContentLoaded',()=>{document.getElementById('dfProfileOpen')?.addEventListener('click',openProfile);document.getElementById('dfBoardFiles')?.addEventListener('change',e=>{const files=[...e.target.files];if(files.length>5)return alert('첨부파일은 최대 5개까지 선택할 수 있습니다.');if(files.some(f=>f.size>20*1024*1024))return alert('파일당 20MB 이하만 첨부할 수 있습니다.');boardFiles=files;fileNames()});setTimeout(refreshSession,900);setTimeout(mobileRefresh,1400);window.addEventListener('pageshow',mobileRefresh);window.addEventListener('online',mobileRefresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)mobileRefresh()});window.DF_DIAG?.info('PORTAL-120241','프로필 상시표시·휴대폰 최신화·푸터 배치 준비 완료')},{once:true});
-  document.addEventListener('click',async e=>{const b=e.target.closest?.('[data-board-download]');if(b){const f=b.closest('#dfBoardAttachments')?._files?.[Number(b.dataset.boardDownload)];if(!f)return;try{const {data,error}=await dfSupabase.storage.from(BUCKET).createSignedUrl(f.path,300);if(error)throw error;window.open(data.signedUrl,'_blank','noopener')}catch(err){alert('첨부파일 열기 실패\n'+(err.message||err))}return}},true);
+  // 첨부파일 열기: 주소를 받아오는 동안 브라우저가 새 창을 막지 않도록, 누르는 순간 빈 탭을 먼저 연다.
+  // PDF·그림은 새 탭에서 보여 주고, 그 밖의 파일은 원래 파일 이름으로 내려받는다.
+  const viewable=f=>/^(application\/pdf|image\/(png|jpe?g|gif|webp))$/i.test(f?.mime||'')||/\.(pdf|png|jpe?g|gif|webp)$/i.test(f?.name||'');
+  function attachmentNote(list,text,link){
+    let note=list.querySelector('.df-board-file-note');if(!note){note=document.createElement('p');note.className='df-board-file-note';note.setAttribute('role','status');note.style.cssText='margin:8px 0 0;font-size:12px;color:#475467;overflow-wrap:anywhere';list.append(note)}
+    note.textContent=text||'';
+    if(link){const a=document.createElement('a');a.href=link.url;a.target='_blank';a.rel='noopener';a.textContent=link.label;a.style.cssText='margin-left:6px;font-weight:700;color:#1f5f8b';note.append(a)}
+  }
+  async function openAttachment(button){
+    const list=button.closest('#dfBoardAttachments'),f=list?._files?.[Number(button.dataset.boardDownload)];
+    if(!f||!f.path||button.dataset.busy==='1')return;
+    const show=viewable(f),label=button.textContent;let tab=null;
+    if(show){try{tab=window.open('about:blank','_blank')}catch(_){tab=null}
+      if(tab){try{tab.opener=null;tab.document.title='첨부파일 여는 중';tab.document.body.textContent='첨부파일을 여는 중입니다…'}catch(_){}}}
+    button.dataset.busy='1';button.textContent=label+' · 여는 중…';attachmentNote(list,'');
+    try{
+      if(!dfSupabase||!dfCloudUser)throw Error('로그인 후 다시 눌러주세요.');
+      const {data,error}=await dfSupabase.storage.from(BUCKET).createSignedUrl(f.path,300);
+      if(error)throw error;if(!data?.signedUrl)throw Error('파일 주소를 받지 못했습니다.');
+      if(show){
+        if(tab&&!tab.closed)tab.location.replace(data.signedUrl);
+        else attachmentNote(list,'브라우저가 새 창을 막았습니다.',{url:data.signedUrl,label:(f.name||'첨부파일')+' 열기'});
+      }else{
+        const url=new URL(data.signedUrl);if(!url.searchParams.has('download'))url.searchParams.set('download',f.name||'');
+        const a=document.createElement('a');a.href=url.href;a.download=f.name||'';a.rel='noopener';a.hidden=true;document.body.append(a);a.click();a.remove();
+        attachmentNote(list,(f.name||'첨부파일')+' 내려받기를 시작했습니다. 다운로드 폴더를 확인해주세요.');
+      }
+    }catch(err){
+      try{if(tab&&!tab.closed)tab.close()}catch(_){}
+      const text=String(err?.message||err||'');
+      attachmentNote(list,'첨부파일을 열지 못했습니다: '+(/not found|does not exist/i.test(text)?'파일을 볼 권한이 없거나 저장소에서 파일을 찾지 못했습니다. ('+text+')':text));
+    }finally{delete button.dataset.busy;button.textContent=label}
+  }
+  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-board-download]');if(b){e.preventDefault();openAttachment(b)}},true);
 })();
 
 // v120.25 database-driven organization chart
