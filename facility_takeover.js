@@ -88,6 +88,7 @@ label.dfto-row{cursor:pointer}label.dfto-row:hover{background:#fafbfc}
 .dfto-picked .dfto-grow{flex:1;min-width:0}
 .dfto-picked b{display:block;font-weight:700}.dfto-picked span{display:block;color:#667085;font-size:12px;margin-top:2px}
 .dfto-empty{color:#667085;font-size:13px;padding:10px 2px}
+.dfto-tag{display:inline-block;margin-left:7px;padding:1px 7px;border-radius:999px;background:#f2f4f7;color:#475467;font-style:normal;font-size:11px;font-weight:600;vertical-align:1px}
 .dfto-addr{display:flex;gap:10px;align-items:flex-start;border:1px solid #eaecf0;border-radius:10px;padding:10px 12px;cursor:pointer}
 .dfto-addr input{margin:3px 0 0;width:16px;height:16px;flex:none}
 .dfto-addr span{display:block;color:#667085;font-size:12px;margin-top:3px;overflow-wrap:anywhere}
@@ -98,6 +99,14 @@ label.dfto-row{cursor:pointer}label.dfto-row:hover{background:#fafbfc}
     document.head.appendChild(s);
   }
 
+  // 주소 비교: 띄어쓰기, 괄호 안 동 이름, '경기도/경기' 같은 표기 차이는 같은 주소로 본다.
+  const REGION=[['서울특별시','서울'],['부산광역시','부산'],['대구광역시','대구'],['인천광역시','인천'],['광주광역시','광주'],['대전광역시','대전'],['울산광역시','울산'],['세종특별자치시','세종'],['경기도','경기'],['강원특별자치도','강원'],['강원도','강원'],['충청북도','충북'],['충청남도','충남'],['전북특별자치도','전북'],['전라북도','전북'],['전라남도','전남'],['경상북도','경북'],['경상남도','경남'],['제주특별자치도','제주']];
+  function addressKey(value){let v=clean(value).normalize('NFKC').replace(/\([^)]*\)/g,'');for(const [long,short] of REGION)if(v.startsWith(long)){v=short+v.slice(long.length);break}return v.replace(/[\s,.\-·]/g,'');}
+  const isArchive=c=>clean(c?.Id).startsWith('closed-')||/\(폐쇄 설비\)$/.test(clean(c?.Name));
+  function currentIds(){try{return new Set((companyState?.contractCompanies||[]).map(c=>clean(c.Id)))}catch(_){return new Set()}}
+  // 업체 상태: '' = 계약 진행 중, 그 밖에는 검색 결과에 표시한다.
+  function stateOf(c,ids){if(c?.Active===false)return '숨김';return (ids||currentIds()).has(clean(c?.Id))?'':'계약 없음';}
+  const rank=c=>c?.Active===false?2:currentIds().has(clean(c?.Id))?0:1;
   const facName=f=>clean(f.name||f.facility_name||f.prevention_facility)||'이름 없는 설비';
   function facLine(f){
     const parts=[];
@@ -132,7 +141,7 @@ label.dfto-row{cursor:pointer}label.dfto-row:hover{background:#fafbfc}
     const target=targetCompany(contract);
     if(!target||!online(target))return alert('이 계약에 연결된 사업장을 찾지 못했습니다.\n계약의 연결 사업장을 먼저 확인해주세요.');
     style();
-    const st={contract,target,source:null,sourceFacilities:[],targetFacilities:[],take:new Set(),close:new Set(),address:true,busy:false,error:'',query:''};
+    const st={contract,target,source:null,sourceFacilities:[],targetFacilities:[],take:new Set(),close:new Set(),address:true,memo:true,busy:false,error:'',query:''};
     const back=document.createElement('dialog');back.className='dfto-back';back.id='dftoModal';
     back.innerHTML=`<div class="dfto-panel" role="dialog" aria-modal="true" aria-labelledby="dftoTitle">
       <div class="dfto-head"><div><h2 id="dftoTitle">다른 사업장 설비 인수</h2><p><b>${esc(target.Name)}</b>이(가) 다른 사업장의 설비를 넘겨받을 때 사용합니다. 지난 측정 기록은 가져오지 않습니다.</p></div><button type="button" class="dfto-x" aria-label="닫기">×</button></div>
@@ -154,9 +163,11 @@ label.dfto-row{cursor:pointer}label.dfto-row:hover{background:#fafbfc}
 
     function candidates(){
       const q=norm(st.query);if(!q)return [];
-      return companies().filter(c=>c.Active!==false&&online(c)&&online(c)!==online(target))
+      // v120.81: 계약이 끝났거나 숨긴 업체도 찾는다(상호·사업자번호만 바뀐 사업장의 설비를 넘겨받는 경우).
+      // 설비 인수 때 만들어진 '폐쇄 설비' 보관용 업체는 빼고, 진행 중인 업체를 먼저 보여 준다.
+      return companies().filter(c=>online(c)&&online(c)!==online(target)&&!isArchive(c))
         .filter(c=>norm([c.Name,c.BizNo,c.Address].join(' ')).includes(q))
-        .sort((a,b)=>clean(a.Name).localeCompare(clean(b.Name),'ko')).slice(0,8);
+        .sort((a,b)=>rank(a)-rank(b)||clean(a.Name).localeCompare(clean(b.Name),'ko')).slice(0,10);
     }
     function summary(){
       if(st.error){sum.innerHTML=`<span class="dfto-err">${esc(st.error)}</span>`;}
@@ -170,42 +181,46 @@ label.dfto-row{cursor:pointer}label.dfto-row:hover{background:#fafbfc}
       applyBtn.disabled=st.busy||!st.source||!st.take.size;
       applyBtn.textContent=st.busy?'적용 중...':'적용';
     }
-    const addressWillChange=()=>!!(st.address&&st.source&&clean(st.source.Address)&&clean(st.source.Address)!==clean(st.target.Address));
+    const addressDiffers=()=>!!(st.source&&clean(st.source.Address)&&addressKey(st.source.Address)!==addressKey(st.target.Address));
+    const addressWillChange=()=>!!(st.address&&addressDiffers());
     function checkList(rows,set,attr){
       return rows.length?`<div class="dfto-list">${rows.map(f=>`<label class="dfto-row"><input type="checkbox" ${attr}="${esc(f.id)}" ${set.has(f.id)?'checked':''}><div class="dfto-grow"><b>${esc(facName(f))}</b><span>${esc(facLine(f))}</span></div></label>`).join('')}</div>`:'';
     }
     function paintResults(){
       const box=body.querySelector('[data-dfto-results]');if(!box)return;
       const list=candidates();
-      box.innerHTML=list.map(c=>`<button type="button" class="dfto-row" data-dfto-pick="${esc(online(c))}"><div class="dfto-grow"><b>${esc(c.Name)}</b><span>${esc([c.BizNo,c.Address].filter(Boolean).join(' · ')||'주소 없음')}</span></div><em>설비 ${(c.Facilities||[]).length}개</em></button>`).join('');
+      const ids=currentIds();
+      box.innerHTML=list.map(c=>{const tag=stateOf(c,ids);return `<button type="button" class="dfto-row" data-dfto-pick="${esc(online(c))}"><div class="dfto-grow"><b>${esc(c.Name)}${tag?`<i class="dfto-tag">${esc(tag)}</i>`:''}</b><span>${esc([c.BizNo,c.Address].filter(Boolean).join(' · ')||'주소 없음')}</span></div><em>설비 ${(c.Facilities||[]).length}개</em></button>`}).join('');
       const empty=body.querySelector('[data-dfto-noresult]');if(empty)empty.hidden=!(norm(st.query)&&!list.length);
       box.querySelectorAll('[data-dfto-pick]').forEach(b=>b.onclick=()=>pick(b.dataset.dftoPick));
     }
     function paint(){
       const src=st.source;
       const step1=src
-        ?`<div class="dfto-picked"><div class="dfto-grow"><b>${esc(src.Name)}</b><span>${esc([src.BizNo,src.Address].filter(Boolean).join(' · ')||'주소 없음')}</span></div><button type="button" class="company-btn secondary" data-dfto-change>바꾸기</button></div>`
-        :`<input type="search" class="dfto-search" data-dfto-search placeholder="업체명 · 사업자번호 · 주소로 찾기" autocomplete="off" value="${esc(st.query)}"><div class="dfto-list" data-dfto-results></div><div class="dfto-empty" data-dfto-noresult hidden>찾는 사업장이 없습니다. 업체현황에 등록된 이름으로 검색해주세요.</div>`;
+        ?`<div class="dfto-picked"><div class="dfto-grow"><b>${esc(src.Name)}${stateOf(src)?`<i class="dfto-tag">${esc(stateOf(src))}</i>`:''}</b><span>${esc([src.BizNo,src.Address].filter(Boolean).join(' · ')||'주소 없음')}</span></div><button type="button" class="company-btn secondary" data-dfto-change>바꾸기</button></div>`
+        :`<input type="search" class="dfto-search" data-dfto-search placeholder="업체명 · 사업자번호 · 주소로 찾기" autocomplete="off" value="${esc(st.query)}"><div class="dfto-list" data-dfto-results></div><div class="dfto-empty" data-dfto-noresult hidden>찾는 사업장이 없습니다. 계약이 끝났거나 숨긴 업체도 이름·사업자번호·주소로 찾을 수 있습니다.</div>`;
       let html=`<section class="dfto-sec"><h3>넘겨받을 사업장</h3>${step1}</section>`;
       if(src){
         html+=`<section class="dfto-sec"><h3>가져올 설비 <small>${esc(src.Name)}</small>${st.sourceFacilities.length?'<button type="button" data-dfto-all="take">전체 선택·해제</button>':''}</h3>${checkList(st.sourceFacilities,st.take,'data-dfto-take')||'<div class="dfto-empty">이 사업장에는 등록된 설비가 없습니다.</div>'}</section>`;
         html+=`<section class="dfto-sec"><h3>폐쇄할 기존 설비 <small>${esc(st.target.Name)}</small>${st.targetFacilities.length?'<button type="button" data-dfto-all="close">전체 선택·해제</button>':''}</h3>${checkList(st.targetFacilities,st.close,'data-dfto-close')||'<div class="dfto-empty">기존 설비가 없습니다.</div>'}${st.targetFacilities.length?'<div class="dfto-empty">체크한 설비는 화면에서 사라지고, 지난 기록은 지우지 않고 따로 보관합니다.</div>':''}</section>`;
         const from=clean(st.target.Address)||'주소 없음',to=clean(src.Address);
-        html+=`<section class="dfto-sec"><h3>주소</h3>${to&&to!==clean(st.target.Address)
+        html+=`<section class="dfto-sec"><h3>주소</h3>${addressDiffers()
           ?`<label class="dfto-addr"><input type="checkbox" data-dfto-address ${st.address?'checked':''}><div><b>넘겨받은 사업장의 주소로 바꾸기</b><span>${esc(from)} → ${esc(to)}</span></div></label>`
-          :`<div class="dfto-empty">${to?'두 사업장의 주소가 같습니다.':'넘겨주는 사업장에 주소가 없어 바꾸지 않습니다.'}</div>`}</section>`;
+          :`<div class="dfto-empty">${to?'두 사업장의 주소가 같아 바꾸지 않습니다.':'넘겨주는 사업장에 주소가 없어 바꾸지 않습니다.'}</div>`}</section>`;
+        html+=`<section class="dfto-sec"><h3>기록</h3><label class="dfto-addr"><input type="checkbox" data-dfto-memo ${st.memo?'checked':''}><div><b>업체 메모에 인수 기록 남기기</b><span>${esc(memoLine(st.target,src,st.take.size))}</span></div></label></section>`;
       }
       body.innerHTML=html;
       const search=body.querySelector('[data-dfto-search]');
       if(search){search.oninput=()=>{st.query=search.value;paintResults()};paintResults();setTimeout(()=>search.focus(),0)}
       body.querySelector('[data-dfto-change]')?.addEventListener('click',()=>{if(st.busy)return;st.source=null;st.take.clear();st.error='';paint()});
-      body.querySelectorAll('[data-dfto-take]').forEach(el=>el.onchange=()=>{el.checked?st.take.add(el.dataset.dftoTake):st.take.delete(el.dataset.dftoTake);summary()});
+      body.querySelectorAll('[data-dfto-take]').forEach(el=>el.onchange=()=>{el.checked?st.take.add(el.dataset.dftoTake):st.take.delete(el.dataset.dftoTake);const line=body.querySelector('[data-dfto-memo]')?.closest('label')?.querySelector('span');if(line)line.textContent=memoLine(st.target,st.source,st.take.size);summary()});
       body.querySelectorAll('[data-dfto-close]').forEach(el=>el.onchange=()=>{el.checked?st.close.add(el.dataset.dftoClose):st.close.delete(el.dataset.dftoClose);summary()});
       body.querySelectorAll('[data-dfto-all]').forEach(b=>b.onclick=()=>{
         const take=b.dataset.dftoAll==='take',rows=take?st.sourceFacilities:st.targetFacilities,set=take?st.take:st.close;
         if(set.size===rows.length)set.clear();else rows.forEach(f=>set.add(f.id));paint();
       });
       const addr=body.querySelector('[data-dfto-address]');if(addr)addr.onchange=()=>{st.address=addr.checked;summary()};
+      const memo=body.querySelector('[data-dfto-memo]');if(memo)memo.onchange=()=>{st.memo=memo.checked};
       summary();
     }
     async function pick(id){
@@ -241,14 +256,29 @@ label.dfto-row{cursor:pointer}label.dfto-row:hover{background:#fafbfc}
           throw Error(error.message||'적용하지 못했습니다.');
         }
         if(!data||data.ok!==true)throw Error('적용 결과를 확인하지 못했습니다. 업체현황에서 설비를 확인해주세요.');
+        let memoNote='';
+        if(st.memo){try{await addMemo(online(st.target),memoLine(st.target,st.source,data.copied))}catch(e){memoNote='메모에 기록을 남기지 못했습니다. 설비 인수는 정상 처리됐습니다.';console.warn('인수 기록 메모 실패',e)}}
         st.busy=false;close();
         await refresh();
         alert([`${st.target.Name} 설비 인수를 마쳤습니다.`,'',
           ...[`· 가져온 설비 ${data.copied}개`,data.closed?`· 폐쇄한 설비 ${data.closed}개`:'',data.address_changed?`· 주소 변경: ${data.new_address}`:''].filter(Boolean),
-          '','계약을 다시 열어 측정주기를 확인해주세요.'].join('\n'));
+          ...(memoNote?['',memoNote]:[]),'','계약을 다시 열어 측정주기를 확인해주세요.'].join('\n'));
       }catch(e){st.busy=false;st.error=e.message||String(e);summary()}
     };
     paint();
+  }
+  const today=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`};
+  function memoLine(target,source,count){return `[설비 인수 ${today()}] ${clean(source?.Name)}${clean(source?.BizNo)?'('+clean(source.BizNo)+')':''}의 설비 ${count}개를 넘겨받음`;}
+  // 업체 메모(업체 수정 화면의 메모 칸)에 한 줄을 덧붙인다. 다른 값은 건드리지 않는다.
+  async function addMemo(companyId,line){
+    const api=client();
+    const cur=await api.from('companies').select('id,extra_data,updated_at').eq('id',companyId).maybeSingle();
+    if(cur.error)throw cur.error;if(!cur.data)throw Error('업체를 찾지 못했습니다.');
+    const extra=cur.data.extra_data&&typeof cur.data.extra_data==='object'?cur.data.extra_data:{},old=clean(extra.CompanyInternalMemo);
+    if(old.includes(line))return;
+    const next={...extra,CompanyInternalMemo:(old?old+'\n':'')+line};
+    const up=await api.from('companies').update({extra_data:next}).eq('id',companyId).eq('updated_at',cur.data.updated_at).select('id').maybeSingle();
+    if(up.error)throw up.error;if(!up.data)throw Error('그 사이 업체 정보가 바뀌어 메모를 남기지 못했습니다.');
   }
   async function refresh(){
     try{if(typeof dfV69CloseContractModal==='function')dfV69CloseContractModal()}catch(_){}
