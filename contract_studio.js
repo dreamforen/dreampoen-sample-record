@@ -7,7 +7,7 @@
  */
 (function(root){
  'use strict';
- const VERSION='studio-1.3.0';
+ const VERSION='studio-1.4.0';
  const DRAFT_KEY='dreamforen_contract_studio_draft_v1';
  const PROVIDER={name:'주식회사 드림포이엔',short:'㈜드림포이엔'};
  const doc=root.document;
@@ -35,7 +35,9 @@
    plan_year_month:t.slice(0,7),team_text:'측정팀 2인/1조',plan_payment_terms:'측정완료 후 성적서 발행 시',
    notice_sequence:'1',notice_items_cycle:'별첨',notice_analysis_fee:'',notice_remark:'',notice_recipient:'',
    facilities:[{emission:'',prevention:'',cycle:'반기 1회',items:'',quantity:'1'}],
-   documents:{contract:{},plan:{},notice:{}},styles:{contract:{},plan:{},notice:{}},plan_page_breaks:{}};
+   documents:{contract:{},plan:{},notice:{}},styles:{contract:{},plan:{},notice:{}},plan_page_breaks:{},
+   // v120.80: 문서에서 직접 고친 줄바꿈과, 이어진 입력칸이 없는 값(완수기간 개월 수 등)
+   contract_breaks:{},plan_breaks:{},doc_common:{}};
  }
  /* ---------- 기본 양식(기존 계약작성 화면과 같은 저장자료) ---------- */
  const TEMPLATE_NO='DFEN-CD-TEMPLATE-DEFAULTS',TEMPLATE_SCHEMA='dreamforen-contract-template-v1',PACKAGES='contract_document_packages';
@@ -52,9 +54,10 @@
   const d=defaults(),t=S.template;if(!t)return d;
   for(const [key,value] of Object.entries(t.common||{}))if(!TEMPLATE_SKIP.has(key)&&Object.prototype.hasOwnProperty.call(d,key)&&value!==undefined&&value!==null)d[key]=clone(value);
   d.documents=docMaps(t.documents);d.styles=docMaps(t.styles);d.plan_page_breaks=clone(t.common?.plan_page_breaks||{});
+  for(const k of ['contract_breaks','plan_breaks'])d[k]=t.common?.[k]&&typeof t.common[k]==='object'&&!Array.isArray(t.common[k])?clone(t.common[k]):{};d.doc_common={};
   return d;
  }
- function normalizeData(d){const x={...defaults(),...(d||{})};x.documents=docMaps(x.documents);x.styles=docMaps(x.styles);if(!x.plan_page_breaks||typeof x.plan_page_breaks!=='object')x.plan_page_breaks={};if(!Array.isArray(x.facilities)||!x.facilities.length)x.facilities=defaults().facilities;return x;}
+ function normalizeData(d){const x={...defaults(),...(d||{})};x.documents=docMaps(x.documents);x.styles=docMaps(x.styles);if(!x.plan_page_breaks||typeof x.plan_page_breaks!=='object')x.plan_page_breaks={};for(const k of ['contract_breaks','plan_breaks','doc_common'])if(!x[k]||typeof x[k]!=='object'||Array.isArray(x[k]))x[k]={};if(!Array.isArray(x.facilities)||!x.facilities.length)x.facilities=defaults().facilities;return x;}
 
  const S={open:false,tab:'contract',data:defaults(),template:null,templateMode:false,templateDraft:null,templateDirty:false,direct:false,editor:null,editorType:'',editorSerial:0,company:null,contract:null,companies:null,contracts:null,links:null,busy:false,dirty:false,focus:'',ledgerMonth:today().slice(0,7),ledgerExclude:new Set(),ledgerNotes:{},mobilePane:'form',saveTimer:0,previewTimer:0};
 
@@ -122,8 +125,45 @@
  const userOverrides=type=>docSource()?.documents?.[type]||{};
  const stylesFor=type=>docSource()?.styles?.[type]||{};
  function editorCommon(type){
-  if(S.templateMode){const c=clone(S.template?.common||{});c.plan_page_breaks=clone(S.templateDraft?.plan_page_breaks||{});return c;}
-  const c=modelCommon(S.data,type);c.plan_page_breaks=clone(S.data.plan_page_breaks||{});return c;
+  if(S.templateMode){const c=clone(S.template?.common||{});Object.assign(c,clone(S.templateDraft?.common||{}));c.plan_page_breaks=clone(S.templateDraft?.plan_page_breaks||{});return c;}
+  const c=modelCommon(S.data,type);
+  // 문서에서 직접 고친 값이 입력칸 값보다 우선한다.
+  for(const [key,value] of Object.entries(S.data.doc_common||{}))if(typeof value==='string')c[key]=value;
+  for(const key of PATCH_BREAKS){const map=S.data[key];if(map&&typeof map==='object'&&Object.keys(map).length)c[key]=clone(map);}
+  c.plan_page_breaks=clone(S.data.plan_page_breaks||{});return c;
+ }
+ /* v120.80: 문서에서 직접 고친 내용이 되돌아가던 문제.
+    편집기는 입력칸과 이어진 문단(상호·주소·날짜·금액 등)과 줄바꿈을 '값'으로 돌려준다(commonPatch).
+    이 값을 받아 두지 않으면 화면을 다시 그릴 때 예전 값으로 돌아간다.
+    - 이어진 입력칸이 있으면 입력값에 되돌려 적는다(입력 화면·문서·계약현황이 같은 값을 쓴다).
+    - 이어진 입력칸이 없으면(완수기간 개월 수, 측정대행업자 정보 등) 문서용 값으로 따로 보관한다. */
+ const PATCH_BREAKS=['contract_breaks','plan_breaks'];
+ const PATCH_FIELDS=new Set(['client_name','client_address','client_representative','client_biz_no','client_phone','service_name','contract_date','signing_date','start_date','end_date','contract_amount','contract_management_required','receipt_no','receipt_date','management_agency','contract_guarantee','advance_payment','penalty_rate','plan_year_month','team_text','plan_payment_terms','notice_sequence','notice_items_cycle','notice_analysis_fee','notice_remark']);
+ const SITE_FIELDS=['site_name','site_address','site_biz_no'];
+ function applyCommonPatch(patch){
+  if(!patch||typeof patch!=='object')return;
+  if(S.templateMode){
+   const draft=S.templateDraft;if(!draft)return;if(!draft.common||typeof draft.common!=='object')draft.common={};
+   for(const [key,value] of Object.entries(patch)){if(key==='plan_page_breaks'||key==='facilities')continue;draft.common[key]=value&&typeof value==='object'?clone(value):value;}
+   return;
+  }
+  const d=S.data;if(!d.doc_common||typeof d.doc_common!=='object')d.doc_common={};
+  for(const [key,value] of Object.entries(patch)){
+   if(key==='plan_page_breaks'||key==='facilities')continue;
+   if(PATCH_BREAKS.includes(key)){d[key]=value&&typeof value==='object'&&!Array.isArray(value)?clone(value):{};continue;}
+   if(value!==null&&typeof value==='object')continue;
+   const text=String(value??'');
+   if(PATCH_FIELDS.has(key)){d[key]=text;delete d.doc_common[key];if(key==='start_date'||key==='end_date')delete d.doc_common.duration_months;}
+   else if(key==='notice_authority')d.notice_recipient=text;
+   else if(SITE_FIELDS.includes(key)&&d.site_different){d[key]=text;delete d.doc_common[key];}
+   else d.doc_common[key]=text;
+  }
+ }
+ // 입력칸을 고치면, 그 값에서 나오던 문서용 값은 더 이상 맞지 않으므로 지운다.
+ function dropStaleDocValues(key){
+  const dc=S.data?.doc_common;if(!dc||typeof dc!=='object')return;
+  if(key==='start_date'||key==='end_date')delete dc.duration_months;
+  if(['site_different','client_name','client_address','client_biz_no',...SITE_FIELDS].includes(key))for(const k of SITE_FIELDS)delete dc[k];
  }
  // 업체명 뒤 조사(은/는, 과/와 …)를 화면과 한글 파일에 똑같이 보정한다. 사용자가 고친 문단은 건드리지 않는다.
  function josaOverrides(type){
@@ -153,10 +193,13 @@
   else if(ch.index!==undefined)target.documents[type][String(ch.index)]=String(ch.text??'');
   if(ch.styles&&typeof ch.styles==='object'&&!Array.isArray(ch.styles))target.styles[type]=clone(ch.styles);
   const patch=ch.commonPatch||{};
+  applyCommonPatch(patch);
   if(patch.plan_page_breaks&&typeof patch.plan_page_breaks==='object')target.plan_page_breaks=clone(patch.plan_page_breaks);
   if(Array.isArray(patch.facilities)&&!S.templateMode){S.data.facilities=patch.facilities.map(f=>Object.fromEntries(FAC_COLS.map(([key])=>[key,String(f?.[key]??'')])));redrawFacilities();}
   if(S.templateMode){S.templateDirty=true;return;}
   S.dirty=true;clearTimeout(S.saveTimer);S.saveTimer=setTimeout(saveDraft,600);
+  // 따로 저장 단추가 없으므로, 고친 내용이 보관됐다는 것을 알려 준다.
+  setStatus('문서에서 고친 내용을 보관했습니다. 화면을 옮겨도 유지되고, 계약현황에 반영하면 함께 저장됩니다.','ok');
  }
  function updateEditor(){
   if(!DOC_TYPES.includes(S.tab))return renderPreview();
@@ -175,7 +218,7 @@
  async function enterTemplate(){
   if(!(can('update')||can('create')))throw Error('기본 양식을 고칠 권한이 없습니다.');
   await loadTemplate(true);
-  S.templateMode=true;S.templateDirty=false;S.templateDraft={documents:docMaps(S.template.documents),styles:docMaps(S.template.styles),plan_page_breaks:clone(S.template.common?.plan_page_breaks||{})};
+  S.templateMode=true;S.templateDirty=false;S.templateDraft={documents:docMaps(S.template.documents),styles:docMaps(S.template.styles),plan_page_breaks:clone(S.template.common?.plan_page_breaks||{}),common:{}};
   if(!DOC_TYPES.includes(S.tab))S.tab='contract';
   render();setStatus('기본 양식을 고치는 중입니다. 오른쪽 문서에서 문단을 눌러 고친 뒤 "기본 양식 저장"을 누르세요.');
  }
@@ -190,7 +233,7 @@
   if(fresh.data&&S.template?.updated_at&&String(fresh.data.updated_at)!==String(S.template.updated_at)){
    const go=await modal(`<h4>다른 곳에서 기본 양식이 바뀌었습니다</h4><p>불러온 뒤 다른 사람이 기본 양식을 저장했습니다. 지금 고친 내용으로 덮어쓸까요?</p><div class="cs-modal-actions"><button type="button" data-m="cancel">취소</button><button type="button" class="cs-primary" data-m="ok">덮어쓰기</button></div>`);if(go!=='ok')return;}
   const base=fresh.data?(decodeData(fresh.data.data)||{}):{};
-  const common={...((base.common&&typeof base.common==='object')?base.common:{}),plan_page_breaks:clone(S.templateDraft.plan_page_breaks||{})};delete common.contract_id;
+  const common={...((base.common&&typeof base.common==='object')?base.common:{}),...clone(S.templateDraft.common||{}),plan_page_breaks:clone(S.templateDraft.plan_page_breaks||{})};delete common.contract_id;
   const data={...base,schema:TEMPLATE_SCHEMA,editor_version:446,common,documents:docMaps(S.templateDraft.documents),styles:docMaps(S.templateDraft.styles),saved_by:u.id};
   delete data.linked_contract_id;delete data.linked_contract_no;delete data.deleted;
   const payload={document_no:TEMPLATE_NO,package_name:'계약 기본 양식',client_name:'주식회사 드림포이엔',contract_date:null,start_date:null,end_date:null,status:'draft',data:encodeData(data),updated_at:new Date().toISOString()};
@@ -539,7 +582,7 @@ ${nextHtml('ledger','계약체결 현황')}`;
  }
  function applyCompany(c){
   S.company={id:c.id,legacy_id:c.legacy_id||'',name:c.name||'',biz_no:c.biz_no||'',address:c.address||''};
-  const d=S.data;
+  const d=S.data;dropStaleDocValues('client_name');
   if(d.site_different){d.site_name=c.name||'';d.site_address=c.address||'';d.site_biz_no=c.biz_no||'';}
   else{d.client_name=c.name||'';d.client_address=c.address||'';d.client_biz_no=c.biz_no||'';if(c.representative)d.client_representative=c.representative;if(c.phone)d.client_phone=c.phone;}
  }
@@ -566,7 +609,7 @@ ${nextHtml('ledger','계약체결 현황')}`;
   if(!(saved&&typeof saved==='object')){const pkg=await packageDocumentsFor(row);if(pkg){base.documents=pkg.documents;base.styles=pkg.styles;base.plan_page_breaks=pkg.plan_page_breaks;}}
   const live=M.fromContract(row);
   // 계약현황에서 직접 고친 값이 있으면 그 값을 우선한다.
-  for(const key of ['contract_no','client_name','client_address','client_biz_no','contract_date','start_date','end_date','service_name'])if(clean(live[key]))base[key]=live[key];
+  for(const key of ['contract_no','client_name','client_address','client_biz_no','contract_date','start_date','end_date','service_name'])if(clean(live[key])){if(base[key]!==live[key]&&base.doc_common){if(key==='start_date'||key==='end_date')delete base.doc_common.duration_months;if(key.startsWith('client_'))for(const k of SITE_FIELDS)delete base.doc_common[k];}base[key]=live[key];}
   if(row.amount!==null&&row.amount!==undefined)base.contract_amount=String(row.amount);
   if(clean(live.client_representative))base.client_representative=live.client_representative;if(clean(live.client_phone))base.client_phone=live.client_phone;
   const siteDiff=clean(row.target_name)&&nameKey(row.target_name)!==nameKey(row.requester_name);
@@ -716,7 +759,7 @@ ${nextHtml('ledger','계약체결 현황')}`;
  function bind(){
   host.addEventListener('input',e=>{
    const t=e.target;
-   if(t.dataset.f){const key=t.dataset.f;S.data[key]=t.type==='checkbox'?t.checked:t.value;if(key==='site_different'){$('#cs-site').hidden=!t.checked;}if(key==='contract_date'&&!S.data.plan_year_month)S.data.plan_year_month=t.value.slice(0,7);changed();return;}
+   if(t.dataset.f){const key=t.dataset.f;S.data[key]=t.type==='checkbox'?t.checked:t.value;dropStaleDocValues(key);if(key==='site_different'){$('#cs-site').hidden=!t.checked;}if(key==='contract_date'&&!S.data.plan_year_month)S.data.plan_year_month=t.value.slice(0,7);changed();return;}
    if(t.dataset.fac!==undefined){S.data.facilities[+t.dataset.fac][t.dataset.col]=t.value;changed();return;}
    if(t.id==='cs-company-q'){showCompanyResults(t.value);return;}
    if(t.id==='cs-ledger-month'){S.ledgerMonth=t.value||today().slice(0,7);renderPreview();return;}
