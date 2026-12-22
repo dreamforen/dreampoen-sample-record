@@ -220,7 +220,7 @@
     if (/구$/.test(raw)) return raw + '청장';
     return raw;
   }
-  function build({ reports = [], company = {}, facilityProfiles = {}, year, half, manual = {} } = {}) {
+  function build({ reports = [], company = {}, facilityProfiles = {}, year, half, manual = {}, movedIn = [] } = {}) {
     const issues = [], warnings = [], sources = [], excluded = [], companyId = text(company.Id || company.id), companyAliases = aliases(company);
     const cp = profileFor(facilityProfiles, companyId);
     const pick = (key, fallback) => own(manual, key) ? text(manual[key]) : text(fallback);
@@ -240,6 +240,8 @@
     if (!TEMPLATE_IDS.has(data.template_id)) issues.push('반기보고서 고정 양식을 선택해주세요.');
     if (!Number.isInteger(data.year) || data.year < 2000 || data.year > 2100 || ![1, 2].includes(data.half)) issues.push('보고 연도와 반기를 확인해주세요.');
     const selected = [], resolveFacility = facilityResolver(company);
+    // v120.85: 다른 반기에서 이 보고서로 보낸 성적서(movedIn)는 같은 해이면 반기 날짜 검사를 건너뛴다.
+    const movedSet = new Set((Array.isArray(movedIn) ? movedIn : []).map(text).filter(Boolean));
     for (const report of reports) {
       if (!report || report.archived_at) continue;
       if (report.form_data?.report_mode === 'reference' || reportForm(report).report_mode === 'reference') { excluded.push({ id: report.id, reason: 'reference_report' }); continue; }
@@ -252,7 +254,7 @@
       if (report.status !== 'issued') { excluded.push({ id: report.id, reason: 'not_completed' }); continue; }
       const day = date(report.measurement_date || reportForm(report).sampling?.date);
       if (!day) { issues.push(`${text(report.report_no || report.id)}: 측정일을 확인해주세요.`); continue; }
-      if (Number(day.slice(0, 4)) !== data.year || halfForDate(day) !== data.half) { excluded.push({ id: report.id, reason: 'outside_period' }); continue; }
+      if (Number(day.slice(0, 4)) !== data.year || (halfForDate(day) !== data.half && !movedSet.has(text(report.id)))) { excluded.push({ id: report.id, reason: 'outside_period' }); continue; }
       const samplingDay = date(reportForm(report).sampling?.date);
       if (samplingDay && samplingDay !== day) { issues.push(`${text(report.report_no || report.id)}: 측정일과 성적서 채취일이 다릅니다.`); continue; }
       selected.push(report);
@@ -345,6 +347,7 @@
       }
       data.measurements.push({
         report_id: text(report.id), receipt_no: receipt, facility_id: facilityId,
+        ...(movedSet.has(text(report.id)) ? { period_override: true } : {}),
         facility_name: text(selectFlow('facility_name', form.request?.stack_name || report.facility_name || facility.FacilityName || facility.PreventionFacility)),
         facility_class: classValue, measurement_date: date(report.measurement_date || sample.date),
         measurement_type: '측정대행\n업체계약', agency_name: !text(form.issuer?.company) || norm(form.issuer?.company) === '드림포이엔' ? '주식회사\n드림포이엔' : text(form.issuer.company),

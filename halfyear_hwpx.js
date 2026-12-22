@@ -183,7 +183,7 @@
       if(clean(m.facility_name).length>100)warnings.push((i+1)+'번째 배출구 시설명이 길어 고정 양식의 미리보기를 확인해 주세요.');
       if(clean(m.facility_class)&&!facilityClassText(m.facility_class))issues.push((i+1)+'번째 배출구 종별을 확인해 주세요.');
       if(clean(m.measurement_date)&&!dateValid(clean(m.measurement_date)))issues.push((i+1)+'번째 측정일을 확인해 주세요.');
-      if(dateValid(clean(m.measurement_date))&&/^\d{4}$/.test(clean(data.year))&&['1','2'].includes(clean(data.half))){const dt=clean(m.measurement_date);if(dt.slice(0,4)!==clean(data.year)||(Number(dt.slice(5,7))<=6?'1':'2')!==clean(data.half))issues.push((i+1)+'번째 측정일이 선택한 반기에 포함되지 않습니다.');}
+      if(dateValid(clean(m.measurement_date))&&/^\d{4}$/.test(clean(data.year))&&['1','2'].includes(clean(data.half))){const dt=clean(m.measurement_date);if(dt.slice(0,4)!==clean(data.year)||(!m.period_override&&(Number(dt.slice(5,7))<=6?'1':'2')!==clean(data.half)))issues.push((i+1)+'번째 측정일이 선택한 반기에 포함되지 않습니다.');}
       if(m.results!==undefined&&(!Array.isArray(m.results)||m.results.length>200))issues.push((i+1)+'번째 측정항목 목록을 확인해 주세요.');
       for(const r of Array.isArray(m.results)?m.results:[]){
         if(!r||typeof r!=='object'||Array.isArray(r)){issues.push('측정항목 입력값을 확인해 주세요.');continue;}

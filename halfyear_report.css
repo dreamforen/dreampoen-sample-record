@@ -266,3 +266,21 @@
 #dfHalfYearReportApp .hy2-facility-order,
 #dfHalfYearReportApp .hy2-order-status { display:none; }
 }
+
+/* v120.85: 측정 빼기·다른 반기로 보내기 */
+#dfHalfYearReportApp .hy2-choice { display:flex; gap:6px; flex:none; margin-left:auto; }
+#dfHalfYearReportApp .hy2-choice .hy2-btn { min-height:32px; padding:5px 10px; font-size:12px; }
+#dfHalfYearReportApp .hy2-btn.danger { border-color:#d9b4aa; color:#a4513f; }
+#dfHalfYearReportApp .hy2-btn.danger:hover { background:#fdf3f0; border-color:#c99a8e; }
+#dfHalfYearReportApp .hy2-choice-list { margin-top:10px; border:1px dashed #b9c9bf; border-radius:8px; background:#fbfcfb; }
+#dfHalfYearReportApp .hy2-choice-list summary { padding:10px 14px; cursor:pointer; color:#3d5548; font-size:13px; font-weight:600; }
+#dfHalfYearReportApp .hy2-choice-list ul { list-style:none; margin:0; padding:0 14px 8px; }
+#dfHalfYearReportApp .hy2-choice-list li { display:flex; align-items:center; gap:12px; padding:8px 0; border-top:1px solid #e1e9e4; }
+#dfHalfYearReportApp .hy2-choice-list li span { flex:1; min-width:0; }
+#dfHalfYearReportApp .hy2-choice-list li b { display:block; font-size:13px; font-weight:600; color:#244c38; overflow-wrap:anywhere; }
+#dfHalfYearReportApp .hy2-choice-list li small { display:block; margin-top:2px; color:#5b6e61; font-size:11px; }
+#dfHalfYearReportApp .hy2-choice-list li em { flex:none; font-style:normal; font-size:11px; padding:3px 8px; border-radius:5px; background:#e8f0f6; color:#2b5d80; }
+#dfHalfYearReportApp .hy2-choice-list li em.cut { background:#fbeeea; color:#a4513f; }
+#dfHalfYearReportApp .hy2-choice-list li .hy2-btn { min-height:32px; padding:5px 10px; font-size:12px; }
+#dfHalfYearReportApp .hy2-choice-note { margin:10px 0 0; color:#7a5a1c; font-size:12px; }
+@media(max-width:760px){ #dfHalfYearReportApp .hy2-facility-head { flex-wrap:wrap; } #dfHalfYearReportApp .hy2-choice { margin-left:0; } }
