@@ -47,6 +47,17 @@
   }
   const isEmpty=data=>!data||(!Object.keys(data.cells||{}).length&&!clean(data.notes)&&!clean(data.cycle)&&!clean(data.team));
   const label=(data,day)=>day?clean(data?.labels?.[String(day)])||String(day):'';
+  /* 휴일이면 그 이름, 아니면 ''. 날짜 칸에 글을 적은 날(예: 25(성탄절))과 공휴일 표에 있는 날을 휴일로 본다. */
+  function holiday(data,year,month,day){
+    if(!day)return '';
+    const lab=clean(data?.labels?.[String(day)]);if(lab&&lab!==String(day))return lab;
+    const name=(HOLIDAYS[year]||{})[month+'-'+day];return name?day+'('+name+')':'';
+  }
+  /* 달 넘기기: 12월 다음은 이듬해 1월. 범위를 벗어나면 null. */
+  function shiftMonth(year,month,delta){
+    if(!isYear(year)||!isMonth(month)||!Number.isInteger(delta))return null;
+    const i=year*12+(month-1)+delta,y=Math.floor(i/12),m=i%12+1;return isYear(y)?{year:y,month:m}:null;
+  }
   /* 화면의 가로 칸 순번(0…) → 요일·열 */
   function column(index,staffCount){const block=staffCount+1,d=Math.floor(index/block),c=index%block;return {day:d,col:c===staffCount?'m':c,memo:c===staffCount};}
   const columnCount=staffCount=>(staffCount+1)*5;
@@ -141,5 +152,5 @@
     }
     return out;
   }
-  return Object.freeze({COLORS,PALETTE,DAY_NAMES,DEFAULT_STAFF,HOLIDAYS,weeks,normalize,blank,isEmpty,label,key,column,columnCount,normColor,toTsv,fromTsv,fillColor,parseSheet,parseWorkbook,guessYear,merge,lastDay,weekday});
+  return Object.freeze({COLORS,PALETTE,DAY_NAMES,DEFAULT_STAFF,HOLIDAYS,weeks,normalize,blank,isEmpty,label,holiday,shiftMonth,key,column,columnCount,normColor,toTsv,fromTsv,fillColor,parseSheet,parseWorkbook,guessYear,merge,lastDay,weekday});
 });

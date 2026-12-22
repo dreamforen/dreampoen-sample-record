@@ -5,12 +5,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>출장일정표</title>
-<link rel="stylesheet" href="trip_plan.css?v=1">
+<link rel="stylesheet" href="trip_plan.css?v=2">
 </head>
 <body>
 <header class="tp-top">
   <h1 id="tpTitle">출장일정표</h1>
-  <select id="tpYear" aria-label="연도"></select>
+  <div class="tp-nav">
+    <button type="button" id="tpPrev" aria-label="이전 달" title="이전 달">‹</button>
+    <b id="tpMonth" aria-live="polite"></b>
+    <button type="button" id="tpNext" aria-label="다음 달" title="다음 달">›</button>
+    <button type="button" id="tpToday">이번 달</button>
+  </div>
   <span class="tp-sep"></span>
   <button type="button" id="tpImport">엑셀 올리기</button>
   <button type="button" id="tpExport">엑셀로 받기</button>
@@ -43,7 +48,7 @@
 <script src="df_auth_storage.js?v=auth405"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="trip_plan_model.js?v=1"></script>
-<script src="trip_plan.js?v=1"></script>
+<script src="trip_plan_model.js?v=2"></script>
+<script src="trip_plan.js?v=2"></script>
 </body>
 </html>

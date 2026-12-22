@@ -1,4 +1,4 @@
-/* 출장일정표 (v120.75) — 일정관리에서 새 창으로 여는 화면.
+/* 출장일정표 (v120.75, v120.83: 달 넘기기 화살표·휴일 빨간색) — 일정관리에서 새 창으로 여는 화면.
    엑셀 월별 시트와 같은 모양으로 보여 주고, 칸을 바로 고쳐 Supabase(trip_plan_sheets)에 저장한다.
    일정관리(달력·일정등록)와 업체현황 자료는 읽지도 쓰지도 않는다. */
 (function(){
@@ -112,11 +112,10 @@
   function firstActive(){const w=weeks();for(let r=0;r<w.length;r++)for(let c=0;c<cols();c++)if(slot(r,c)){S.sel={r1:r,c1:c,r2:r,c2:c};return;}}
   function render(){
     const n=staffN(),block=n+1,ws=weeks();
-    $('#tpTitle').textContent='출장일정표 · '+S.year+'년 '+S.month+'월';document.title='출장일정표 '+S.year+'년 '+S.month+'월';
-    $('#tpYear').innerHTML=yearList().map(y=>'<option value="'+y+'"'+(y===S.year?' selected':'')+'>'+y+'년</option>').join('');
+    $('#tpMonth').textContent=S.year+'년 '+S.month+'월';$('#tpPrev').disabled=!M.shiftMonth(S.year,S.month,-1);$('#tpNext').disabled=!M.shiftMonth(S.year,S.month,1);document.title='출장일정표 '+S.year+'년 '+S.month+'월';
     let html='<colgroup>'+Array.from({length:5},()=>'<col span="'+n+'"><col class="tp-col-memo">').join('')+'</colgroup>';
     ws.forEach((w,r)=>{
-      html+='<tr class="tp-date">'+w.map((day,d)=>'<th colspan="'+block+'"'+(day?' data-day="'+day+'" title="두 번 누르면 날짜 옆에 글(공휴일 등)을 적을 수 있습니다"':' class="off"')+'><b>'+esc(M.label(S.data,day))+'</b><span>'+M.DAY_NAMES[d]+'</span></th>').join('')+'</tr>';
+      html+='<tr class="tp-date">'+w.map((day,d)=>'<th colspan="'+block+'"'+(day?' data-day="'+day+'"'+(M.holiday(S.data,S.year,S.month,day)?' class="hol"':'')+' title="'+esc(M.holiday(S.data,S.year,S.month,day)?M.holiday(S.data,S.year,S.month,day)+' · 휴일':'두 번 누르면 날짜 옆에 글(공휴일 등)을 적을 수 있습니다. 글을 적은 날은 빨간색으로 나옵니다')+'"':' class="off"')+'><b>'+esc(M.label(S.data,day))+'</b><span>'+M.DAY_NAMES[d]+'</span></th>').join('')+'</tr>';
       html+='<tr class="tp-names">'+w.map(day=>S.data.staff.map(name=>'<td'+(day?'':' class="off"')+'>'+esc(name)+'</td>').join('')+'<td class="memo'+(day?'':' off')+'">비고</td>').join('')+'</tr>';
       html+='<tr class="tp-cells">';
       for(let c=0;c<cols();c++){const s=slot(r,c),cell=s?S.data.cells[s.key]:null;html+='<td data-r="'+r+'" data-c="'+c+'" class="tp-cell'+(s?'':' off')+(s?.memo?' memo':'')+'"'+(cell?.c?' style="background:'+cell.c+'"':'')+'><div>'+esc(cell?.t||'')+'</div></td>';}
@@ -126,7 +125,7 @@
     for(const k of ['notes','cycle','team']){const el=$('#tp-'+k);if(el&&document.activeElement!==el)el.value=S.data[k];}
     paint();palette();markTabs();
   }
-  function yearList(){const base=new Date().getFullYear(),set=new Set([base-1,base,base+1,S.year]);return [...set].sort((a,b)=>a-b);}
+  function step(delta){const t=M.shiftMonth(S.year,S.month,delta);if(t)go(t.year,t.month);}
   function markTabs(){$$('#tpTabs [data-month]').forEach(b=>{const m=Number(b.dataset.month);b.classList.toggle('on',m===S.month);b.classList.toggle('has',!!S.months[m]);b.setAttribute('aria-selected',String(m===S.month));});}
   const rect=()=>({r1:Math.min(S.sel.r1,S.sel.r2),r2:Math.max(S.sel.r1,S.sel.r2),c1:Math.min(S.sel.c1,S.sel.c2),c2:Math.max(S.sel.c1,S.sel.c2)});
   function paint(){
@@ -289,13 +288,13 @@
     for(let month=1;month<=12;month++){
       const data=byMonth[month]?M.normalize(byMonth[month]):M.blank(year,month,staffFallback),n=data.staff.length,block=n+1,total=block*5,ws=wb.addWorksheet(month+'월');
       for(let c=1;c<=total;c++)ws.getColumn(c).width=c%block===0?10:15.6;
-      const put=(r1,c1,r2,c2,value,style={})=>{if(r1!==r2||c1!==c2)ws.mergeCells(r1,c1,r2,c2);const cell=ws.getCell(r1,c1);cell.value=value;cell.alignment={horizontal:'center',vertical:'middle',wrapText:true,...(style.alignment||{})};cell.font={name:'맑은 고딕',size:style.size||10,bold:style.bold!==false};if(style.fill)cell.fill=fill(style.fill);if(style.border!==false)for(let r=r1;r<=r2;r++)for(let c=c1;c<=c2;c++)ws.getCell(r,c).border=border;return cell;};
+      const put=(r1,c1,r2,c2,value,style={})=>{if(r1!==r2||c1!==c2)ws.mergeCells(r1,c1,r2,c2);const cell=ws.getCell(r1,c1);cell.value=value;cell.alignment={horizontal:'center',vertical:'middle',wrapText:true,...(style.alignment||{})};cell.font={name:'맑은 고딕',size:style.size||10,bold:style.bold!==false,...(style.color?{color:{argb:'FF'+style.color.replace('#','')}}:{})};if(style.fill)cell.fill=fill(style.fill);if(style.border!==false)for(let r=r1;r<=r2;r++)for(let c=c1;c<=c2;c++)ws.getCell(r,c).border=border;return cell;};
       put(1,1,2,n,month+'월',{size:16,border:false});
       put(1,block+1,1,block+2,'참고 사항',{border:false});put(1,block+3,1,block+3,'측정 출장',{fill:M.COLORS.measure});put(1,block+4,1,block+4,'영업 출장',{fill:M.COLORS.sales});put(1,block+5,1,block+5,'미정',{fill:M.COLORS.pending});
       M.DAY_NAMES.forEach((name,d)=>put(3,d*block+1,4,d*block+block,name,{size:12,fill:'#D9D9D9'}));
       let row=5;
       for(const w of M.weeks(year,month)){
-        w.forEach((day,d)=>{const lab=day?M.label(data,day):'';put(row,d*block+1,row,d*block+block,lab&&/^\d+$/.test(lab)?Number(lab):lab,{size:11,fill:'#A6A6A6'});});
+        w.forEach((day,d)=>{const lab=day?M.label(data,day):'';put(row,d*block+1,row,d*block+block,lab&&/^\d+$/.test(lab)?Number(lab):lab,{size:11,fill:'#A6A6A6',color:day&&M.holiday(data,year,month,day)?'#C00000':''});});
         w.forEach((day,d)=>{data.staff.forEach((name,i)=>put(row+1,d*block+1+i,row+1,d*block+1+i,name,{size:9,fill:'#F4B183'}));put(row+1,d*block+block,row+1,d*block+block,'비고',{size:9,fill:'#F4B183'});});
         w.forEach((day,d)=>{for(let i=0;i<block;i++){const cell=day?data.cells[M.key(day,i===n?'m':i)]:null;put(row+2,d*block+1+i,row+4,d*block+1+i,cell?.t||null,{size:9,fill:cell?.c||undefined});}});
         for(let r=row+2;r<=row+4;r++)ws.getRow(r).height=18;
@@ -375,7 +374,7 @@
     $('#tpPaint').addEventListener('mousedown',e=>e.preventDefault());
     $('#tpPaint').addEventListener('click',e=>{const b=e.target.closest('[data-color]');if(b){if(S.editing)stopEdit(true);setColor(b.dataset.color);}});
     $('#tpTabs').addEventListener('click',e=>{const b=e.target.closest('[data-month]');if(b)go(S.year,Number(b.dataset.month));});
-    $('#tpYear').addEventListener('change',e=>go(Number(e.target.value),S.month));
+    $('#tpPrev').onclick=()=>step(-1);$('#tpNext').onclick=()=>step(1);$('#tpToday').onclick=()=>{const now=new Date();go(now.getFullYear(),now.getMonth()+1);};
     $('#tpUndo').onclick=()=>{undo();focusGrid();};$('#tpSave').onclick=()=>{stopEdit(true);save();focusGrid();};$('#tpStaff').onclick=editStaff;$('#tpExport').onclick=exportYear;
     $('#tpImport').onclick=()=>$('#tpFile').click();$('#tpFile').onchange=e=>{const f=e.target.files[0];e.target.value='';importFile(f);};
     for(const name of ['notes','cycle','team']){const el=$('#tp-'+name);el.addEventListener('change',()=>{const after=el.value.replace(/\r\n?/g,'\n'),before=S.data[name];if(after!==before)apply({meta:[{name,before,after}]});});}

@@ -9,7 +9,7 @@
   let popup=null;
   function openPlan(){
     try{if(popup&&!popup.closed){popup.focus();return;}}catch(_){}
-    popup=window.open('trip_plan.html?v=1','dfTripPlan','width=1720,height=960,resizable=yes,scrollbars=yes');
+    popup=window.open('trip_plan.html?v=2','dfTripPlan','width=1720,height=960,resizable=yes,scrollbars=yes');
     if(!popup)window.alert('새 창이 차단되었습니다. 주소창 오른쪽의 팝업 차단을 풀고 다시 눌러주세요.');
   }
   function mount(){
