@@ -102,6 +102,29 @@
       }
     }finally{frame.remove();}
   }
+  /* v120.89: 한 장에 들어가는지 미리 잰다. PDF를 만들 때와 같은 모양(같은 폭·여백·글꼴)으로 재므로 결과가 같다.
+     candidates 순서대로 적용해 보고, 처음으로 한 장에 들어가는 것의 번호를 돌려준다(없으면 -1). */
+  const fitSlack=Math.round(3*mm);
+  async function fit(row,seal,candidates){
+    const paperApi=window.DF_OUTGOING_LETTER_PAPER,frame=document.createElement('iframe');
+    frame.title='쪽수 확인';frame.setAttribute('aria-hidden','true');frame.tabIndex=-1;
+    frame.style.cssText='display:block;position:fixed;left:-12000px;top:0;width:1200px;height:1300px;border:0;pointer-events:none;visibility:hidden;';
+    document.body.append(frame);
+    try{
+      const doc=frame.contentDocument,style=doc.createElement('style');style.textContent=paperApi.css+renderCss;
+      doc.documentElement.lang='ko';doc.head.append(style);doc.body.innerHTML=paperApi.shape(row,document.baseURI,{seal});
+      const letter=doc.body.firstElementChild;
+      if(doc.fonts?.ready)await Promise.race([doc.fonts.ready,new Promise(resolve=>setTimeout(resolve,1200))]);
+      const heights=[];let index=-1;
+      for(const [i,c] of (candidates||[]).entries()){
+        if(c.size&&c.size!==paperApi.sizes[0])letter.dataset.dlSize=c.size;else delete letter.dataset.dlSize;
+        if(c.tight&&String(c.tight)!=='0')letter.dataset.dlTight=String(c.tight);else delete letter.dataset.dlTight;
+        const h=Math.ceil(letter.getBoundingClientRect().height);heights.push(h);
+        if(h>0&&h<=usable-fitSlack){index=i;break;}
+      }
+      return {index,heights,usable,pages:index>=0?1:Math.max(2,Math.ceil((heights[0]||usable+1)/usable))};
+    }finally{frame.remove();}
+  }
   async function headerAssets(pdf){
     const canvas=document.createElement('canvas'),label='(첨부)',font='700 12px "Malgun Gothic","Noto Sans KR","Apple SD Gothic Neo",sans-serif';
     try{
@@ -215,5 +238,5 @@
     }
     job.assert();const bytes=await pdf.save();job.assert();return {bytes,pages:pdf.getPageCount()};
   }
-  window.DF_OUTGOING_LETTER_PDF=Object.freeze({build,findBreak});
+  window.DF_OUTGOING_LETTER_PDF=Object.freeze({build,findBreak,fit});
 })();

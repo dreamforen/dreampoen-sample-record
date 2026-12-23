@@ -231,13 +231,48 @@
     else by('dfOutgoingSave').textContent='저장 중…';
     form().querySelector('[data-letter-file-drop]')?.setAttribute('aria-disabled',String(state));
   }
+  /* v120.89: 한 장에 자동 맞춤. 줄 간격·여백을 먼저 좁히고, 그래도 넘으면 글자를 9pt까지 한 단계씩 줄인다. */
+  const FIT=[['11','0'],['11','1'],['11','2'],['10.5','1'],['10.5','2'],['10','2'],['10','3'],['9.5','3'],['9','3']];
+  let fitTimer=0,fitSerial=0,fitRunning=null;
+  function fitSheet(){return editing&&body()?body().closest('.dl-paper'):null;}
+  function fitStatus(text,tone=''){const node=form().querySelector('[data-letter-fit-status]');if(node){node.textContent=text;node.dataset.tone=tone;}}
+  function peekRow(){
+    const f=form(),data={...(editing.row||{})};
+    for(const key of textFields)data[key]=clean(f.elements[key].value);
+    const content=paper.sanitizedBody(body().innerHTML);
+    data.body_text=content.text;data.body_html=content.html;data.apply_square_seal=f.elements.apply_square_seal.checked;data.attachments=editing.files.map(files.metadata);
+    return data;
+  }
+  function queueFit(delay=450){clearTimeout(fitTimer);if(editing)fitTimer=setTimeout(()=>{runFit();},delay);}
+  function flushFit(){clearTimeout(fitTimer);return runFit();}
+  function runFit(){
+    const run=(fitRunning||Promise.resolve()).then(async()=>{
+      const sheet=fitSheet(),e=editing;if(!sheet||!e||typeof pdf.fit!=='function')return;
+      const serial=++fitSerial,auto=sheet.dataset.dlAuto!=='0',base=paper.sizes[0];
+      const candidates=auto?FIT.map(([size,tight])=>({size,tight})):[{size:sheet.dataset.dlSize||base,tight:sheet.dataset.dlTight||'0'}];
+      let result;
+      try{result=await pdf.fit(peekRow(),stamp,candidates);}catch(_){if(serial===fitSerial&&editing===e)fitStatus('');return;}
+      if(serial!==fitSerial||editing!==e||fitSheet()!==sheet)return;
+      if(auto){
+        const pick=result.index>=0?candidates[result.index]:candidates[0];
+        if(pick.size===base)delete sheet.dataset.dlSize;else sheet.dataset.dlSize=pick.size;
+        if(pick.tight==='0')delete sheet.dataset.dlTight;else sheet.dataset.dlTight=pick.tight;
+        const select=form().querySelector('[data-letter-size]');if(select)select.value=pick.size;
+        if(result.index<0)fitStatus(result.pages+'쪽 · 내용이 많아 한 장에 맞출 수 없습니다','warn');
+        else if(result.index===0)fitStatus('1쪽','ok');
+        else fitStatus('1쪽 · 자동 맞춤 ('+[pick.tight!=='0'?'줄 간격 좁게':'',pick.size!==base?'글자 '+pick.size+'pt':''].filter(Boolean).join(', ')+')','ok');
+      }else fitStatus(result.index>=0?'1쪽':result.pages+'쪽 · 한 장을 넘습니다',result.index>=0?'ok':'warn');
+    });
+    fitRunning=run.catch(()=>{});return fitRunning;
+  }
   function collect(operation){
     const f=form(),data={};
     for(const key of textFields)data[key]=clean(f.elements[key].value);
     if(body().innerHTML.length>240000){say('본문 서식을 줄여주세요.',true);return null;}
     const content=paper.sanitizedBody(body().innerHTML);
     if(content.text.length>15000||content.html.length>100000){say('본문은 15,000자 이내로 작성해주세요.',true);return null;}
-    data.body_text=content.text;data.body_html=paper.withSize(content.html,body().closest('.dl-paper')?.dataset.dlSize);data.apply_square_seal=f.elements.apply_square_seal.checked;
+    const sheet=body().closest('.dl-paper');
+    data.body_text=content.text;data.body_html=paper.withLayout(content.html,{size:sheet?.dataset.dlSize,tight:sheet?.dataset.dlTight,auto:sheet?.dataset.dlAuto!=='0'});data.apply_square_seal=f.elements.apply_square_seal.checked;
     data.attachments=editing.files.map(files.metadata);
     data.document_no=data.document_no||editing?.row?.document_no||null;data.issue_date=data.issue_date||null;
     data.status=operation==='draft'?'draft':operation==='save'?(editing.row?.status==='sent'?'sent':'ready'):editing.row?.status||'draft';
@@ -292,6 +327,7 @@
     const copying=operation==='copy';
     if(copying&&!e.row)return;
     const mode=copying?(draft(e.row)?'draft':'save'):operation;
+    await flushFit();if(editing!==e||e.busy)return;
     const payload=collect(mode);if(!payload)return;
     if(copying){
       if(clean(payload.document_no)===clean(e.row.document_no))payload.document_no=null;
@@ -340,6 +376,7 @@
       '<div class="dl-file-actions"><button type="button" class="company-btn secondary" data-letter-file-move="-1" data-index="'+i+'" aria-label="'+(i+1)+'번 붙임 위로"'+(i===0?' disabled':'')+'>↑</button>'+
       '<button type="button" class="company-btn secondary" data-letter-file-move="1" data-index="'+i+'" aria-label="'+(i+1)+'번 붙임 아래로"'+(i+1===e.files.length?' disabled':'')+'>↓</button>'+
       '<button type="button" class="company-btn secondary" data-letter-file-remove data-index="'+i+'" aria-label="'+(i+1)+'번 붙임 제외">제외</button></div></li>').join('');
+    queueFit(150);
   }
   async function stageFiles(selected){
     const e=editing;if(!e||e.busy||e.adding||!selected.length)return;
@@ -459,9 +496,23 @@
       size.onchange=e=>{
         e.stopPropagation();if(!editing||editing.busy){size.value=sheet.dataset.dlSize||paper.sizes[0];return;}
         if(size.value===paper.sizes[0]||!paper.sizes.includes(size.value))delete sheet.dataset.dlSize;else sheet.dataset.dlSize=size.value;
-        markDirty();
+        // 글자 크기를 직접 고르면 자동 맞춤을 끈다(고른 크기를 그대로 쓴다).
+        sheet.dataset.dlAuto='0';delete sheet.dataset.dlTight;const box=toolbar.querySelector('[data-letter-fit]');if(box)box.checked=false;
+        markDirty();queueFit(0);
       };
     }
+    const fitBox=toolbar.querySelector('[data-letter-fit]');
+    if(fitBox&&sheet){
+      fitBox.checked=sheet.dataset.dlAuto!=='0';
+      fitBox.onchange=e=>{
+        e.stopPropagation();if(!editing||editing.busy){fitBox.checked=sheet.dataset.dlAuto!=='0';return;}
+        if(fitBox.checked)delete sheet.dataset.dlAuto;else{sheet.dataset.dlAuto='0';delete sheet.dataset.dlTight;}
+        markDirty();queueFit(0);
+      };
+    }
+    const host=form();
+    if(!host.dataset.dlFitBound){host.dataset.dlFitBound='1';host.addEventListener('input',()=>queueFit());host.addEventListener('change',()=>queueFit(150));}
+    queueFit(150);
     node.onpaste=e=>{e.preventDefault();e.stopPropagation();if(!editing?.busy)plainPaste(e.clipboardData?.getData('text/plain')||'');};
     node.ondrop=e=>{e.preventDefault();e.stopPropagation();if(!editing?.busy&&!e.dataTransfer?.files?.length)plainPaste(e.dataTransfer?.getData('text/plain')||'');};
     node.onkeydown=e=>{
@@ -506,7 +557,7 @@
     form().addEventListener('change',e=>{e.stopPropagation();markDirty();});
     form().addEventListener('keydown',e=>{if(editing&&(e.ctrlKey||e.metaKey)&&lower(e.key)==='s'){e.preventDefault();save(draft(editing.row)?'draft':'save');}});
     by('dfOutgoingApplyTemplate').onclick=defaultText;
-    by('dfOutgoingPreview').onclick=()=>{const e=editing;if(!e||e.busy||e.adding)return;const row=collect('preview');if(row)preview(row,e.files.slice());};
+    by('dfOutgoingPreview').onclick=()=>{const e=editing;if(!e||e.busy||e.adding)return;flushFit();const row=collect('preview');if(row)preview(row,e.files.slice());};
     by('dfOutgoingDraft').onclick=()=>save('draft');
     by('dfOutgoingSaveAs').onclick=()=>save('copy');
     form().addEventListener('submit',e=>{e.preventDefault();save('save');});

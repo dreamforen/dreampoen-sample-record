@@ -98,3 +98,11 @@ body:has(#dfOutgoingEditor:not([hidden])) .df-main-area{overflow:visible;overflo
   #dfOutgoingEditor .dl-inline,#dfOutgoingEditor input[type=date],#dfOutgoingEditor .dl-editable{font-size:16px}
   #dfOutgoingEditor .dl-issuer h1{overflow-wrap:anywhere}
 }
+
+/* v120.89: 한 장에 자동 맞춤 */
+#dfOutgoingEditor .df-letter-format label.dl-fit{gap:6px;padding:4px 9px;border:1px solid #2f6a90;border-radius:4px;background:#f4f9fc;color:#24536f;font:700 12px/1.3 "Malgun Gothic",sans-serif;cursor:pointer}
+#dfOutgoingEditor .df-letter-format label.dl-fit input{width:14px;height:14px;min-height:0;margin:0;padding:0;accent-color:#2f6a90}
+#dfOutgoingEditor .df-letter-format .dl-fit-status{font:700 12px/1.3 "Malgun Gothic",sans-serif;padding:4px 9px;border-radius:4px;color:#55707f}
+#dfOutgoingEditor .df-letter-format .dl-fit-status:empty{display:none}
+#dfOutgoingEditor .df-letter-format .dl-fit-status[data-tone=ok]{color:#1e6b45;background:#e8f5ee;border:1px solid #b9dcc8}
+#dfOutgoingEditor .df-letter-format .dl-fit-status[data-tone=warn]{color:#8a4b12;background:#fff6e9;border:1px solid #efcda4}
