@@ -347,3 +347,13 @@ body.cs-print{margin:0;background:#fff}
 .cs-fold[open]>summary{margin-bottom:12px}
 .cs-sec .cs-finish{margin-top:14px}
 @media (prefers-reduced-motion:reduce){.cs-fold>summary h3::before{transition:none}}
+
+/* v120.87: 기존 계약 고치기(덮어쓰기) */
+.cs-choice{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;text-align:left;background:#fff;border:1.5px solid var(--line);border-radius:10px;padding:13px 15px;margin-top:10px}
+.cs-choice b{font-size:14.5px;font-weight:700;color:var(--ink)}
+.cs-choice span{font-size:12.5px;line-height:1.55;color:var(--muted)}
+.cs-choice:hover:not(:disabled),.cs-choice:focus-visible{border-color:var(--ink-2)}
+.cs-choice-main{border-color:var(--ink-2);background:#f4f9fc}
+.cs-choice:disabled{opacity:.55;cursor:not-allowed}
+.cs-cur-edit{flex:none;font-size:12px;font-weight:700;color:#8a4b12;background:#fff6e9;border:1px solid #efcda4;border-radius:6px;padding:3px 9px}
+.cs-dl s{color:#98a6b3}

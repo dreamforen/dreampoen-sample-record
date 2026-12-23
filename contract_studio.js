@@ -7,7 +7,7 @@
  */
 (function(root){
  'use strict';
- const VERSION='studio-1.4.0';
+ const VERSION='studio-1.5.0';
  const DRAFT_KEY='dreamforen_contract_studio_draft_v1';
  const PROVIDER={name:'주식회사 드림포이엔',short:'㈜드림포이엔'};
  const doc=root.document;
@@ -515,14 +515,16 @@ ${nextHtml('ledger','계약체결 현황')}`;
    <ul class="cs-tips"><li>여기서 고친 문구(예: 대금 지급 지연 시 지연손해금 조항)는 <b>앞으로 새로 만드는 계약</b>에 기본으로 들어갑니다.</li><li>이미 만든 계약에는 바뀌지 않습니다.</li><li>기존 계약작성 화면의 "기본 양식"과 같은 자료라, 어느 화면에서 고쳐도 같이 바뀝니다.</li><li>업체명·날짜·금액처럼 계약마다 입력하는 칸은 계약 작성 화면에서 채워집니다.</li></ul>
   </section>`;
  }
+ const reflectLabel=()=>S.contract?(S.overwrite?'이 계약에 덮어쓰기':'고친 내용 다시 반영'):'새 계약으로 반영';
  function barHtml(){
   if(S.templateMode)return `<button type="button" data-act="template-leave">나가기</button><button type="button" class="cs-primary" data-act="template-save">기본 양식 저장</button>`;
-  if(S.tab==='ledger')return `<button type="button" data-act="print">인쇄·PDF</button><button type="button" class="cs-primary" data-act="ledger-excel">엑셀 받기</button><button type="button" class="cs-seal" data-act="reflect">${S.contract?'고친 내용 다시 반영':'새 계약으로 반영'}</button>`;
-  return `<button type="button" data-act="print">인쇄·PDF</button><button type="button" data-act="hwp">한글 받기</button><button type="button" data-act="hwp-set">한글 3종 받기</button><button type="button" class="cs-seal" data-act="reflect">${S.contract?'고친 내용 다시 반영':'새 계약으로 반영'}</button>`;
+  if(S.tab==='ledger')return `<button type="button" data-act="print">인쇄·PDF</button><button type="button" class="cs-primary" data-act="ledger-excel">엑셀 받기</button><button type="button" class="cs-seal" data-act="reflect">${reflectLabel()}</button>`;
+  return `<button type="button" data-act="print">인쇄·PDF</button><button type="button" data-act="hwp">한글 받기</button><button type="button" data-act="hwp-set">한글 3종 받기</button><button type="button" class="cs-seal" data-act="reflect">${reflectLabel()}</button>`;
  }
  function currentHtml(){
   const c=S.contract;
   if(!c)return S.copiedFrom?`<span class="cs-cur-new">새 계약 작성 중 · ${esc(S.copiedFrom.contract_no)} 내용 불러옴</span>`:`<span class="cs-cur-new">새 계약 작성 중</span>`;
+  if(S.overwrite)return `<span class="cs-cur-edit" title="반영하면 이 계약이 바뀝니다. 새 계약은 생기지 않습니다.">기존 계약 고치는 중</span><span class="cs-cur-no">${esc(c.contract_no||'')}</span><span class="cs-cur-name">${esc(c.target_name||c.requester_name||'')}</span>`;
   return `<span class="cs-stamp" title="계약현황에 반영된 계약">반영</span><span class="cs-cur-no">${esc(c.contract_no||'')}</span><span class="cs-cur-name">${esc(c.target_name||c.requester_name||'')}</span>`;
  }
  function render(){
@@ -561,7 +563,7 @@ ${nextHtml('ledger','계약체결 현황')}`;
  function changed(){S.dirty=true;clearTimeout(S.saveTimer);S.saveTimer=setTimeout(saveDraft,600);clearTimeout(S.previewTimer);S.previewTimer=setTimeout(()=>{updateHints();updateEditor();},150);}
 
  /* ---------- 임시 저장(이 브라우저) ---------- */
- function saveDraft(){try{localStorage.setItem(DRAFT_KEY,JSON.stringify({v:1,at:new Date().toISOString(),data:S.data,company:S.company,copiedFrom:S.copiedFrom||null,contract:S.contract?{id:S.contract.id,contract_no:S.contract.contract_no,updated_at:S.contract.updated_at,target_name:S.contract.target_name,requester_name:S.contract.requester_name}:null}));}catch(_){}}
+ function saveDraft(){try{localStorage.setItem(DRAFT_KEY,JSON.stringify({v:1,at:new Date().toISOString(),data:S.data,company:S.company,copiedFrom:S.copiedFrom||null,overwrite:!!S.overwrite,contract:S.contract?{id:S.contract.id,contract_no:S.contract.contract_no,updated_at:S.contract.updated_at,target_name:S.contract.target_name,requester_name:S.contract.requester_name}:null}));}catch(_){}}
  function readDraft(){try{const v=JSON.parse(localStorage.getItem(DRAFT_KEY)||'null');return v&&v.v===1&&v.data?v:null;}catch(_){return null;}}
  function clearDraft(){try{localStorage.removeItem(DRAFT_KEY);}catch(_){}}
 
@@ -642,10 +644,23 @@ ${nextHtml('ledger','계약체결 현황')}`;
   setStatus('계약현황을 불러오는 중…');await loadContracts(true);setStatus('');
   const list=S.contracts.slice().sort((a,b)=>(b.contract_date||'').localeCompare(a.contract_date||''));
   const row=c=>`<button type="button" class="cs-pick" data-m="pick" data-id="${esc(c.id)}"><b>${esc(c.target_name||c.requester_name||'(업체명 없음)')}</b><span>${esc(c.contract_no||'')} · 계약일 ${esc(c.contract_date||'-')} · ${esc(period(c))}</span>${c.extra_data?.contract_studio_v1?'<i>새 화면 작성</i>':''}</button>`;
-  return modal(`<h4>기존 계약 불러오기</h4><p class="cs-modal-sub">고른 계약의 내용을 복사해 <b>새 계약</b>으로 작성합니다. 기존 계약은 바뀌지 않습니다.</p><input type="search" class="cs-modal-q" placeholder="업체명·계약번호 검색" autofocus aria-label="계약 검색"><div class="cs-pick-list">${list.slice(0,60).map(row).join('')}</div><div class="cs-modal-actions"><button type="button" data-m="cancel">닫기</button></div>`,{
+  return modal(`<h4>기존 계약 불러오기</h4><p class="cs-modal-sub">계약을 고르면 <b>그 계약을 고칠지</b>, <b>복사해서 새 계약</b>으로 만들지 물어봅니다.</p><input type="search" class="cs-modal-q" placeholder="업체명·계약번호 검색" autofocus aria-label="계약 검색"><div class="cs-pick-list">${list.slice(0,60).map(row).join('')}</div><div class="cs-modal-actions"><button type="button" data-m="cancel">닫기</button></div>`,{
    init(dialog){const q=dialog.querySelector('.cs-modal-q'),box=dialog.querySelector('.cs-pick-list');q.oninput=()=>{const n=nameKey(q.value),t=clean(q.value);box.innerHTML=list.filter(c=>!t||nameKey(c.target_name+' '+c.requester_name).includes(n)||clean(c.contract_no).includes(t)).slice(0,60).map(row).join('')||'<p class="cs-empty">찾는 계약이 없습니다.</p>';};},
    onAction(act,b,done){if(act==='pick')done(list.find(c=>String(c.id)===b.dataset.id)||null);}
   });
+ }
+ /* v120.87: 불러온 계약을 그대로 고칠지(덮어쓰기), 복사해서 새 계약으로 만들지 고른다. */
+ function chooseLoadMode(row){
+  const able=can('update');
+  return modal(`<h4>이 계약을 어떻게 쓸까요?</h4><p class="cs-modal-sub">${esc(row.target_name||row.requester_name||'(업체명 없음)')} · ${esc(row.contract_no||'')} · 계약일 ${esc(row.contract_date||'-')}</p>
+   <button type="button" class="cs-choice cs-choice-main" data-m="edit"${able?' autofocus':' disabled'}><b>이 계약 고치기 (덮어쓰기)</b><span>대충 적어 둔 계약을 이어서 작성합니다. 반영하면 이 계약이 바뀌고, 새 계약은 생기지 않습니다.${able?'':' 계약현황 수정 권한이 필요합니다.'}</span></button>
+   <button type="button" class="cs-choice" data-m="copy"><b>복사해서 새 계약 만들기</b><span>재계약처럼 새 계약번호로 따로 저장합니다. 기존 계약은 그대로 남습니다.</span></button>
+   <div class="cs-modal-actions"><button type="button" data-m="back">뒤로</button></div>`);
+ }
+ function confirmOverwrite(existing,d,company,contractNo){
+  const was=period(existing),now=period({start_date:d.start_date,end_date:d.end_date}),wasAmount=existing.amount===null||existing.amount===undefined?'-':comma(String(existing.amount))+'원',nowAmount=(comma(d.contract_amount)||'-')+'원',wasNo=clean(existing.contract_no),wasName=clean(existing.target_name)||clean(existing.requester_name),nowName=clean(siteOf(d).name)||clean(d.client_name);
+  const line=(a,b)=>a===b?esc(b):`<s>${esc(a)}</s> → ${esc(b)}`;
+  return modal(`<h4>기존 계약을 덮어씁니다</h4><p>새 계약은 만들지 않고, 아래 계약의 내용을 지금 작성한 내용으로 바꿉니다. 연결된 설비·측정주기 설정은 그대로 둡니다.</p><dl class="cs-dl"><dt>업체</dt><dd>${line(wasName,nowName)}</dd><dt>연결 업체</dt><dd>${esc(company.name||'')}</dd><dt>계약번호</dt><dd>${line(wasNo,contractNo)}</dd><dt>계약기간</dt><dd>${line(was,now)}</dd><dt>계약금액</dt><dd>${line(wasAmount,nowAmount)}</dd></dl><div class="cs-modal-actions"><button type="button" data-m="cancel">취소</button><button type="button" class="cs-seal" data-m="ok">덮어쓰기</button></div>`);
  }
  async function chooseCompanyForReflect(site){
   await loadCompanies(true);
@@ -704,6 +719,8 @@ ${nextHtml('ledger','계약체결 현황')}`;
   }
   const id=existing?.id||uuid(),t=today();
   const contractNo=clean(d.contract_no)||clean(existing?.contract_no)||'DFEN-WEB-'+t.replace(/-/g,'')+'-'+id.replace(/-/g,'').slice(0,12).toUpperCase();
+  const overwriting=!!(existing&&S.overwrite);
+  if(overwriting){const go=await confirmOverwrite(existing,d,company,contractNo);if(go!=='ok'){setStatus('반영을 취소했습니다.');return;}}
   const common={...modelCommon(d,'contract'),contract_no:contractNo,notice_authority:clean(d.authority)};
   const keepPackage=clean(existing?.extra_data?.contract_document_package_id);
   const payload=W.project(common,{existing,source:null,packageId:keepPackage||'studio:'+id,contractNo,today:t});
@@ -728,23 +745,33 @@ ${nextHtml('ledger','계약체결 현황')}`;
   if(lk?.error)linkWarn=' (연결표 갱신은 다음에 다시 시도됩니다)';
   S.contract={id:saved.id,contract_no:saved.contract_no,updated_at:saved.updated_at,target_name:saved.target_name,requester_name:saved.requester_name};
   S.company={id:company.id,legacy_id:company.legacy_id||'',name:company.name,biz_no:company.biz_no||'',address:company.address||''};
-  S.data.contract_no=saved.contract_no;S.dirty=false;saveDraft();
+  S.data.contract_no=saved.contract_no;S.dirty=false;S.overwrite=false;saveDraft();
   if(S.contracts){const i=S.contracts.findIndex(c=>c.id===saved.id);if(i<0)S.contracts.push(saved);else S.contracts[i]=saved;}
   try{root.DFContractSites?.invalidateReads?.();if(typeof dfV68ContractState!=='undefined'){dfV68ContractState.loaded=false;}if(typeof root.dfV68LoadContracts==='function')root.dfV68LoadContracts(true);}catch(_){}
-  render();setStatus(`계약현황에 반영했습니다 · ${saved.contract_no} · ${company.name} 연결${linkWarn}`,'ok');
+  render();setStatus(`${overwriting?'기존 계약에 덮어썼습니다':'계약현황에 반영했습니다'} · ${saved.contract_no} · ${company.name} 연결${linkWarn}`,'ok');
  }
 
  /* ---------- 인쇄 ---------- */
+ /* v120.87: 인쇄 창의 "PDF로 저장" 파일 이름. 브라우저는 맨 위 창의 제목을 쓰므로 인쇄하는 동안만 제목을 바꾼다. */
+ function pdfName(){
+  if(S.tab==='ledger'){const r=monthRange(S.ledgerMonth);return '4.계약체결현황_'+r.y+'년 '+r.m+'월';}
+  const order={contract:'1',plan:'2',notice:'3'}[S.tab]||'';
+  return (order?order+'.':'')+fileName(S.tab,'pdf').replace(/\.pdf$/,'');
+ }
  function printHtml(){
   const css=Array.from(doc.querySelectorAll('link[rel="stylesheet"]')).filter(l=>/contract_studio\.css/.test(l.href)).map(l=>`<link rel="stylesheet" href="${esc(l.href)}">`).join('');
   const body=S.tab==='contract'?docContract():S.tab==='plan'?docPlan():S.tab==='notice'?docNotice():docLedger(true);
-  return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(S.tab==='ledger'?ledgerTitle():fileName(S.tab,'pdf').replace(/\.pdf$/,''))}</title>${css}</head><body class="cs-print">${body}</body></html>`;
+  return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(pdfName())}</title>${css}</head><body class="cs-print">${body}</body></html>`;
  }
  function print(){
-  const html=DOC_TYPES.includes(S.tab)&&S.editor&&S.editorType===S.tab?S.editor.html():printHtml();
+  const name=pdfName();let html=DOC_TYPES.includes(S.tab)&&S.editor&&S.editorType===S.tab?S.editor.html():printHtml();
+  html=/<title>[\s\S]*?<\/title>/i.test(html)?html.replace(/<title>[\s\S]*?<\/title>/i,()=>'<title>'+esc(name)+'</title>'):html.replace(/<head[^>]*>/i,m=>m+'<title>'+esc(name)+'</title>');
   const frame=doc.createElement('iframe');frame.setAttribute('aria-hidden','true');frame.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0;';doc.body.append(frame);
   const w=frame.contentWindow;w.document.open();w.document.write(html);w.document.close();
-  const go=()=>{try{w.focus();w.print();}finally{setTimeout(()=>frame.remove(),60000);}};
+  const original=S.printTitle===undefined?doc.title:S.printTitle;let restored=false;
+  const restore=()=>{if(restored)return;restored=true;if(doc.title===name)doc.title=original;S.printTitle=undefined;root.removeEventListener('afterprint',restore);};
+  const go=()=>{S.printTitle=original;doc.title=name;root.addEventListener('afterprint',restore);try{w.addEventListener('afterprint',restore,{once:true});}catch(_){}
+   try{w.focus();w.print();}catch(e){restore();throw e;}finally{setTimeout(restore,60000);setTimeout(()=>frame.remove(),60000);}};
   const ready=()=>(w.document.fonts?.ready||Promise.resolve()).then(()=>setTimeout(go,150));
   if(w.document.readyState==='complete')ready();else w.addEventListener('load',ready,{once:true});
  }
@@ -782,12 +809,19 @@ ${nextHtml('ledger','계약체결 현황')}`;
    if(act==='unlink'){S.company=null;$('#cs-company-chip').innerHTML=companyChip();changed();return;}
    if(act==='fac-add'){S.data.facilities.push({emission:'',prevention:'',cycle:'반기 1회',items:'',quantity:'1'});redrawFacilities();const last=$$('#cs-fac-body tr').pop();last?.querySelector('input')?.focus();changed();return;}
    if(act==='fac-load')return run(async()=>{const rows=await loadCompanyFacilities();const hasData=S.data.facilities.some(f=>FAC_COLS.some(([key])=>clean(f[key])&&!(key==='quantity'||key==='cycle')));if(hasData){const ok=await modal(`<h4>시설 표를 바꿀까요?</h4><p>업체현황에 등록된 시설 ${rows.length}행으로 지금 표를 바꿉니다.</p><div class="cs-modal-actions"><button type="button" data-m="cancel">취소</button><button type="button" class="cs-primary" data-m="ok">바꾸기</button></div>`);if(ok!=='ok')return;}S.data.facilities=rows;redrawFacilities();changed();setStatus('업체현황 시설 '+rows.length+'행을 불러왔습니다.','ok');},'시설을 불러오는 중…');
-   if(act==='new')return run(async()=>{if(S.dirty){const ok=await modal(`<h4>새 계약을 시작할까요?</h4><p>지금 입력 중인 내용은 지워집니다. 계약현황에 반영한 내용은 남아 있습니다.</p><div class="cs-modal-actions"><button type="button" data-m="cancel">취소</button><button type="button" class="cs-primary" data-m="ok">새 계약</button></div>`);if(ok!=='ok')return;}try{await loadTemplate(true);}catch(e){setStatus('기본 양식을 불러오지 못해 빈 양식으로 시작합니다: '+e.message,'bad');}S.data=newData();S.company=null;S.contract=null;S.copiedFrom=null;S.dirty=false;S.tab='contract';clearDraft();render();setStatus('새 계약을 시작합니다. 기본 양식이 적용되었습니다.');});
-   if(act==='open-contract')return run(async()=>{const row=await pickContract();if(!row)return;await loadCompanies();S.data=await fromContractRow(row);
-     // 계약은 매번 새로 작성한다: 불러온 내용은 복사만 하고, 반영하면 새 계약번호로 따로 저장된다.
+   if(act==='new')return run(async()=>{if(S.dirty){const ok=await modal(`<h4>새 계약을 시작할까요?</h4><p>지금 입력 중인 내용은 지워집니다. 계약현황에 반영한 내용은 남아 있습니다.</p><div class="cs-modal-actions"><button type="button" data-m="cancel">취소</button><button type="button" class="cs-primary" data-m="ok">새 계약</button></div>`);if(ok!=='ok')return;}try{await loadTemplate(true);}catch(e){setStatus('기본 양식을 불러오지 못해 빈 양식으로 시작합니다: '+e.message,'bad');}S.data=newData();S.company=null;S.contract=null;S.copiedFrom=null;S.overwrite=false;S.dirty=false;S.tab='contract';clearDraft();render();setStatus('새 계약을 시작합니다. 기본 양식이 적용되었습니다.');});
+   if(act==='open-contract')return run(async()=>{let row,mode;for(;;){row=await pickContract();if(!row)return;mode=await chooseLoadMode(row);if(mode==='back')continue;if(mode!=='edit'&&mode!=='copy')return;break;}
+     await loadCompanies();S.data=await fromContractRow(row);const label=row.target_name||row.requester_name||'';
+     if(mode==='edit'){
+      // v120.87: 대충 적어 둔 계약을 그대로 이어서 쓴다. 계약번호·날짜를 바꾸지 않고 불러오고, 반영하면 그 계약을 고친다.
+      if(!can('update'))throw Error('계약현황 수정 권한이 없습니다.');
+      S.contract={id:row.id,contract_no:row.contract_no||'',updated_at:row.updated_at,target_name:row.target_name,requester_name:row.requester_name};S.copiedFrom=null;S.overwrite=true;S.company=await linkedCompanyFor(row);S.dirty=false;S.tab='contract';saveDraft();render();
+      setStatus(label+' 계약을 불러왔습니다. 고친 뒤 [이 계약에 덮어쓰기]를 누르면 이 계약('+(row.contract_no||'')+')이 바뀝니다. 새 계약은 생기지 않습니다.','ok');return;
+     }
+     // 복사: 불러온 내용은 복사만 하고, 반영하면 새 계약번호로 따로 저장된다.
      const t=today();Object.assign(S.data,{contract_no:'',contract_date:t,signing_date:t,plan_year_month:t.slice(0,7),start_date:t,end_date:'',receipt_no:'',receipt_date:''});
-     S.contract=null;S.copiedFrom={id:row.id,contract_no:row.contract_no||'',extra_sites:(root.DFContractSites?.additionalIds?.(row)||[]).slice(0,50)};S.company=await linkedCompanyFor(row);S.dirty=true;S.tab='contract';saveDraft();render();
-     setStatus((row.target_name||row.requester_name||'')+' 계약 내용을 새 계약으로 불러왔습니다. 계약일·기간·금액을 확인하세요. 반영하면 새 계약번호로 저장되고 기존 계약('+(row.contract_no||'')+')은 그대로 남습니다.','ok');});
+     S.contract=null;S.overwrite=false;S.copiedFrom={id:row.id,contract_no:row.contract_no||'',extra_sites:(root.DFContractSites?.additionalIds?.(row)||[]).slice(0,50)};S.company=await linkedCompanyFor(row);S.dirty=true;S.tab='contract';saveDraft();render();
+     setStatus(label+' 계약 내용을 새 계약으로 불러왔습니다. 계약일·기간·금액을 확인하세요. 반영하면 새 계약번호로 저장되고 기존 계약('+(row.contract_no||'')+')은 그대로 남습니다.','ok');});
    if(act==='print')return run(async()=>{if(S.tab==='ledger')await loadContracts();print();setStatus('인쇄 창에서 "PDF로 저장"을 고르면 PDF 파일이 됩니다.');});
    if(act==='hwp')return run(async()=>{download(await hwpBlob(S.tab),fileName(S.tab,'hwp'));setStatus(fileName(S.tab,'hwp')+' 파일을 만들었습니다.','ok');},'한글 파일을 만드는 중…');
    if(act==='hwp-set')return run(async()=>{if(!root.JSZip)throw Error('압축 구성요소를 불러오지 못했습니다. 새로고침해주세요.');const zip=new root.JSZip();for(const t of ['contract','plan','notice'])zip.file(fileName(t,'hwp'),await (await hwpBlob(t)).arrayBuffer());download(await zip.generateAsync({type:'blob',compression:'DEFLATE'}),fileName('set','zip'));setStatus('한글 3종을 압축 파일로 만들었습니다.','ok');},'한글 3종을 만드는 중…');
@@ -827,7 +861,7 @@ ${nextHtml('ledger','계약체결 현황')}`;
   doc.getElementById('dfContractStudioNav')?.classList.add('cs-nav-on');
   try{await loadTemplate();}catch(e){setStatus('기본 양식을 불러오지 못했습니다: '+e.message,'bad');}
   const draft=readDraft();
-  if(draft&&!S.dirty&&S.data.client_name===''){S.data=normalizeData(draft.data);S.company=draft.company||null;S.contract=draft.contract||null;S.copiedFrom=draft.copiedFrom||null;setStatus('이전에 작성하던 내용을 불러왔습니다 ('+new Date(draft.at).toLocaleString('ko-KR')+')');}
+  if(draft&&!S.dirty&&S.data.client_name===''){S.data=normalizeData(draft.data);S.company=draft.company||null;S.contract=draft.contract||null;S.copiedFrom=draft.copiedFrom||null;S.overwrite=!!(draft.overwrite&&draft.contract);setStatus('이전에 작성하던 내용을 불러왔습니다 ('+new Date(draft.at).toLocaleString('ko-KR')+')');}
   else if(!S.dirty&&S.data.client_name===''&&!S.contract)S.data=newData();
   render();setTimeout(()=>$('#cs-company-q')?.focus(),50);
   loadCompanies().catch(e=>setStatus('업체현황을 불러오지 못했습니다: '+e.message,'bad'));
