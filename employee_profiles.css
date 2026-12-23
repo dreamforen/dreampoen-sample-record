@@ -64,3 +64,18 @@
 @media(max-width:650px){#dfViewEmployees .df-employees-page{padding:12px 8px 35px}.df-staff-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.df-staff-profile .company-modal-head{padding:12px}.df-staff-profile-body{padding:4px 12px 14px}.df-staff-profile-footer{padding:10px 12px}.df-staff-profile-footer>div{justify-content:flex-start}}
 @media(max-width:400px){.df-staff-fields{grid-template-columns:1fr}}
 .df-staff-profile-footer{position:sticky;bottom:0;z-index:1;box-shadow:0 -3px 8px #2549600a}
+
+/* v120.88: 메뉴 권한 표를 웹 메뉴 순서·묶음으로 */
+.df-staff-permission-table{font-size:12px}
+.df-staff-permission-table th,.df-staff-permission-table td{font-size:12px!important;padding:7px 9px!important}
+.df-staff-permission-table tbody tr.df-staff-perm-single th{font-weight:700;color:#25485f}
+.df-staff-permission-table tbody tr.df-staff-perm-single th small{display:inline;margin-left:7px!important;font-size:10.5px!important;font-weight:400;color:#78909f}
+.df-staff-permission-table tbody tr.df-staff-perm-group th,.df-staff-permission-table tbody tr.df-staff-perm-group td{background:#f1f6fa}
+#dfEmployeeProfileModal .df-staff-perm-group th button{display:flex;align-items:baseline;gap:6px;width:100%;min-height:0;padding:2px 0;border:0;background:none;color:#25485f;font:inherit;text-align:left;cursor:pointer}
+#dfEmployeeProfileModal .df-staff-perm-group th button i{font-style:normal;width:12px;color:#55707f}
+#dfEmployeeProfileModal .df-staff-perm-group th button strong{font-size:12.5px;font-weight:700}
+#dfEmployeeProfileModal .df-staff-perm-group th button small{font-size:10.5px!important;font-weight:400;color:#78909f;margin:0!important}
+#dfEmployeeProfileModal .df-staff-perm-group select{border-color:#2f6a90;color:#24536f;font-weight:700;background:#f7fbfd}
+.df-staff-permission-table td.df-staff-perm-summary{text-align:left!important;color:#5f7888}
+.df-staff-permission-table tbody tr.df-staff-perm-child th{padding-left:30px!important;color:#34505f}
+#dfEmployeeProfileModal .df-staff-permission-table select{font-size:12px}

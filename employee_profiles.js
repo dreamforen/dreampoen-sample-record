@@ -33,9 +33,60 @@
  }
  function notify(text,error=false){const el=$('dfEmployeeProfileModal')?.querySelector('[data-staff-message]');if(el){el.textContent=text;el.classList.toggle('error',error);}}
  function preset(rule){if(!rule)return 'inherit';for(const [k,v] of Object.entries(presets))if(actions.every((a,i)=>rule[a]===v[i]))return k;return 'custom';}
- function drawPermissions(){const m=model,el=modal();if(!m?.permissionReady)return;el.querySelector('[data-staff-permission-status]').textContent=m.profile.role==='admin'?'관리자 계정은 전체 권한을 유지합니다.':'현재 저장된 메뉴별 권한입니다. 기존 설정 유지 항목은 수정하지 않습니다.';const modules=window.DFMenuPermissions.modules;
-  el.querySelector('[data-staff-permissions]').innerHTML=`<div class="df-staff-permission-table-wrap"><table class="df-staff-permission-table"><thead><tr><th>메뉴</th><th>설정</th>${actions.map(a=>`<th>${actionNames[a]}</th>`).join('')}</tr></thead><tbody>${modules.map(module=>{const k=module.id,rule=m.permissions[k],blocked=['employees','settings','leave'].includes(k)||m.profile.role==='admin';return `<tr data-staff-rule="${k}"><th>${esc(module.label)}<small>${esc(module.group)}</small></th>${blocked?'<td colspan="6">관리자 전용</td>':`<td><select data-staff-preset aria-label="${esc(module.label)} 권한">${Object.entries(presetNames).map(([value,label])=>`<option value="${value}" ${preset(rule)===value?'selected':''}>${label}</option>`).join('')}</select></td>${actions.map(a=>`<td><input type="checkbox" data-staff-action="${a}" aria-label="${esc(module.label)} ${actionNames[a]}" ${rule?.[a]?'checked':''} ${!rule||(k==='approval'&&a==='delete')?'disabled':''}></td>`).join('')}`}</tr>`;}).join('')}</tbody></table></div>`;
-  el.querySelector('[data-staff-permissions]').onchange=e=>{const row=e.target.closest('[data-staff-rule]');if(!row)return;const k=row.dataset.staffRule;if(e.target.hasAttribute('data-staff-preset')){const p=e.target.value;if(p==='inherit')m.permissions[k]=null;else if(p==='custom')m.permissions[k]=m.permissions[k]||Object.fromEntries(actions.map(a=>[a,false]));else m.permissions[k]=Object.fromEntries(actions.map((a,i)=>[a,presets[p][i]]));}else if(e.target.dataset.staffAction&&m.permissions[k])m.permissions[k][e.target.dataset.staffAction]=e.target.checked;if(k==='approval'&&m.permissions[k])m.permissions[k].delete=false;drawPermissions();};
+ /* v120.88: 권한 표의 순서를 왼쪽 메뉴에서 읽는다. 메뉴에 없는 기능은 맨 아래 '그 밖의 기능'에 모은다. */
+ const ADMIN_KEYS=['employees','settings','leave'],FIRST_LABEL={quality:'품질문서 첫 화면',analysis:'시료분석'},EXTRA_CHILD={quality:x=>x.group==='품질문서',analysis:x=>x.id==='lab-hub'||x.id==='filter-ledger'};
+ const navText=node=>{if(!node)return '';const c=node.cloneNode(true);c.querySelectorAll('[class*="badge"],i').forEach(x=>x.remove());return c.textContent.replace(/\s+/g,' ').trim();};
+ function menuLayout(modules){
+  try{
+   const home=document.querySelector('.df-nav-item[data-view="home"]'),nav=home?.closest('nav')||home?.parentElement;if(!nav||!Array.isArray(modules)||!modules.length)return null;
+   const canon=v=>window.DFMenuPermissions?.canonical?.(v)||v,byId=new Map(modules.map(x=>[x.id,x])),used=new Set(),layout=[];
+   const entry=(id,label)=>{const mod=byId.get(id);if(!mod||used.has(id))return null;used.add(id);return {id,label:label||mod.label};};
+   const tops=[...nav.querySelectorAll('.df-nav-group, .df-nav-item')].filter(node=>node.classList.contains('df-nav-group')||!node.closest('.df-nav-group'));
+   for(const node of tops){
+    if(node.classList.contains('df-nav-group')){
+     const label=navText(node.querySelector('.df-nav-parent span')||node.querySelector('.df-nav-parent')),names=new Map();
+     node.querySelectorAll('.df-nav-sub .df-nav-item[data-view]').forEach(b=>{const id=canon(b.dataset.view);if(!names.has(id))names.set(id,[]);names.get(id).push(navText(b));});
+     if(!names.size){if(node.querySelector('[data-ef-nav]')){['employees','leave'].forEach(x=>used.add(x));layout.push({type:'admin',label,note:[...node.querySelectorAll('.df-nav-sub .df-nav-item')].map(navText).concat('연차').join(' · ')});}continue;}
+     const children=[...names].map(([id,list])=>ADMIN_KEYS.includes(id)?(used.add(id),null):entry(id,list.join(' · '))).filter(Boolean);
+     if(children.length===1)layout.push({type:'single',id:children[0].id,label:label+' › '+children[0].label});
+     else if(children.length)layout.push({type:'group',key:'g:'+label,label,children});
+     continue;
+    }
+    const view=node.dataset.view||node.dataset.dfMenuKey;if(!view)continue;const id=canon(view),label=navText(node);
+    if(ADMIN_KEYS.includes(id)){if(!used.has(id)){used.add(id);if(id==='employees')used.add('leave');layout.push({type:'admin',label,note:id==='employees'?'직원 · 연차':''});}continue;}
+    if(EXTRA_CHILD[id]){const head=entry(id,FIRST_LABEL[id]);if(!head)continue;const children=[head,...modules.filter(x=>!used.has(x.id)&&!ADMIN_KEYS.includes(x.id)&&EXTRA_CHILD[id](x)).map(x=>entry(x.id))].filter(Boolean);layout.push(children.length>1?{type:'group',key:'g:'+label,label,children}:{type:'single',id:head.id,label});continue;}
+    const one=entry(id,label);if(one)layout.push({type:'single',id:one.id,label:one.label});
+   }
+   const rest=modules.filter(x=>!used.has(x.id)&&!ADMIN_KEYS.includes(x.id)).map(x=>entry(x.id)).filter(Boolean);
+   if(rest.length===1)layout.push({type:'single',id:rest[0].id,label:rest[0].label});
+   else if(rest.length)layout.push({type:'group',key:'g:rest',label:'그 밖의 기능',note:'왼쪽 메뉴에 따로 없는 기능 '+rest.length+'개',children:rest});
+   modules.filter(x=>ADMIN_KEYS.includes(x.id)&&!used.has(x.id)).forEach(x=>{used.add(x.id);layout.push({type:'admin',label:x.label,note:''});});
+   // 모든 메뉴가 빠짐없이 한 번씩 들어갔을 때만 새 배치를 쓴다.
+   return modules.every(x=>used.has(x.id))&&layout.length?layout:null;
+  }catch(_){return null;}
+ }
+ function drawPermissions(){const m=model,el=modal();if(!m?.permissionReady)return;el.querySelector('[data-staff-permission-status]').textContent=m.profile.role==='admin'?'관리자 계정은 전체 권한을 유지합니다.':'현재 저장된 메뉴별 권한입니다. 웹 왼쪽 메뉴 순서대로 보여주며, 기존 권한 유지 항목은 수정하지 않습니다.';const modules=window.DFMenuPermissions.modules;
+  // v120.88: 웹 왼쪽 메뉴와 같은 순서·이름·묶음으로 보여준다. 저장되는 권한과 메뉴 키는 그대로다.
+  const layout=menuLayout(modules)||modules.map(x=>({type:ADMIN_KEYS.includes(x.id)?'admin':'single',id:x.id,label:x.label,note:''})),adminAccount=m.profile.role==='admin';
+  m.permFold=m.permFold||{};
+  const presetOptions=(selected,group)=>Object.entries(presetNames).filter(([value])=>!group||value!=='custom').map(([value,label])=>`<option value="${value}" ${selected===value?'selected':''}>${label}</option>`).join('');
+  const ruleRow=(id,label,cls)=>{const rule=m.permissions[id];return `<tr data-staff-rule="${esc(id)}" class="${cls}"><th>${esc(label)}</th>${adminAccount?'<td colspan="6">관리자 전용</td>':`<td><select data-staff-preset aria-label="${esc(label)} 권한">${presetOptions(preset(rule))}</select></td>${actions.map(a=>`<td><input type="checkbox" data-staff-action="${a}" aria-label="${esc(label)} ${actionNames[a]}" ${rule?.[a]?'checked':''} ${!rule||(id==='approval'&&a==='delete')?'disabled':''}></td>`).join('')}`}</tr>`;};
+  const summary=children=>{const count={};children.forEach(c=>{const key=preset(m.permissions[c.id]);count[key]=(count[key]||0)+1;});return Object.keys(presetNames).filter(key=>count[key]).map(key=>(key==='inherit'?'기존 유지':presetNames[key])+' '+count[key]).join(' · ');};
+  const isOpen=g=>m.permFold[g.key]!==undefined?m.permFold[g.key]:g.children.some(c=>!!m.permissions[c.id]);
+  el.querySelector('[data-staff-permissions]').innerHTML=`<div class="df-staff-permission-table-wrap"><table class="df-staff-permission-table"><thead><tr><th>메뉴</th><th>설정</th>${actions.map(a=>`<th>${actionNames[a]}</th>`).join('')}</tr></thead><tbody>${layout.map(item=>{
+   if(item.type==='admin')return `<tr class="df-staff-perm-single"><th>${esc(item.label)}${item.note?`<small>${esc(item.note)}</small>`:''}</th><td colspan="6">관리자 전용</td></tr>`;
+   if(item.type==='single')return ruleRow(item.id,item.label,'df-staff-perm-single');
+   const open=isOpen(item);
+   return `<tr class="df-staff-perm-group" data-staff-group="${esc(item.key)}"><th><button type="button" data-staff-fold="${esc(item.key)}" aria-expanded="${open}" title="${open?'접기':'펼치기'}"><i aria-hidden="true">${open?'▾':'▸'}</i><strong>${esc(item.label)}</strong><small>${esc(item.note||'하위 메뉴 '+item.children.length+'개')}</small></button></th>${adminAccount?'<td colspan="6">관리자 전용</td>':`<td><select data-staff-group-preset="${esc(item.key)}" aria-label="${esc(item.label)} 묶음 한 번에 설정"><option value="">묶음 한 번에 설정…</option>${presetOptions('',true)}</select></td><td colspan="5" class="df-staff-perm-summary">${esc(summary(item.children))}</td>`}</tr>`+(open?item.children.map(c=>ruleRow(c.id,c.label,'df-staff-perm-child')).join(''):'');
+  }).join('')}</tbody></table></div>`;
+  const ruleFor=p=>p==='inherit'?null:Object.fromEntries(actions.map((a,i)=>[a,presets[p][i]]));
+  el.querySelector('[data-staff-permissions]').onclick=e=>{const fold=e.target.closest('[data-staff-fold]');if(!fold)return;const g=layout.find(x=>x.type==='group'&&x.key===fold.dataset.staffFold);if(!g)return;m.permFold[g.key]=!isOpen(g);drawPermissions();el.querySelector(`[data-staff-fold="${CSS.escape(g.key)}"]`)?.focus();};
+  el.querySelector('[data-staff-permissions]').onchange=e=>{
+   const groupKey=e.target.dataset.staffGroupPreset;
+   if(groupKey!==undefined){const g=layout.find(x=>x.type==='group'&&x.key===groupKey),p=e.target.value;if(!g||!p||!presets[p]&&p!=='inherit')return;g.children.forEach(c=>{m.permissions[c.id]=ruleFor(p);if(c.id==='approval'&&m.permissions[c.id])m.permissions[c.id].delete=false;});m.permFold[g.key]=true;drawPermissions();el.querySelector(`[data-staff-group-preset="${CSS.escape(g.key)}"]`)?.focus();return;}
+   const row=e.target.closest('[data-staff-rule]');if(!row)return;const k=row.dataset.staffRule;if(e.target.hasAttribute('data-staff-preset')){const p=e.target.value;if(p==='inherit')m.permissions[k]=null;else if(p==='custom')m.permissions[k]=m.permissions[k]||Object.fromEntries(actions.map(a=>[a,false]));else m.permissions[k]=Object.fromEntries(actions.map((a,i)=>[a,presets[p][i]]));}else if(e.target.dataset.staffAction&&m.permissions[k])m.permissions[k][e.target.dataset.staffAction]=e.target.checked;if(k==='approval'&&m.permissions[k])m.permissions[k].delete=false;
+   const parent=layout.find(x=>x.type==='group'&&x.children.some(c=>c.id===k));if(parent)m.permFold[parent.key]=true;
+   drawPermissions();};
  }
  async function save(extra={}){const m=model;if(!m||m.busy)return;try{assert(m.actor);const changes=delta();Object.assign(changes.profile,extra);if(!Object.values(changes).some(x=>Object.keys(x).length))return notify('변경한 내용이 없습니다.');if(!String(changes.profile.name??m.profile.name??'').trim())throw Error('이름을 입력해주세요.');const identity=changes.personal.identity_display;if(identity&&!/^\d{6}-[1-8]\*{6}$/.test(identity))throw Error('주민등록번호 뒷자리는 ******로 가려주세요.');m.busy=true;modal().querySelectorAll('button,input,select,textarea').forEach(x=>x.disabled=true);notify('변경한 항목만 저장하고 있습니다.');
    const r=await db().rpc('df_employee_profile_save',{p_employee:m.id,p_expected_profile:m.profile,p_expected_revision:Number(m.personal.revision||0),p_profile_changes:changes.profile,p_personal_changes:changes.personal,p_permission_changes:changes.permissions});assert(m.actor);if(model!==m)return;if(r.error)throw r.error;const result=r.data;if(!result?.profile||result.profile.id!==m.id)throw Error('저장 결과를 확인하지 못했습니다. 다시 열어주세요.');m.profile=result.profile;m.personal=result.personal||{};Object.assign(m.originalPermissions,changes.permissions);m.busy=false;draw();drawPermissions();notify('프로필과 직접 변경한 권한을 저장했습니다.');if(m.id===user()){dfCloudProfile={...dfCloudProfile,...result.profile};window.dfShowSession?.();}if(Object.keys(changes.permissions).length)await window.DFMenuPermissions.refresh();await load();

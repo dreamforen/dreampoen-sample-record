@@ -1,0 +1,24 @@
+/* 업체현황 표 넓게·크게 (v120.88)
+   시설 비고 칸은 화면에서만 숨긴다(업체정보 창과 엑셀 다운로드에는 그대로 있다). 좁은 화면(휴대폰)은 지금 모양을 유지한다. */
+@media(min-width:1025px){
+  #dfViewCompany .v75-company-table-wrap{max-height:calc(100vh - 330px)!important;min-height:420px}
+  #dfViewCompany .v75-company-table{min-width:980px!important;width:100%!important;table-layout:fixed;font-size:14px!important}
+  #dfViewCompany .v75-company-table th{font-size:13px!important;padding:12px 10px!important;text-align:center}
+  #dfViewCompany .v75-company-table td{height:54px!important;padding:8px 12px!important;max-width:none!important;font-size:14px!important;text-align:center;vertical-align:middle!important}
+  #dfViewCompany .v75-company-table th.v82-note,#dfViewCompany .v75-company-table td.v82-note{display:none!important}
+  #dfViewCompany .v75-company-table th.v82-name,#dfViewCompany .v75-company-table th.v82-address{text-align:left;max-width:none!important;min-width:0!important}
+  #dfViewCompany .v75-company-table td.v82-name{text-align:left;white-space:normal!important;line-height:1.35;max-width:none!important;min-width:0!important;overflow-wrap:anywhere}
+  #dfViewCompany .v75-company-table td.v82-name strong{font-size:14.5px}
+  #dfViewCompany .v75-company-table td.v82-name small{display:block;font-size:12px!important;margin-top:2px;color:#7a8a97}
+  #dfViewCompany .v75-company-table td.v82-address{text-align:left;white-space:normal!important;line-height:1.4;max-width:none!important;min-width:0!important;overflow-wrap:anywhere}
+  #dfViewCompany .v75-company-table td.v1206-next{white-space:normal!important;line-height:1.35;font-size:13px!important}
+  #dfViewCompany .v75-company-table .df1201-status{font-size:13px!important;padding:5px 12px!important}
+  #dfViewCompany .v75-company-table th:nth-child(1){width:19%}
+  #dfViewCompany .v75-company-table th:nth-child(2){width:24%}
+  #dfViewCompany .v75-company-table th:nth-child(3){width:5%}
+  #dfViewCompany .v75-company-table th:nth-child(4){width:8%}
+  #dfViewCompany .v75-company-table th:nth-child(5),#dfViewCompany .v75-company-table th:nth-child(6),#dfViewCompany .v75-company-table th:nth-child(7),#dfViewCompany .v75-company-table th:nth-child(8){width:5%}
+  #dfViewCompany .v75-company-table th:nth-child(9){width:9%}
+  #dfViewCompany .v75-company-table th:nth-child(10){width:12%}
+  #dfViewCompany .v75-company-table th:nth-child(11){width:8%}
+}
