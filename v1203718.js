@@ -32,28 +32,49 @@
   function meterAfterFromRecord(row){
     const data=row?.data||{};
     // v120.66: 통합 기록지는 먼지·중금속을 모두 채취한 뒤의 눈금을 승계한다.
-    if(data.recordType==='combo'&&data.comboMeterLast)return String(data.comboMeterLast);
-    const before=Number(data.fields?.meterBefore);
+    if(data.recordType==='combo'&&data.comboMeterLast)return meterWrap(data.comboMeterLast);
+    const before=Number(text(data.fields?.meterBefore)===''?NaN:data.fields.meterBefore);
     const points=data.recordType==='combo'?(data.comboDustPoints||data.points||[]):(data.points||[]);
     const volume=(points||[]).reduce((sum,point)=>{
       const amount=Number(point?.volume);
       return sum+(Number.isFinite(amount)?amount:0);
     },0);
-    return Number.isFinite(before)&&volume>0?(before+volume).toFixed(1):'';
+    return Number.isFinite(before)&&volume>0?meterWrap(before+volume):'';
   }
-  function teamPreviousMeterAfter(team){
+  // v120.90: 적산유량계는 10000에서 0으로 돌아간다. 9957 + 432 = 10389 → 실제 눈금 389.
+  function meterWrap(value){
+    const n=Number(value);if(!Number.isFinite(n))return text(value);
+    return (n>=10000?n-10000:n).toFixed(1);
+  }
+  // v120.90: 이 기기에 보관된 기록과 서버의 최근 기록(다른 태블릿에서 쓴 것 포함)을 합쳐서 본다.
+  function meterRows(){
+    const local=typeof readRecordStore==='function'?readRecordStore():[];
+    try{return window.DF_METER_CARRY&&typeof window.DF_METER_CARRY.merge==='function'?window.DF_METER_CARRY.merge(local):local;}catch(_){return local;}
+  }
+  // 같은 날 기록은 '작성한 순서'로 본다. 예전 기록을 나중에 다시 저장해도 순서가 바뀌지 않는다.
+  const meterOrder=row=>text(row?.createdAt||row?.updatedAt);
+  // 같은 날 기록이 여러 개면 '이어지는 다음 기록이 없는 맨 끝 기록'을 고른다.
+  // (앞 기록의 채취 후 값 바로 뒤에서 시작한 기록이 있으면 그 앞 기록은 끝이 아니다. 저장한 순서와 상관없다.)
+  function meterFollows(after,before){
+    const a=Number(after),b=Number(text(before)===''?NaN:before);if(!Number.isFinite(a)||!Number.isFinite(b))return false;
+    const gap=(((b-a)%10000)+10000)%10000;return gap<=150;
+  }
+  function teamPreviousMeterSource(team){
     const wanted=text(team||selectedTeam||'2');
     const target=meterTargetDate();
-    const rows=(typeof readRecordStore==='function'?readRecordStore():[])
+    const list=meterRows()
       .filter(row=>String(row?.id)!==String(typeof currentRecordId!=='undefined'?(currentRecordId||''):'')&&text(row?.data?.selectedTeam||'2')===wanted)
       .filter(row=>!target||!meterRecordDate(row)||meterRecordDate(row)<=target)
-      .sort((a,b)=>meterRecordDate(b).localeCompare(meterRecordDate(a))||text(b.updatedAt||b.createdAt).localeCompare(text(a.updatedAt||a.createdAt)));
-    for(const row of rows){
-      const value=meterAfterFromRecord(row);
-      if(value!=='')return value;
-    }
-    return '';
+      .map(row=>({row,value:meterAfterFromRecord(row),day:meterRecordDate(row)}))
+      .filter(item=>item.value!=='');
+    if(!list.length)return {value:'',row:null};
+    const lastDay=list.reduce((max,item)=>item.day>max?item.day:max,'');
+    const sameDay=list.filter(item=>item.day===lastDay);
+    const ends=sameDay.filter(item=>!sameDay.some(other=>other!==item&&meterFollows(item.value,other.row?.data?.fields?.meterBefore)));
+    const pick=(ends.length?ends:sameDay).sort((a,b)=>meterOrder(b.row).localeCompare(meterOrder(a.row))||text(b.row.updatedAt).localeCompare(text(a.row.updatedAt)))[0];
+    return {value:pick.value,row:pick.row};
   }
+  function teamPreviousMeterAfter(team){return teamPreviousMeterSource(team).value;}
   function rememberAutomaticMeter(team,value){
     meterAuto={team:text(team),value:text(value)};
     meterManual=false;
@@ -89,6 +110,21 @@
   }
 
   if(typeof previousMeterAfter==='function')previousMeterAfter=teamPreviousMeterAfter;
+  // v120.90: 서버의 최근 기록을 받아온 뒤, 자동으로 들어간 값이면 새 값으로 바꾼다(직접 적은 값은 건드리지 않는다).
+  window.DF_METER_TEAM={
+    source:team=>teamPreviousMeterSource(team||selectedTeam),
+    refreshAuto(){
+      const input=meterInput();if(!input)return false;
+      if(typeof applying!=='undefined'&&applying)return false;
+      if(typeof currentRecordId!=='undefined'&&currentRecordId)return false;
+      const value=text(input.value),auto=!meterManual&&(value===''||input.dataset.dfMeterCarry==='auto'||(meterAuto.team===text(selectedTeam)&&value===meterAuto.value));
+      if(!auto)return false;
+      const next=teamPreviousMeterAfter(selectedTeam);
+      if(next===''||next===value){if(next!=='')rememberAutomaticMeter(selectedTeam,next);return false;}
+      applyTeamCarry(selectedTeam,{saveDraft:true});return true;
+    },
+    isAuto(){const input=meterInput();return !!input&&!meterManual&&input.dataset.dfMeterCarry==='auto';}
+  };
 
   if(typeof setTeam==='function'){
     const baseSetTeam=setTeam;
