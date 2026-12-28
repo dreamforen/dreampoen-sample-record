@@ -365,6 +365,21 @@
    const AK=autoKeys(state.form,state.item);let value=t.value;if(AK.includes(path)&&text(value)===text(auto(state.form,state.item)[path]))value='';
    set(state.form,path,value);state.dirty=true;if(AK.includes(path))t.classList.toggle('manual',!!text(value));
    refreshAuto(t);const s=$('qpfTjDirty');if(s)s.textContent='저장하지 않은 변경사항';});
+  // 방향키 ↑↓로 같은 열의 위·아래 칸으로 옮긴다(숫자를 세로로 이어 넣기 쉽게). 파란 숫자 칸에서는 Enter도 아래로.
+  // 여러 줄 글이 들어 있는 칸에서는 방향키가 글 안에서 움직이도록 그대로 둔다.
+  pane.addEventListener('keydown',event=>{
+   const t=event.target;if(!t.classList?.contains('tj-f')||t.type==='date'||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+   const enter=event.key==='Enter'&&t.classList.contains('in')&&t.dataset.f!=='receipts',down=event.key==='ArrowDown'||enter,up=event.key==='ArrowUp';
+   if(!down&&!up||(!enter&&t.value.includes('\n')))return;
+   const me=t.getBoundingClientRect(),mid=me.left+me.width/2;let best=null,score=Infinity;
+   for(const el of $('qpfTjEditor').querySelectorAll('.tj-f:not(:disabled)')){
+    if(el===t||el.type==='date')continue;const r=el.getBoundingClientRect(),overlap=Math.min(me.right,r.right)-Math.max(me.left,r.left);
+    if(overlap<Math.min(me.width,r.width)*0.3)continue;
+    const gap=down?r.top-me.bottom:me.top-r.bottom;if(gap<-2)continue;
+    const value=gap*1000+Math.abs(r.left+r.width/2-mid);if(value<score){score=value;best=el;}
+   }
+   if(!best)return;event.preventDefault();best.focus();if(!best.value.includes('\n'))best.select();
+  });
   pane.addEventListener('focusout',event=>{const t=event.target,path=t.dataset?.f;if(path&&state.form&&autoKeys(state.form,state.item).includes(path)&&!text(t.value)){t.value=auto(state.form,state.item)[path]||'';t.classList.remove('manual');}});
   return pane;
  }
