@@ -1,4 +1,5 @@
 /* DFEN-QPF-17-03 (01) 시험기록부 — 작성용 품질문서의 웹 양식.
+   v121.09: 전 항목(염화수소·플루오린·금속·폼알데하이드·염소·암모니아·벤젠). 항목별 기본 양식은 qpf_test_journal_defaults.js.
    v121.05: 시료채취기록지와 연동 — 검량선이 필요한 항목의 시료 중 아직 일지에 없는 것을 '대기'로 보여 주고, 새 기록부에 접수번호를 미리 넣는다.
    v121.02: 염화수소(IC). 시험일자마다 한 장, 월별로 모아 보고, 원본과 같은 A4 양식으로 PDF를 만든다.
    저장 위치: quality_documents (다른 작성용 품질문서와 같은 표, doc_no로 구분). 다른 자료는 읽기만 한다. */
@@ -11,22 +12,19 @@
  const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
  const num=v=>{const t=text(v).replace(/,/g,'');return t!==''&&Number.isFinite(Number(t))?Number(t):null;};
 
- // ── 시험항목별 기본 양식. 새 기록부는 "지난 장"을 이어받고, 지난 장이 없을 때만 이 기본값을 쓴다.
+ // ── 시험항목. 기본 양식(반복되는 글)은 qpf_test_journal_defaults.js 에서 온다. 새 기록부는 "지난 장"을 이어받는다.
+ const DEFAULTS=window.DF_TEST_JOURNAL_DEFAULTS||{};
+ const item=(key,label,short,names,extra)=>({key,label,short,names,ready:!!DEFAULTS[key],cfg:DEFAULTS[key]?.cfg||{labels:{},rows:{}},form:()=>copy(DEFAULTS[key]?.form||{}),...extra});
+ // mbkFactor: 방법바탕시료 µg/mL 값을 ppm(금속은 mg/Sm3)으로 바꾸는 계수. 엑셀 양식의 수식과 같다. null이면 직접 적는다.
  const ITEMS={
-  hcl:{key:'hcl',label:'염화수소 (IC)',short:'염화수소',names:['염화수소','hcl'],mbkFactor:100/20*22.4/35.453,form:()=>({
-   receipts:'',item_name:'배출가스 중 염화수소',test_date:'',tester:'',staff_name:'',chief_name:'',
-   method:'ES 01305.1e /  이온크로마토그래피',result_note:'  * 해당 (분석) 첨부파일 참고',
-   instrument:' * 사용기기명(제조사) : IC / HIC-ESP (Shimadzu)\n 1. 용리액 25 min 퍼징\n 2. Cl- method 불러오기 - 0.5 ~ 1 hr 안정화\n    - 펌프압 : 9.9 ~ 10.1 MPa \n    - mV값 : ±35(zoom)에서 base line 확인)\n 3. batch(sequence) 설정 후 start',
-   pretreatment:' * 분석용 시료 제조 \n   1. 흡수액(50 mL) 정제수로 100 mL mass up.\n   2. 막 여과지 (0.45 µm)로 여과하여 준비.',
-   std:[{kind:'표준원액',conc:'1000 µg/mL',maker:'AccuSTD.',code:'DFEN-127',opened:'-',expiry:'**'},{kind:'중간 표준용액',conc:'10 µg/mL',maker:'-',code:'-',opened:'',expiry:'당일 제조'}],
-   curve_method:'* 중간 표준용액(10 µg/mL) : 50 mL 부피플라스크에 표준원액(1000 µg/mL)을 0.5mL 분취하여 제조.\n* STD1~3 (검량선 농도범위 (0.2 ~ 2) µg/mL 로 작성) \n: 표준용액(10 µg/mL) 0.5/1/5 mL 씩 단계별로 분취 + D.W.(흡수액)= 25mL 볼륨플라스크 mass up. ',
-   qc:{icv_ref:'0.4',ccv_ref:'0.4',icv:'',ccv:'',verdict:'',mdl_ppm:'0.1',mdl_ugml:'0.03165',mbk_ppm:'',mbk:'',mbk_verdict:''},
-   curve:{label:'HCl',rows:[{conc:'0.2',area:''},{conc:'0.4',area:''},{conc:'2.0',area:''},{conc:'',area:''},{conc:'',area:''}],equation:'',r2:'',rt:''},
-   reagents:[{name:'용리액1 / Na2CO3 0.32 M',amount:'10'},{name:'용리액2 / NaHCO3 0.1 M',amount:'10'},{name:'',amount:''},{name:'',amount:''},{name:'',amount:''},{name:'',amount:''}],
-   note:'* 바이알 1.5 mL 사용\n** 표준원액 유효기간 연장 사용 : 내부정도관리 및 시료 분석 시 검정곡선을 구함에 있어 \'Peak Area\' 값에 유의미한 차이가 보이지 않으므로 연장하여 사용하고 있음. (내부문서 DFEN-QPR-13-02-02 (IC Chloride STD, 1000 ppm, 100 mL) 관리)'})}
+  hcl:item('hcl','염화수소 (IC)','염화수소',['염화수소','hcl'],{mbkFactor:100/20*22.4/35.453}),
+  f:item('f','플루오린화합물 (IC)','플루오린화합물',['플루오린화합물','불소화합물'],{mbkFactor:10/40*22.4/18.998}),
+  metal:item('metal','금속화합물 (ICP)','금속화합물',[],{metal:true,mbkFactor:1/4}),
+  hcho:item('hcho','폼알데하이드','폼알데하이드',['hcho','폼알데하이드','포름알데하이드'],{mbkFactor:null}),
+  cl2:item('cl2','염소','염소',['염소'],{mbkFactor:5/20*22.4/70.906}),
+  nh3:item('nh3','암모니아','암모니아',['암모니아','nh3'],{mbkFactor:100/20*22.4/35.453}),
+  benzene:item('benzene','벤젠','벤젠',['벤젠','benzene'],{mbkFactor:1/1000/3*22.4/78.12})
  };
- // 양식은 아직 없지만 검량선이 필요한 항목(대기 건수만 표시). 황산화물·질소산화물·총탄화수소·먼지는 대상이 아니다.
- Object.assign(ITEMS,{f:{key:'f',label:'플루오린화합물 (IC)',short:'플루오린화합물',names:['플루오린화합물'],ready:false},metal:{key:'metal',label:'금속화합물 (ICP)',short:'금속화합물',names:[],metal:true,ready:false},hcho:{key:'hcho',label:'폼알데하이드',short:'폼알데하이드',names:['hcho','폼알데하이드','포름알데하이드'],ready:false},cl2:{key:'cl2',label:'염소',short:'염소',names:['염소'],ready:false}});
  // 시료채취기록지의 항목 이름("염화수소(IC)", "HCHO" 등)을 괄호·빈칸 없이 비교한다.
  const itemKey=v=>text(v).normalize('NFKC').replace(/\([^)]*\)/g,'').replace(/\s/g,'').toLowerCase();
  const sampled=(row,item)=>{const d=row.gas!==undefined||row.metals!==undefined?{gasRows:row.gas,metalItems:row.metals}:(row.measurement_data?.data||{}),metals=Array.isArray(d.metalItems)?d.metalItems.filter(text):[];if(ITEMS[item].metal)return metals.length>0;const names=(Array.isArray(d.gasRows)?d.gasRows.map(g=>g?.item||g?.name||g?.pollutant):[]).map(itemKey);return names.some(n=>ITEMS[item].names.includes(n));};
@@ -51,27 +49,53 @@
   return {slope,intercept,r2};
  }
  const sig=v=>Math.abs(v)>=1e6?String(Math.round(v)):Number(v).toPrecision(6);
- function auto(form,item){
-  const out={},q=form.qc||{},reg=regression(form.curve?.rows);
-  out['curve.equation']=reg?'Y = '+sig(reg.slope)+' * X '+(reg.intercept<0?'- ':'+ ')+sig(Math.abs(reg.intercept)):'';
-  out['curve.r2']=reg?reg.r2.toFixed(6):'';
+ const eqText=(reg,inverse)=>reg?(inverse?'C = ':'Y = ')+sig(reg.slope)+(inverse?' * A ':' * X ')+(reg.intercept<0?'- ':'+ ')+sig(Math.abs(reg.intercept)):'';
+ const within=(v,ref)=>Math.abs(v-ref)<=Math.abs(ref)*0.1+1e-12;
+ const symbolOf=label=>text(label).replace(/[①②③④⑤]/g,'').match(/[A-Za-z]+/)?.[0]||'';
+ // "Cr, Zn : 0.064\nNi : 0.008" 같은 글에서 그 원소의 방법검출한계를 찾는다.
+ function limitFor(value,symbol){const lines=text(value).split(/\n/).map(text).filter(Boolean);for(const line of lines){const at=line.lastIndexOf(':');if(at<0)continue;if(line.slice(0,at).split(/[\s,]+/).includes(symbol))return num(line.slice(at+1));}return lines.length===1?num(lines[0].includes(':')?lines[0].slice(lines[0].lastIndexOf(':')+1):lines[0]):null;}
+ // 자동으로 채우는 칸의 목록(항목에 따라 다르다).
+ function autoKeys(form,key){return ITEMS[key].metal?[...(form.elements||[]).flatMap((_,i)=>['elements.'+i+'.equation','elements.'+i+'.r2','elements.'+i+'.mbk_mg']),'qc.verdict','qc.mbk_verdict','std.'+((form.std||[]).length-1)+'.opened']:['curve.equation','curve.r2','qc.verdict','qc.mbk_ppm','qc.mbk_verdict','std.1.opened'];}
+ function auto(form,key){
+  const it=ITEMS[key],out={},q=form.qc||{},made=validDate(form.test_date)?form.test_date.slice(2).replace(/-/g,'.'):'';
+  if(it.metal){
+   const checks=[],blanks=[];
+   (form.elements||[]).forEach((el,i)=>{const reg=regression(el.rows),mbk=num(el.mbk),limit=limitFor(q.mdl_ug,symbolOf(el.label));
+    out['elements.'+i+'.equation']=eqText(reg,false);out['elements.'+i+'.r2']=reg?reg.r2.toFixed(6):'';out['elements.'+i+'.mbk_mg']=mbk!==null?String(Number((mbk*it.mbkFactor).toFixed(4))):'';
+    for(const [v,ref] of [[num(el.icv),num(q.icv_ref)],[num(el.ccv),num(q.ccv_ref)]])if(v!==null&&ref!==null&&ref!==0)checks.push(within(v,ref));
+    if(mbk!==null&&limit!==null)blanks.push(mbk<=limit);});
+   out['qc.verdict']=checks.length?(checks.every(Boolean)?'적합':'부적합'):'';out['qc.mbk_verdict']=blanks.length?(blanks.every(Boolean)?'적합':'부적합'):'';
+   out['std.'+((form.std||[]).length-1)+'.opened']=made;return out;
+  }
+  // 흡광광도법(염소·암모니아)은 "C = a × A + b" (흡광도 → 농도), 나머지는 "Y = a × X + b" (농도 → 신호)
+  const rows=form.curve?.rows||[],reg=regression(it.cfg.inverse?rows.map(r=>({conc:r.area,area:r.conc})):rows);
+  out['curve.equation']=eqText(reg,!!it.cfg.inverse);out['curve.r2']=reg?reg.r2.toFixed(6):'';
   const checks=[[num(q.icv),num(q.icv_ref)],[num(q.ccv),num(q.ccv_ref)]].filter(c=>c[0]!==null&&c[1]!==null&&c[1]!==0);
-  out['qc.verdict']=checks.length?(checks.every(c=>Math.abs(c[0]-c[1])<=Math.abs(c[1])*0.1+1e-12)?'적합':'부적합'):'';
+  out['qc.verdict']=checks.length?(checks.every(c=>within(c[0],c[1]))?'적합':'부적합'):'';
   const mbk=num(q.mbk),mdl=num(q.mdl_ugml);
-  out['qc.mbk_ppm']=mbk!==null?String(Number((mbk*(ITEMS[item]?.mbkFactor||1)).toFixed(4))):'';
+  out['qc.mbk_ppm']=mbk!==null&&it.mbkFactor?String(Number((mbk*it.mbkFactor).toFixed(4))):'';
   out['qc.mbk_verdict']=mbk!==null&&mdl!==null?(mbk<=mdl?'적합':'부적합'):'';
-  out['std.1.opened']=validDate(form.test_date)?form.test_date.slice(2).replace(/-/g,'.'):'';
-  return out;
+  out['std.1.opened']=made;return out;
  }
- const AUTO_KEYS=['curve.equation','curve.r2','qc.verdict','qc.mbk_ppm','qc.mbk_verdict','std.1.opened'];
  const MANUAL=new Set(['receipts','test_date','qc.icv','qc.ccv','qc.mbk','curve.rt']);
- const isManual=path=>MANUAL.has(path)||/^curve\.rows\.\d+\.area$/.test(path)||/^reagents\.\d+\.amount$/.test(path);
+ const isManual=path=>MANUAL.has(path)||/^curve\.rows\.\d+\.area$/.test(path)||/^reagents\.\d+\.amount$/.test(path)||/^elements\.\d+\.(rows\.\d+\.area|icv|ccv|mbk)$/.test(path);
  function get(form,path){return path.split('.').reduce((o,k)=>o==null?undefined:o[k],form);}
  function set(form,path,value){const keys=path.split('.');let o=form;for(let i=0;i<keys.length-1;i++){if(o[keys[i]]==null)o[keys[i]]=/^\d+$/.test(keys[i+1])?[]:{};o=o[keys[i]];}o[keys.at(-1)]=value;}
- function normalize(form,item){const base=ITEMS[item].form(),f={...base,...copy(form||{})};f.qc={...base.qc,...(f.qc||{})};f.curve={...base.curve,...(f.curve||{})};
+ function normalize(form,key){
+  const it=ITEMS[key],base={receipts:'',test_date:'',tester:'',staff_name:'',chief_name:'',...it.form()},f={...base,...copy(form||{})};
+  f.qc={...base.qc,...(f.qc||{})};
+  const stds=Array.isArray(f.std)&&f.std.length?f.std:base.std||[];
+  f.std=Array.from({length:Math.max(2,stds.length)},(_,i)=>({kind:'',conc:'',maker:'',code:'',opened:'',expiry:'',...(stds[i]||{})}));
+  if(it.metal){
+   const els=Array.isArray(f.elements)&&f.elements.length?f.elements:base.elements||[{}];
+   f.elements=els.slice(0,3).map(el=>({label:String(el.label??''),rows:Array.from({length:6},(_,i)=>({conc:text(el.rows?.[i]?.conc),area:text(el.rows?.[i]?.area)})),equation:text(el.equation),r2:text(el.r2),icv:text(el.icv),ccv:text(el.ccv),mbk:text(el.mbk),mbk_mg:text(el.mbk_mg)}));
+   delete f.curve;delete f.reagents;return f;
+  }
+  f.curve={...base.curve,...(f.curve||{})};
   f.curve.rows=Array.from({length:5},(_,i)=>({conc:text(f.curve.rows?.[i]?.conc),area:text(f.curve.rows?.[i]?.area)}));
-  f.std=Array.from({length:2},(_,i)=>({...base.std[i],...(f.std?.[i]||{})}));f.reagents=Array.from({length:6},(_,i)=>({name:text(f.reagents?.[i]?.name),amount:text(f.reagents?.[i]?.amount)}));return f;}
-
+  f.reagents=Array.from({length:it.cfg.rt?6:7},(_,i)=>({name:text(f.reagents?.[i]?.name),amount:text(f.reagents?.[i]?.amount)}));
+  return f;
+ }
  // "20261207-01~03", "20260106-01,02" 같은 표기에서 접수 건수를 센다.
  function countReceipts(value){let total=0;for(const m of text(value).matchAll(/\d{8}-(\d{2})((?:\s*[,~]\s*\d{2}(?!\d))*)/g)){let prev=Number(m[1]);total+=1;for(const t of m[2].matchAll(/([,~])\s*(\d{2})/g)){const n=Number(t[2]);total+=t[1]==='~'?Math.max(0,n-prev):1;prev=n;}}return total;}
  // "20261207-01~03", "20260106-01,02" 를 접수번호 하나하나로 푼다.
@@ -115,8 +139,9 @@
   if(!can('create'))return message('시험기록부 작성 권한이 없습니다.',true);if(!discard())return;
   const last=itemRows().at(-1),form=normalize(last?info(last).form:null,state.item);
   const waiting=pending(state.item);form.receipts=waiting.length?compose(waiting):'';form.test_date='';if(!form.tester)form.tester=myName();
-  form.curve.rows.forEach(r=>{r.area='';});form.curve.equation='';form.curve.r2='';form.curve.rt='';
-  Object.assign(form.qc,{icv:'',ccv:'',verdict:'',mbk:'',mbk_ppm:'',mbk_verdict:''});form.std[1].opened='';
+  if(ITEMS[state.item].metal){form.elements.forEach(el=>{el.rows.forEach(r=>{r.area='';});Object.assign(el,{equation:'',r2:'',icv:'',ccv:'',mbk:'',mbk_mg:''});});Object.assign(form.qc,{verdict:'',mbk_verdict:''});}
+  else{form.curve.rows.forEach(r=>{r.area='';});form.curve.equation='';form.curve.r2='';form.curve.rt='';Object.assign(form.qc,{icv:'',ccv:'',verdict:'',mbk:'',mbk_ppm:'',mbk_verdict:''});}
+  form.std.at(-1).opened='';
   clear();state.form=form;state.dirty=true;state.year=Number(today().slice(0,4));state.month=Number(today().slice(5,7));
   // 서명을 고정해 둔 사람의 서명은 처음부터 넣는다.
   for(const slot of Object.keys(SLOTS)){const pinned=signRows().filter(r=>info(r).pin===slot).sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||'')))[0];if(pinned){const m=info(pinned);state.signs[slot]={by:m.user_id,name:m.name,at:today()};form[slot+'_name']=m.name;}}
@@ -187,39 +212,73 @@
 
  // ── 양식 한 장 (원본 엑셀과 같은 칸 배치). edit=true 이면 칸에서 바로 고친다.
  function sheet(form,signs,item,edit){
-  const a=auto(form,item),lock=!edit||state.busy||!can(state.currentId?'update':'create');
-  const val=path=>{const stored=text(get(form,path));return AUTO_KEYS.includes(path)?(stored||a[path]||''):String(get(form,path)??'');};
-  const F=(path,label,kind)=>{const v=val(path),isCalc=AUTO_KEYS.includes(path),cls=isCalc?'calc'+(text(get(form,path))?' manual':''):isManual(path)?'in':'auto';
+  const it=ITEMS[item],cfg=it.cfg,L=cfg.labels||{},R=cfg.rows||{},AK=autoKeys(form,item),a=auto(form,item),lock=!edit||state.busy||!can(state.currentId?'update':'create');
+  const val=path=>{const stored=text(get(form,path));return AK.includes(path)?(stored||a[path]||''):String(get(form,path)??'');};
+  const F=(path,label,kind)=>{const v=val(path),isCalc=AK.includes(path),cls=isCalc?'calc'+(text(get(form,path))?' manual':''):isManual(path)?'in':'auto';
    if(!edit)return '<div class="tj-v">'+esc(path==='test_date'?v.replace(/-/g,'.'):v)+'</div>';
    if(kind==='date')return '<input type="date" class="tj-f '+cls+'" data-f="'+path+'" aria-label="'+esc(label)+'" value="'+esc(v)+'"'+(lock?' disabled':'')+'>';
    return '<textarea class="tj-f '+cls+'" data-f="'+path+'" aria-label="'+esc(label)+'" rows="1" spellcheck="false"'+(isCalc?' placeholder="'+esc(a[path]||'')+'" title="자동으로 채워집니다. 직접 적으면 그 값을 쓰고, 지우면 다시 자동입니다."':'')+(lock?' disabled':'')+'>'+esc(v)+'</textarea>';};
-  const td=(body,o={})=>'<td'+(o.c?' colspan="'+o.c+'"':'')+(o.r?' rowspan="'+o.r+'"':'')+' class="'+(o.k||'')+'">'+body+'</td>',th=(body,o={})=>td(body.replace(/\n/g,'<br>'),{...o,k:'h '+(o.k||'')});
+  const td=(body,o={})=>'<td'+(o.c?' colspan="'+o.c+'"':'')+(o.r?' rowspan="'+o.r+'"':'')+' class="'+(o.k||'')+'">'+body+'</td>',th=(body,o={})=>td(esc(body).replace(/\n/g,'<br>'),{...o,k:'h '+(o.k||'')});
   const signCell=slot=>'<div class="tj-sign">'+(signs?.[slot]?signMark(slot,signs):'<span class="tj-seal">(인)</span>')+'</div>';
-  const h=(mm,cells)=>'<tr style="height:'+mm+'mm">'+cells.join('')+'</tr>';
-  const rows=[
+  const h=(mm,cells)=>'<tr style="height:'+mm+'mm">'+cells.join('')+'</tr>',tall=(n,fallback)=>Math.round((Number(n)||fallback)*4.9*10)/10;
+  const head=[
    h(4.7,[td('<img class="tj-logo" src="assets/dreamforen_ci.jpg" alt="">',{r:5,k:'logo'}),td('시 험 기 록 부',{c:7,r:5,k:'title'}),th('결\n재',{r:5}),th('담당자'),th('책임기술자')]),
    h(4,[td(F('staff_name','담당자 이름'),{r:2,k:'c'}),td(F('chief_name','책임기술자 이름'),{r:2,k:'c'})]),h(4,[]),
    h(4,[td(signCell('staff'),{r:2,k:'c signbox'}),td(signCell('chief'),{r:2,k:'c signbox'})]),h(4,[]),
    h(4,[th('접수번호\n(사업장명)',{r:2}),td(F('receipts','접수번호(사업장명)'),{c:3,r:2,k:'c'}),th('시험항목',{r:2}),td(F('item_name','시험항목'),{c:6,r:2,k:'c'})]),h(7.3,[]),
-   h(7.3,[th('시험일자'),td(F('test_date','시험일자','date'),{c:3,k:'c'}),th('시험담당자'),td(F('tester','시험담당자'),{c:6,k:'c'})]),
+   h(7.3,[th('시험일자'),td(F('test_date','시험일자','date'),{c:3,k:'c'}),th(it.metal?'담당자':'시험담당자'),td(F('tester','시험담당자'),{c:6,k:'c'})]),
    h(7.3,[th('시험방법'),td(F('method','시험방법'),{c:10})]),
+   ...(cfg.model?[h(7.3,[th('사용기기\n(모델명)'),td(F('model','사용기기(모델명)'),{c:10})])]:[]),
    h(7.3,[th('시험결과 및\n계산자료'),td(F('result_note','시험결과 및 계산자료'),{c:10})]),
-   h(24.4,[th('기기조작\n조건'),td(F('instrument','기기조작 조건'),{c:10,k:'top'})]),
-   h(14.7,[th('시료\n전처리법'),td(F('pretreatment','시료 전처리법'),{c:10,k:'top'})]),
-   h(7.3,[th('표준물질',{r:3}),th('구분'),th('농도'),th('제조사'),th('관리번호',{c:5}),th('개봉(제조)일자'),th('유효일자')]),
-   ...[0,1].map(i=>h(7.3,[td(F('std.'+i+'.kind','표준물질 구분'),{k:'c'}),td(F('std.'+i+'.conc','표준물질 농도'),{k:'c'}),td(F('std.'+i+'.maker','제조사'),{k:'c'}),td(F('std.'+i+'.code','관리번호'),{c:5,k:'c'}),td(F('std.'+i+'.opened','개봉(제조)일자'),{k:'c'}),td(F('std.'+i+'.expiry','유효일자'),{k:'c'})])),
-   h(14.7,[th('검정곡선\n제조방법'),td(F('curve_method','검정곡선 제조방법'),{c:10,k:'top'})]),
-   h(7.3,[th('정량방법'),th('검량선 검증\n(지시값\n10% 이내)',{r:4}),th('확인항목'),th('ICV\n(µg/mL)'),th('CCV\n(µg/mL)'),th('QA/QC',{r:4}),th('방법바탕시료\n(MBK)검증\n(방법검출한계\n이하)',{c:2,r:4}),th('확인항목'),th('방법검출한계\n(ppm)'),th('방법검출한계\n(µg/mL)')]),
-   h(7.3,[th('External standard\ncalibration\n(절대검정곡선법)',{r:3,k:'small'}),th('지시값'),td(F('qc.icv_ref','ICV 지시값'),{k:'c'}),td(F('qc.ccv_ref','CCV 지시값'),{k:'c'}),th('지시값'),td(F('qc.mdl_ppm','방법검출한계 ppm'),{k:'c'}),td(F('qc.mdl_ugml','방법검출한계 µg/mL'),{k:'c'})]),
-   h(7.3,[th('실측값'),td(F('qc.icv','ICV 실측값'),{k:'c'}),td(F('qc.ccv','CCV 실측값'),{k:'c'}),th('실측값'),td(F('qc.mbk_ppm','MBK 실측값 ppm'),{k:'c'}),td(F('qc.mbk','MBK 실측값 µg/mL'),{k:'c'})]),
-   h(7.3,[th('적합여부'),td(F('qc.verdict','검량선 검증 적합여부'),{c:2,k:'c'}),th('적합여부'),td(F('qc.mbk_verdict','MBK 적합여부'),{c:2,k:'c'})]),
-   h(7.3,[th('검정곡선',{r:8}),td(F('curve.label','검정곡선 성분'),{k:'c h'}),th('농도 (µg/mL)'),th('peak area'),td('',{r:8}),th('Ret. Time (min)'),td(F('curve.rt','Ret. Time'),{c:5,k:'c'})]),
-   ...[0,1,2,3,4].map(i=>h(7.3,[th('STD'+(i+1)),td(F('curve.rows.'+i+'.conc','STD'+(i+1)+' 농도'),{k:'c'}),td(F('curve.rows.'+i+'.area','STD'+(i+1)+' peak area'),{k:'c'}),...(i===0?[th('사용시약',{r:7}),th('No.'),th('시약명',{c:3}),th('사용량(mL)')]:[td(String(i),{k:'c'}),td(F('reagents.'+(i-1)+'.name','시약명 '+i),{c:3,k:'c'}),td(F('reagents.'+(i-1)+'.amount','사용량 '+i),{k:'c'})])])),
-   h(7.3,[th('1차 검정곡선식'),td(F('curve.equation','1차 검정곡선식'),{c:2,k:'c'}),td('5',{k:'c'}),td(F('reagents.4.name','시약명 5'),{c:3,k:'c'}),td(F('reagents.4.amount','사용량 5'),{k:'c'})]),
-   h(7.3,[th('R2'),td(F('curve.r2','R2'),{c:2,k:'c'}),td('6',{k:'c'}),td(F('reagents.5.name','시약명 6'),{c:3,k:'c'}),td(F('reagents.5.amount','사용량 6'),{k:'c'})]),
-   h(24.5,[th('비고'),td(F('note','비고'),{c:10,k:'top'})])
+   h(tall(R.instrument,5),[th('기기조작\n조건'),td(F('instrument','기기조작 조건'),{c:10,k:'top'})]),
+   h(tall(R.pretreatment,3),[th('시료\n전처리법'),td(F('pretreatment','시료 전처리법'),{c:10,k:'top'})]),
+   h(7.3,[th('표준물질',{r:form.std.length+1}),th('구분'),th(L.std_conc||'농도'),th('제조사'),th('관리번호',{c:5}),th('개봉(제조)일자'),th('유효일자')]),
+   ...form.std.map((_,i)=>h(7.3,[td(F('std.'+i+'.kind','표준물질 구분'),{k:'c'}),td(F('std.'+i+'.conc','표준물질 농도'),{k:'c'}),td(F('std.'+i+'.maker','제조사'),{k:'c'}),td(F('std.'+i+'.code','관리번호'),{c:5,k:'c'}),td(F('std.'+i+'.opened','개봉(제조)일자'),{k:'c'}),td(F('std.'+i+'.expiry','유효일자'),{k:'c'})])),
+   h(tall(R.method,3),[th(L.method||'검정곡선\n제조방법'),td(F('curve_method','검정곡선 제조방법'),{c:10,k:'top'})])
   ];
-  return '<article class="tj-sheet'+(edit?' edit':'')+'"><table><colgroup><col style="width:11.8%"><col style="width:7.9%"><col style="width:7.9%"><col style="width:7.9%"><col style="width:7.9%"><col style="width:11.3%"><col style="width:5.2%"><col style="width:6.5%"><col style="width:8.2%"><col style="width:12.7%"><col style="width:12.7%"></colgroup><tbody>'+rows.join('')+'</tbody></table><footer>'+CODE+' ('+REV+')</footer></article>';
+  let body;
+  if(it.metal){
+   // 금속: 원소(최대 3개)별 검정곡선을 옆으로 나란히, 그 아래 QA/QC
+   const els=form.elements,n=els.length,marks=['①','②','③'],rest=n===1?7:n===2?3:0,wide=e=>e===1?2:1;
+   const names=['BK','STD1','STD2','STD3','STD4','STD5'];
+   const line=(cells,first)=>[...cells,...(first&&rest?[td('',{c:rest,r:9})]:[])];
+   body=[
+    h(7.3,[th('검정곡선',{r:6}),...line(els.flatMap((_,e)=>[td(F('elements.'+e+'.label','원소 '+(e+1)),{k:'c h'}),th('농도'),th(L.signal||'Int.(c/s)',{c:wide(e)})]),true)]),
+    ...names.map((name,k)=>h(7.3,[...(k===5?[th('정량방법')]:[]),...els.flatMap((_,e)=>[th(name),td(F('elements.'+e+'.rows.'+k+'.conc',name+' 농도'),{k:'c'}),td(F('elements.'+e+'.rows.'+k+'.area',name+' Int.'),{c:wide(e),k:'c'})])])),
+    h(7.3,[th('External standard\ncalibration\n(절대검정곡선법)',{r:2,k:'small'}),...els.flatMap((_,e)=>[th('1차 검정곡선식'),td(F('elements.'+e+'.equation','1차 검정곡선식'),{c:1+wide(e),k:'c'})])]),
+    h(7.3,els.flatMap((_,e)=>[th('R2'),td(F('elements.'+e+'.r2','R2'),{c:1+wide(e),k:'c'})])),
+    h(7.3,[th('QA/QC',{r:n+3}),th('* 검량선 검증\n(지시값\n10% 이내)',{r:n+3}),th('확인항목'),th('ICV\n(µg/mL)'),th('CCV\n(µg/mL)'),td('',{r:n+3}),th('* 방법바탕시료\n(MBK)검증\n(방법검출한계이하)',{c:2,r:n+3}),th('확인항목'),th(L.mdl_a||'방법검출한계\n(mg/Sm3)'),th(L.mdl_b||'방법검출한계\n(µg/mL)')]),
+    h(7.3,[th('지시값'),td(F('qc.icv_ref','ICV 지시값'),{k:'c'}),td(F('qc.ccv_ref','CCV 지시값'),{k:'c'}),th('지시값'),td(F('qc.mdl_mg','방법검출한계 mg/Sm3'),{k:'c'}),td(F('qc.mdl_ug','방법검출한계 µg/mL'),{k:'c'})]),
+    ...els.map((el,e)=>{const name='실측값'+marks[e]+'\n('+(symbolOf(el.label)||'원소')+')';return h(7.3,[th(name),td(F('elements.'+e+'.icv','ICV 실측값'),{k:'c'}),td(F('elements.'+e+'.ccv','CCV 실측값'),{k:'c'}),th(name),td(F('elements.'+e+'.mbk_mg','MBK 실측값 mg/Sm3'),{k:'c'}),td(F('elements.'+e+'.mbk','MBK 실측값 µg/mL'),{k:'c'})]);}),
+    h(7.3,[th('적합여부'),td(F('qc.verdict','검량선 검증 적합여부'),{c:2,k:'c'}),th('적합여부'),td(F('qc.mbk_verdict','MBK 적합여부'),{c:2,k:'c'})]),
+    h(tall(Math.min(Number(R.note)||5,n>=3?4:n===2?5:7),5),[th('비고'),td(F('note','비고'),{c:10,k:'top'})])
+   ];
+  }else{
+   const qc=[
+    h(7.3,[th('정량방법'),th('검량선 검증\n(지시값\n10% 이내)',{r:4}),th('확인항목'),th(L.icv||'ICV\n(µg/mL)'),th(L.ccv||''),th('QA/QC',{r:4}),th('방법바탕시료\n(MBK)검증\n(방법검출한계\n이하)',{c:2,r:4}),th('확인항목'),th(L.mdl_a||'방법검출한계\n(ppm)'),th(L.mdl_b||'방법검출한계\n(µg/mL)')]),
+    h(7.3,[th('External standard\ncalibration\n(절대검정곡선법)',{r:3,k:'small'}),th('지시값'),td(F('qc.icv_ref','ICV 지시값'),{k:'c'}),td(F('qc.ccv_ref','CCV 지시값'),{k:'c'}),th('지시값'),td(F('qc.mdl_ppm','방법검출한계 ppm'),{k:'c'}),td(F('qc.mdl_ugml','방법검출한계'),{k:'c'})]),
+    h(7.3,[th('실측값'),td(F('qc.icv','ICV 실측값'),{k:'c'}),td(F('qc.ccv','CCV 실측값'),{k:'c'}),th('실측값'),td(F('qc.mbk_ppm','MBK 실측값 ppm'),{k:'c'}),td(F('qc.mbk','MBK 실측값'),{k:'c'})]),
+    h(7.3,[th('적합여부'),td(F('qc.verdict','검량선 검증 적합여부'),{c:2,k:'c'}),th('적합여부'),td(F('qc.mbk_verdict','MBK 적합여부'),{c:2,k:'c'})])
+   ];
+   const reagent=i=>[td(String(i+1),{k:'c'}),td(F('reagents.'+i+'.name','시약명 '+(i+1)),{c:3,k:'c'}),td(F('reagents.'+i+'.amount','사용량 '+(i+1)),{k:'c'})];
+   const reagentHead=[th(L.reagent||'사용시약',{r:cfg.rt?7:8}),th('No.'),th('시약명',{c:3}),th('사용량(mL)')];
+   const std=i=>[th('STD'+(i+1)),td(F('curve.rows.'+i+'.conc','STD'+(i+1)+' 농도'),{k:'c'}),td(F('curve.rows.'+i+'.area','STD'+(i+1)+' 값'),{k:'c'})];
+   const top=[th('검정곡선',{r:8}),td(F('curve.label','검정곡선 성분'),{k:'c h'}),th(L.conc||'농도 (µg/mL)'),th(L.signal||'peak area'),td('',{r:8})];
+   // Ret. Time 줄이 있는 양식(IC·GC)은 그 아래부터 시약 6줄, 없는 양식은 첫 줄부터 시약 7줄
+   const curve=cfg.rt?[
+    h(7.3,[...top,th('Ret. Time (min)'),td(F('curve.rt','Ret. Time'),{c:5,k:'c'})]),
+    ...[0,1,2,3,4].map(i=>h(7.3,[...std(i),...(i===0?reagentHead:reagent(i-1))])),
+    h(7.3,[th('1차 검정곡선식'),td(F('curve.equation','1차 검정곡선식'),{c:2,k:'c'}),...reagent(4)]),
+    h(7.3,[th('R2'),td(F('curve.r2','R2'),{c:2,k:'c'}),...reagent(5)])
+   ]:[
+    h(7.3,[...top,...reagentHead]),
+    ...[0,1,2,3,4].map(i=>h(7.3,[...std(i),...reagent(i)])),
+    h(7.3,[th('1차 검정곡선식'),td(F('curve.equation','1차 검정곡선식'),{c:2,k:'c'}),...reagent(5)]),
+    h(7.3,[th('R2'),td(F('curve.r2','R2'),{c:2,k:'c'}),...reagent(6)])
+   ];
+   body=[...qc,...curve,h(tall(R.note,5),[th('비고'),td(F('note','비고'),{c:10,k:'top'})])];
+  }
+  return '<article class="tj-sheet'+(edit?' edit':'')+'"><table><colgroup><col style="width:11.8%"><col style="width:7.9%"><col style="width:7.9%"><col style="width:7.9%"><col style="width:7.9%"><col style="width:11.3%"><col style="width:5.2%"><col style="width:6.5%"><col style="width:8.2%"><col style="width:12.7%"><col style="width:12.7%"></colgroup><tbody>'+head.join('')+body.join('')+'</tbody></table><footer>'+CODE+' ('+REV+')</footer></article>';
  }
 
  // ── 화면
@@ -232,6 +291,7 @@
    if((b=hit('[data-tj-month]'))){if(!discard())return;clear();state.month=Number(b.dataset.tjMonth);const first=monthRows().at(-1);if(first)load(first);render();return;}
    if((b=hit('[data-tj-record]'))){if(b.dataset.tjRecord===state.currentId||!discard())return;const row=state.rows.find(r=>r.id===b.dataset.tjRecord);if(row){load(row);render();}return;}
    if((b=hit('[data-tj-item]'))){if(ITEMS[b.dataset.tjItem]?.ready===false){const w=pending(b.dataset.tjItem);return message(ITEMS[b.dataset.tjItem].short+' 양식은 다음 단계에서 추가됩니다.'+(w.length?' 대기 중인 시료: '+w.map(x=>x.receipt_no).join(', '):''));}if(b.dataset.tjItem===state.item||!discard())return;clear();state.item=b.dataset.tjItem;const last=monthRows().at(-1);if(last)load(last);render();return;}
+   if((b=hit('[data-tj-element]')))return changeElements(b.dataset.tjElement);
    if(hit('[data-tj-new]'))return newRecord();
    if(hit('[data-tj-save]'))return run(save)();if(hit('[data-tj-delete]'))return run(remove)();
    if((b=hit('[data-tj-scope]'))){state.scope=b.dataset.tjScope;renderBars();return;}
@@ -241,14 +301,24 @@
   });
   pane.addEventListener('change',event=>{const t=event.target;if(t.matches('[data-tj-pin]')){event.preventDefault();run(()=>pin(t.dataset.tjPin))();return;}if(t.id==='qpfTjYear'){if(!discard()){t.value=String(state.year);return;}clear();state.year=Number(t.value);const last=monthRows().at(-1);if(last)load(last);render();}});
   pane.addEventListener('input',event=>{const t=event.target,path=t.dataset?.f;if(!path||!state.form||state.busy)return;
-   let value=t.value;if(AUTO_KEYS.includes(path)&&text(value)===text(auto(state.form,state.item)[path]))value='';
-   set(state.form,path,value);state.dirty=true;if(AUTO_KEYS.includes(path))t.classList.toggle('manual',!!text(value));
+   const AK=autoKeys(state.form,state.item);let value=t.value;if(AK.includes(path)&&text(value)===text(auto(state.form,state.item)[path]))value='';
+   set(state.form,path,value);state.dirty=true;if(AK.includes(path))t.classList.toggle('manual',!!text(value));
    refreshAuto(t);const s=$('qpfTjDirty');if(s)s.textContent='저장하지 않은 변경사항';});
-  pane.addEventListener('focusout',event=>{const t=event.target,path=t.dataset?.f;if(path&&AUTO_KEYS.includes(path)&&state.form&&!text(t.value)){t.value=auto(state.form,state.item)[path]||'';t.classList.remove('manual');}});
+  pane.addEventListener('focusout',event=>{const t=event.target,path=t.dataset?.f;if(path&&state.form&&autoKeys(state.form,state.item).includes(path)&&!text(t.value)){t.value=auto(state.form,state.item)[path]||'';t.classList.remove('manual');}});
   return pane;
  }
+ // 금속: 원소(검정곡선)를 하나 더하거나 뺀다. 표준원액 줄도 함께 늘리고 줄인다.
+ function changeElements(how){
+  const f=state.form;if(!f||!ITEMS[state.item].metal||state.busy)return;
+  if(how==='add'&&f.elements.length<3){const first=f.elements[0],mark=['①','②','③'][f.elements.length];
+   f.elements.push({label:mark+' ',rows:first.rows.map(r=>({conc:r.conc,area:''})),equation:'',r2:'',icv:'',ccv:'',mbk:'',mbk_mg:''});
+   f.std.splice(f.std.length-1,0,{kind:' 표준원액',conc:f.std[0]?.conc||'',maker:f.std[0]?.maker||'',code:'',opened:'-',expiry:''});}
+  else if(how==='remove'&&f.elements.length>1){f.elements.pop();if(f.std.length>2)f.std.splice(f.std.length-2,1);}
+  else return;
+  state.dirty=true;render();message(how==='add'?'원소를 하나 더했습니다. 원소 이름(예: ② Cr (267.716))과 표준원액 줄을 적어 주세요.':'마지막 원소를 뺐습니다.');
+ }
  // 숫자를 넣으면 계산 칸을 바로 다시 채운다(직접 적은 칸과 지금 쓰고 있는 칸은 그대로 둔다).
- function refreshAuto(skip){const a=auto(state.form,state.item);for(const path of AUTO_KEYS){const el=$('qpfTjEditor')?.querySelector('[data-f="'+path+'"]');if(!el||el===skip)continue;if(!text(get(state.form,path))){el.value=a[path]||'';}el.placeholder=a[path]||'';}}
+ function refreshAuto(skip){const a=auto(state.form,state.item);for(const path of autoKeys(state.form,state.item)){const el=$('qpfTjEditor')?.querySelector('[data-f="'+path+'"]');if(!el||el===skip)continue;if(!text(get(state.form,path))){el.value=a[path]||'';}el.placeholder=a[path]||'';}}
  function run(fn){return async()=>{try{await fn();}catch(error){state.busy=false;renderBars();message(error?.message||'처리하지 못했습니다.',true);}};}
  function renderBars(){
   const write=can('create'),itemsEl=$('qpfTjItems');if(!itemsEl)return;
@@ -260,7 +330,7 @@
   $('qpfTjRecords').innerHTML='<b>'+state.month+'월 기록부</b><span class="list">'+list.map(r=>{const m=info(r),n=countReceipts(m.form?.receipts);return '<button type="button" class="tj-rec'+(r.id===state.currentId?' on':'')+'" data-tj-record="'+esc(r.id)+'">'+esc(m.test_date.slice(5).replace('-','.'))+(n?' · 접수 '+n+'건':'')+'</button>';}).join('')+(unsaved?'<button type="button" class="tj-rec on" disabled>새 기록부 (저장 전)</button>':'')+(write?'<button type="button" class="tj-rec add" data-tj-new'+(state.busy?' disabled':'')+'>+ 새 기록부</button>':'')+'</span>'+(!list.length&&!unsaved?'<span class="empty">이 달에 작성한 기록부가 없습니다.</span>':'');
   const f=state.form,has=!!f,busy=state.busy?' disabled':'';
   $('qpfTjBar').innerHTML=has?'<b>'+esc(ITEMS[state.item].short)+' · '+esc((f.test_date||'').replace(/-/g,'.')||'시험일자를 골라 주세요')+'</b><small id="qpfTjDirty">'+(state.dirty?'저장하지 않은 변경사항':'')+'</small><span class="sp"></span>'+
-   (can(state.currentId?'update':'create')?'<button type="button" class="qpf-button" data-tj-pick'+busy+'>접수번호 고르기</button><button type="button" class="qpf-button primary" data-tj-save'+busy+'>저장</button>':'')+(can('delete')||!state.currentId?'<button type="button" class="qpf-button danger" data-tj-delete'+busy+'>'+(state.currentId?'삭제':'취소')+'</button>':'')+
+   (can(state.currentId?'update':'create')?(ITEMS[state.item].metal?'<button type="button" class="qpf-button" data-tj-element="add"'+(busy||f.elements.length>=3?' disabled':'')+'>+ 원소</button><button type="button" class="qpf-button" data-tj-element="remove"'+(busy||f.elements.length<=1?' disabled':'')+'>− 원소</button>':'')+'<button type="button" class="qpf-button" data-tj-pick'+busy+'>접수번호 고르기</button><button type="button" class="qpf-button primary" data-tj-save'+busy+'>저장</button>':'')+(can('delete')||!state.currentId?'<button type="button" class="qpf-button danger" data-tj-delete'+busy+'>'+(state.currentId?'삭제':'취소')+'</button>':'')+
    '<span class="tj-seg"><button type="button" class="'+(state.scope==='one'?'on':'')+'" data-tj-scope="one">이 장</button><button type="button" class="'+(state.scope==='month'?'on':'')+'" data-tj-scope="month">'+state.month+'월 전체</button></span><button type="button" class="qpf-button" data-tj-preview'+busy+'>PDF 미리보기</button><button type="button" class="qpf-button" data-tj-pdf'+busy+'>PDF 저장</button>'+(signOf(state.identity)?'<button type="button" class="qpf-button" data-tj-redraw'+busy+'>내 서명 바꾸기</button>':''):'';
   // 결재 서명: 칸마다 [서명하기]와 [서명 고정]. 고정은 본인 서명을 새 기록부에 처음부터 넣는다.
   const editable=has&&can(state.currentId?'update':'create');
@@ -304,17 +374,20 @@
  // 접수번호 칸에서 "(업체명)"만 적힌 줄을 업체명으로 본다. "20260107-01 (1호기)"처럼 번호 뒤에 붙은 괄호는 업체명이 아니다.
  function companiesOf(form){const out=[];for(const line of text(form?.receipts).split(/\n/)){const m=line.trim().match(/^\((.+)\)$/);if(m&&text(m[1])&&!out.includes(text(m[1])))out.push(text(m[1]));}return out;}
  const safeName=v=>text(v).replace(/[\\/:*?"<>|#%\r\n\t]+/g,' ').replace(/\s+/g,' ').trim();
- // PDF 파일명: 시험기록부_업체명_시험항목 (업체가 여러 곳이면 "첫 업체 외 N곳", 한 달 전체는 "YYYY년 M월 전체")
+ // PDF 파일명: 시험기록부_업체명_시험항목_접수번호 (업체가 여러 곳이면 "첫 업체 외 N곳", 한 달 전체는 "YYYY년 M월 전체")
  function fileName(){
   const item=ITEMS[state.item].short;
   if(state.scope==='month')return '시험기록부_'+state.year+'년 '+state.month+'월 전체_'+item+'.pdf';
   const names=companiesOf(state.form),who=names.length?safeName(names[0])+(names.length>1?' 외 '+(names.length-1)+'곳':''):'업체명 미입력';
-  return '시험기록부_'+who+'_'+item+'.pdf';
+  const numbers=(text(state.form?.receipts).match(/\d{8}-\d{2}(?:\s*[,~]\s*\d{2}(?!\d))*/g)||[]).map(t=>t.replace(/\s/g,'')),tail=numbers.length?'_'+safeName(numbers.slice(0,3).join(', ')+(numbers.length>3?' 외':'')):'';
+  return '시험기록부_'+who+'_'+item+tail+'.pdf';
  }
  function preview(){
   const list=targets(),popup=window.open('about:blank','_blank');if(!popup)throw Error('브라우저에서 팝업을 허용해 주세요.');
-  popup.document.open();popup.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><base href="'+esc(new URL('.',document.baseURI).href)+'"><title>'+esc(fileName().replace(/\.pdf$/,''))+'</title><style>'+styles()+'</style></head><body class="tj-print"><nav class="tj-print-tools"><b>'+list.length+'장</b><button onclick="window.print()">인쇄 · PDF로 저장</button></nav>'+list.map(x=>'<div class="tj-page">'+sheet(x.form,x.signs,x.item,false)+'</div>').join('')+'</body></html>');popup.document.close();
+  popup.document.open();popup.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><base href="'+esc(new URL('.',document.baseURI).href)+'"><title>'+esc(fileName().replace(/\.pdf$/,''))+'</title><style>'+styles()+'</style></head><body class="tj-print"><nav class="tj-print-tools"><b>'+list.length+'장</b><button onclick="window.print()">인쇄 · PDF로 저장</button></nav>'+list.map(x=>'<div class="tj-page">'+sheet(x.form,x.signs,x.item,false)+'</div>').join('')+'<script>('+fitPages.toString()+')(document);<\/script></body></html>');popup.document.close();
  }
+ // 내용이 길어 A4 한 장을 넘는 장은 그 장만 비율대로 줄여 한 장에 맞춘다(인쇄·PDF 전용).
+ function fitPages(root){root.querySelectorAll('.tj-page').forEach(function(page){var art=page.querySelector('article');if(!art)return;art.style.zoom='';var cs=getComputedStyle(page),room=297*96/25.4-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom)-1;if(art.offsetHeight>room)art.style.zoom=(room/art.offsetHeight).toFixed(4);});}
  let deps;
  function tools(){
   const once=(name,ready)=>ready()?Promise.resolve():new Promise((resolve,reject)=>{const el=document.createElement('script');el.src=new URL('vendor/'+name,document.baseURI).href;el.onload=()=>ready()?resolve():reject(Error('PDF 기능을 불러오지 못했습니다.'));el.onerror=()=>reject(Error('PDF 기능을 불러오지 못했습니다. 연결을 확인해 주세요.'));document.head.append(el);});
@@ -324,7 +397,9 @@
   await tools();const host=document.createElement('div');host.className='tj-render';host.innerHTML=list.map(x=>'<div class="tj-page">'+sheet(x.form,x.signs,x.item,false)+'</div>').join('');document.body.append(host);
   try{await Promise.all([...host.querySelectorAll('img')].map(img=>img.complete?null:new Promise(done=>{img.onload=img.onerror=done;})));
    const doc=await window.PDFLib.PDFDocument.create(),W=595.28,H=841.89;
-   for(const page of host.querySelectorAll('.tj-page')){const canvas=await window.html2canvas(page,{scale:2,backgroundColor:'#fff',logging:false,useCORS:true});const png=await doc.embedPng(canvas.toDataURL('image/png'));doc.addPage([W,H]).drawImage(png,{x:0,y:0,width:W,height:H});}
+   for(const page of host.querySelectorAll('.tj-page')){const canvas=await window.html2canvas(page,{scale:2,backgroundColor:'#fff',logging:false,useCORS:true});const png=await doc.embedPng(canvas.toDataURL('image/png'));
+    // 한 장을 넘는 긴 양식은 비율을 지킨 채 A4 높이에 맞춰 줄인다.
+    const tall=canvas.height/canvas.width>H/W,w=tall?H*canvas.width/canvas.height:W,hh=tall?H:W*canvas.height/canvas.width;doc.addPage([W,H]).drawImage(png,{x:(W-w)/2,y:H-hh,width:w,height:hh});}
    return await doc.save();
   }finally{host.remove();}
  }
