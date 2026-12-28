@@ -271,18 +271,28 @@
   editor.innerHTML=state.form?'<div class="tj-page">'+sheet(state.form,state.signs,state.item,true)+'</div>':'<div class="tj-empty">'+(monthRows().length?'위에서 기록부를 골라 주세요.':'[+ 새 기록부]를 눌러 시작하세요. 지난 장이 있으면 내용을 이어받습니다.')+'</div>';}
 
  // ── 시료분석(자료실)에서 접수번호 고르기: 읽기만 한다.
+ // 접수번호 고르기: 체크한 것이 곧 접수번호 칸의 내용이다(덧붙이지 않고 다시 쓴다 → 같은 번호·업체명이 쌓이지 않는다).
  async function pickReceipts(){
   if(!state.form)return;const api=context(state.identity),end=validDate(state.form.test_date)?state.form.test_date:today(),start=new Date(Date.parse(end+'T00:00:00Z')-30*86400000).toISOString().slice(0,10),want=ITEMS[state.item].short;
   message('최근 30일 시료채취기록을 찾는 중…');
   const r=await api.from('dreampoen_repository').select('receipt_no,measure_date,company_name,facility_name,hidden,gas:measurement_data->data->gasRows,metals:measurement_data->data->metalItems').gte('measure_date',start).lte('measure_date',end).order('receipt_no',{ascending:true}).limit(1000);if(r.error)throw r.error;
   const rows=(r.data||[]).filter(x=>x.hidden!==true&&x.measure_date>=start&&x.measure_date<=end&&sampled(x,state.item));
   message(rows.length?'':'최근 30일 안에 '+want+' 시료가 없습니다. 접수번호를 직접 적어 주세요.',!rows.length);if(!rows.length)return;
+  const current=new Set(expandReceipts(state.form.receipts)),elsewhere=new Set();
+  for(const row of itemRows())if(row.id!==state.currentId)for(const no of expandReceipts(info(row).form?.receipts))elsewhere.add(no);
   const picked=await new Promise(resolve=>{let d=$('qpfTjPick');d?.remove();d=document.createElement('dialog');d.id='qpfTjPick';
-   d.innerHTML='<form method="dialog"><h3>'+esc(want)+' 시료 고르기</h3><p>'+esc(start)+' ~ '+esc(end)+' 시료채취기록입니다.</p><div class="list">'+rows.map((x,i)=>'<label><input type="checkbox" value="'+i+'"><b>'+esc(x.receipt_no)+'</b><span>'+esc(x.company_name)+' · '+esc(x.facility_name)+'</span></label>').join('')+'</div><div class="foot"><button type="button" data-cancel>취소</button><button type="button" class="primary" data-ok>넣기</button></div></form>';
+   // 같은 업체의 시료(예: 1·2·3호기)는 검량선을 함께 쓰는 일이 많아, 업체 이름을 누르면 한 번에 고른다.
+   const groups=new Map();rows.forEach((x,i)=>{const key=text(x.company_name)||'(업체명 없음)';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(i);});
+   d.innerHTML='<form method="dialog"><h3>'+esc(want)+' 시료 고르기</h3><p>'+esc(start)+' ~ '+esc(end)+' 시료채취기록입니다. <b>체크한 것만</b> 접수번호 칸에 들어갑니다. 여러 건을 함께 고를 수 있고, 업체 이름을 체크하면 그 업체 시료가 모두 선택됩니다. 칸에 손으로 적은 호기 표시는 다시 적어 주세요.</p><div class="list">'+[...groups].map(([company,list],g)=>'<div class="grp"><label class="all"><input type="checkbox" data-group="'+g+'"><b>'+esc(company)+'</b><span>'+list.length+'건 모두</span></label>'+list.map(i=>{const x=rows[i];return '<label class="one"><input type="checkbox" value="'+i+'" data-of="'+g+'"'+(current.has(text(x.receipt_no))?' checked':'')+'><b>'+esc(x.receipt_no)+'</b><span>'+esc(x.facility_name)+'</span>'+(elsewhere.has(text(x.receipt_no))?'<em>다른 일지에 있음</em>':'')+'</label>';}).join('')+'</div>').join('')+'</div><div class="foot"><small data-count></small><button type="button" data-cancel>취소</button><button type="button" class="primary" data-ok>이대로 넣기</button></div></form>';
+   const sync=()=>{d.querySelectorAll('[data-group]').forEach(head=>{const kids=[...d.querySelectorAll('[data-of="'+head.dataset.group+'"]')],on=kids.filter(k=>k.checked).length;head.checked=on===kids.length;head.indeterminate=on>0&&on<kids.length;});d.querySelector('[data-count]').textContent=d.querySelectorAll('input[value]:checked').length+'건 선택';};
+   d.addEventListener('change',e=>{const t=e.target;if(t.dataset.group!==undefined)d.querySelectorAll('[data-of="'+t.dataset.group+'"]').forEach(k=>{k.checked=t.checked;});sync();});
    document.body.append(d);const done=v=>{d.close();d.remove();resolve(v);};d.querySelector('[data-cancel]').onclick=()=>done(null);d.addEventListener('cancel',e=>{e.preventDefault();done(null);});
-   d.querySelector('[data-ok]').onclick=()=>done([...d.querySelectorAll('input:checked')].map(i=>rows[Number(i.value)]));d.showModal();});
-  if(!picked||!picked.length)return;
-  state.form.receipts=(text(state.form.receipts)?state.form.receipts.replace(/\s+$/,'')+'\n':'')+compose(picked);state.dirty=true;render();message('접수번호를 넣었습니다. 호기 표시 등은 칸에서 바로 고쳐 주세요.');
+   d.querySelector('[data-ok]').onclick=()=>done([...d.querySelectorAll('input[value]:checked')].map(i=>rows[Number(i.value)]));sync();d.showModal();});
+  if(!picked)return message('');
+  // 목록에 없는 접수번호(30일보다 앞선 것 등)를 손으로 적어 둔 경우에는 그대로 남긴다.
+  const listed=new Set(rows.map(x=>text(x.receipt_no))),kept=[...current].filter(no=>!listed.has(no));
+  state.form.receipts=[picked.length?compose(picked):'',...kept].filter(Boolean).join('\n');state.dirty=true;render();
+  message('접수번호 '+(picked.length+kept.length)+'건으로 맞췄습니다. 호기 표시 등은 칸에서 바로 적어 주세요.');
  }
 
  // ── PDF: 미리보기(인쇄 창)와 파일 저장. 범위는 "이 장" 또는 "이 달 전체".
@@ -291,7 +301,16 @@
   if(!state.form)throw Error('기록부를 먼저 골라 주세요.');return [{form:state.form,signs:state.signs,item:state.item}];
  }
  function styles(){return Array.from(document.styleSheets).map(s=>{try{const css=Array.from(s.cssRules).map(r=>r.cssText).join('\n');return /\.tj-sheet/.test(css)?css:'';}catch{return '';}}).filter(Boolean).join('\n');}
- function fileName(){const f=state.form;return '시험기록부_'+ITEMS[state.item].short+'_'+(state.scope==='month'?state.year+'-'+String(state.month).padStart(2,'0'):(f?.test_date||today()))+'.pdf';}
+ // 접수번호 칸에서 "(업체명)"만 적힌 줄을 업체명으로 본다. "20260107-01 (1호기)"처럼 번호 뒤에 붙은 괄호는 업체명이 아니다.
+ function companiesOf(form){const out=[];for(const line of text(form?.receipts).split(/\n/)){const m=line.trim().match(/^\((.+)\)$/);if(m&&text(m[1])&&!out.includes(text(m[1])))out.push(text(m[1]));}return out;}
+ const safeName=v=>text(v).replace(/[\\/:*?"<>|#%\r\n\t]+/g,' ').replace(/\s+/g,' ').trim();
+ // PDF 파일명: 시험기록부_업체명_시험항목 (업체가 여러 곳이면 "첫 업체 외 N곳", 한 달 전체는 "YYYY년 M월 전체")
+ function fileName(){
+  const item=ITEMS[state.item].short;
+  if(state.scope==='month')return '시험기록부_'+state.year+'년 '+state.month+'월 전체_'+item+'.pdf';
+  const names=companiesOf(state.form),who=names.length?safeName(names[0])+(names.length>1?' 외 '+(names.length-1)+'곳':''):'업체명 미입력';
+  return '시험기록부_'+who+'_'+item+'.pdf';
+ }
  function preview(){
   const list=targets(),popup=window.open('about:blank','_blank');if(!popup)throw Error('브라우저에서 팝업을 허용해 주세요.');
   popup.document.open();popup.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><base href="'+esc(new URL('.',document.baseURI).href)+'"><title>'+esc(fileName().replace(/\.pdf$/,''))+'</title><style>'+styles()+'</style></head><body class="tj-print"><nav class="tj-print-tools"><b>'+list.length+'장</b><button onclick="window.print()">인쇄 · PDF로 저장</button></nav>'+list.map(x=>'<div class="tj-page">'+sheet(x.form,x.signs,x.item,false)+'</div>').join('')+'</body></html>');popup.document.close();
@@ -328,5 +347,5 @@
  window.addEventListener('beforeunload',e=>{if(state.active&&(state.dirty||state.busy)){e.preventDefault();e.returnValue='';}});
  document.addEventListener('df:menu-permissions-changed',event=>{if(user()?.id!==state.identity||event.detail?.signedOut||(event.detail?.status==='ready'&&!can('view'))){state.rows=[];clear();close();}});
  const navigation={capture(){return {item:state.item,year:state.year,month:state.month,currentId:state.currentId};},canLeave(){return !state.busy&&!state.dirty;},restore(value){ensure();Object.assign(state,{item:value?.item||'hcl',year:value?.year||state.year,month:value?.month||state.month});state.active=true;state.identity=user()?.id;state.busy=false;clear();$('qpfTjPane').hidden=false;window.DF_QPF_FORMS.state.view=VIEW;header();render();run(async()=>{await reload();const row=state.rows.find(r=>r.id===value?.currentId)||monthRows().at(-1);if(row)load(row);render();})();}};
- window.DF_QPF_TEST_JOURNAL={open,close,confirmDiscard:discard,state,navigation,_model:{regression,auto,normalize,ITEMS,sheet,pdfBytes,info,countReceipts,expandReceipts,compose,pending}};
+ window.DF_QPF_TEST_JOURNAL={open,close,confirmDiscard:discard,state,navigation,_model:{regression,auto,normalize,ITEMS,sheet,pdfBytes,info,countReceipts,expandReceipts,compose,pending,companiesOf,fileName}};
 })();
