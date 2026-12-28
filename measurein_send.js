@@ -1,4 +1,5 @@
 /* v120.53 · 측정인(환경측정분석 정보관리시스템)으로 보내기
+   v121.00 · 성적서 작성 화면의 보내기 창에 [시료채취] 탭 추가: 같은 접수번호의 저장된 시료채취기록을 읽어 같은 값으로 보낸다.
    - 시료채취기록지: 시료채취/측정정보 값을 모아 크롬 확장 프로그램으로 넘긴다.
    - 성적서 작성 화면: 측정분석결과 값을 모아 넘긴다.
    - 이 파일은 값을 읽기만 한다. 기록·성적서·여지대장 등 기존 저장 자료는 바꾸지 않는다.
@@ -62,7 +63,11 @@
  async function samplePayload(){
   if(typeof collect!=='function'||typeof calcCore!=='function')throw Error('시료채취기록지 화면에서만 보낼 수 있습니다.');
   if(typeof recalc==='function')recalc();
-  const o=collect(),f=o.fields||{},c=calcCore(),at=id=>text(document.getElementById(id)?.textContent);
+  return buildSample(collect(),calcCore());
+ }
+ // o: 기록지 값(화면에서 모은 값 또는 저장된 기록), c: 그 값으로 계산한 결과
+ async function buildSample(o,c){
+  const f=o.fields||{};
   const receiptNo=text(f.receiptNo);if(!receiptNo)throw Error('접수번호가 없습니다. 접수번호를 입력한 뒤 보내 주세요.');
   const date=isoDate(f.measureDate);
   // 항목별로는 채취 시작·종료 시간만 보낸다. (시료채취량·흡인속도는 측정인에서 입력하지 않는 칸)
@@ -87,6 +92,19 @@
     gas:{basisO2:text(f.stdO2),o2:Number.isFinite(c.o2)?fixed(c.o2,1):'',flowBefore:Number.isFinite(c.flow)?fixed(c.flow,1):'',flowAfter:c.oxygenCorrection&&Number.isFinite(c.correctedFlow)?fixed(c.correctedFlow,1):'',
      moisture:Number.isFinite(c.moist)?fixed(c.moist,1):'',temp:Number.isFinite(c.avgs?.temp)?fixed(c.avgs.temp,1):'',velocity:Number.isFinite(c.velocity)?fixed(c.velocity,2):''},
     items,operation:operation.rows,operationNote:operation.note,operationFile:operation.file||''}};
+ }
+ // 저장된 시료채취기록(같은 접수번호)을 서버에서 읽어, 시료채취 화면과 같은 계산식으로 값을 만든다. 읽기만 한다.
+ async function savedSamplePayload(receiptNo){
+  const no=text(receiptNo);if(!no)throw Error('접수번호가 없습니다.');
+  const db=typeof dfSupabase!=='undefined'?dfSupabase:null;if(!db)throw Error('온라인 DB에 연결되어 있지 않아 시료채취기록을 읽지 못했습니다.');
+  const r=await db.from('dreampoen_repository').select('receipt_no,hidden,measurement_data').eq('receipt_no',no).maybeSingle();
+  if(r.error)throw Error('시료채취기록을 읽지 못했습니다: '+text(r.error.message||r.error));
+  const saved=r.data?.measurement_data,record=saved?.data,gone=r.data?.hidden===true||[saved?.deleted,saved?._deleted].some(v=>/^(true|t|1|yes)$/i.test(text(v)));
+  if(!record?.fields||gone)throw Error('접수번호 '+no+'의 저장된 시료채취기록을 찾지 못했습니다.');
+  const metrics=window.DF_SAMPLE_STACK_METRICS?.fromSaved?.(record)?.metrics;
+  if(!metrics)throw Error('시료채취기록의 계산값을 만들지 못했습니다. 시료채취 화면에서 보내 주세요.');
+  if(!text(record.fields.receiptNo))record.fields.receiptNo=no;
+  return buildSample(record,metrics);
  }
  function sampleRows(p){
   const s=p.sample,w=s.weather,g=s.gas,join=list=>list.filter(Boolean).join(' · '),need=(v,label)=>v?v:{missing:label+' 없음'};
@@ -172,34 +190,50 @@
 #dfMeasureinDialog button.primary{background:#1d4b78;border-color:#1d4b78;color:#fff}
 #dfMeasureinDialog button:disabled{opacity:.5;cursor:default}
 #dfMeasureinDialog button:focus-visible{outline:2px solid #1d4b78;outline-offset:2px}
+#dfMeasureinDialog .tabs{display:flex;gap:6px;padding:10px 20px;border-bottom:1px solid #eef1f5}
+#dfMeasureinDialog .tabs button{height:30px;padding:0 14px;border-radius:999px;font-weight:600;color:#5d6b7a}
+#dfMeasureinDialog .tabs button[aria-selected=true]{background:#e9f0f7;border-color:#1d4b78;color:#1d4b78}
 #btnMeasurein{margin-left:auto}`;
   document.head.append(s);
  }
- function show(title,payload,rows){
+ // tabs: [{label, payload, rows}] 또는 아직 읽는 중이면 {label, loading:true}, 못 읽었으면 {label, failed:'이유'}
+ function show(tabs){
   style();
   let d=document.getElementById('dfMeasureinDialog');
   if(!d){d=document.createElement('dialog');d.id='dfMeasureinDialog';d.setAttribute('aria-labelledby','dfMeasureinTitle');document.body.append(d);d.addEventListener('close',()=>d.remove());}
-  const state={sent:false,busy:false,error:''};
+  for(const tab of tabs)Object.assign(tab,{sent:false,busy:false,error:''});
+  let active=0;
   const draw=()=>{
-   const ready=!!extVersion();
-   d.innerHTML='<header><h3 id="dfMeasureinTitle">'+esc(title)+'</h3><span>'+esc(payload.receiptNo)+(payload.facility?' · '+esc(payload.facility):'')+'</span></header>'+
-    (state.sent?'<p class="note ok">보냈습니다. 측정인 화면의 "드림포이엔 기록" 창에서 [채우기]를 눌러 주세요.</p>':
-     state.error?'<p class="note bad">'+esc(state.error)+'</p>':
-     ready?'':'<p class="note bad">이 브라우저에 "드림포이엔 측정인 도우미" 확장 프로그램이 없습니다. 설치한 뒤 이 화면을 새로고침해 주세요.</p>')+
-    '<div class="body"><table>'+rows.map(([label,value])=>'<tr><th>'+esc(label)+'</th>'+(value&&value.missing?'<td class="missing">'+esc(value.missing)+'</td>':'<td>'+esc(value)+'</td>')+'</tr>').join('')+'</table></div>'+
-    '<footer><small>'+(state.sent?'':'측정인에는 아직 입력되지 않습니다.')+'</small><button type="button" data-close>닫기</button>'+(state.sent?'':'<button type="button" class="primary" data-send'+(ready&&!state.busy?'':' disabled')+'>'+(state.busy?'보내는 중':'보내기')+'</button>')+'</footer>';
+   if(!d.isConnected)return;
+   const tab=tabs[active],ready=!!extVersion(),p=tab.payload,head=tabs.find(t=>t.payload)?.payload;
+   d.innerHTML='<header><h3 id="dfMeasureinTitle">측정인 보내기 · '+esc(tab.label)+'</h3><span>'+esc((p||head)?.receiptNo)+((p||head)?.facility?' · '+esc((p||head).facility):'')+'</span></header>'+
+    (tabs.length>1?'<div class="tabs" role="tablist">'+tabs.map((t,i)=>'<button type="button" role="tab" data-tab="'+i+'" aria-selected="'+(i===active)+'">'+esc(t.label)+(t.sent?' ✓':'')+'</button>').join('')+'</div>':'')+
+    (tab.loading?'<p class="note">저장된 시료채취기록을 읽고 있습니다.</p>':
+     tab.failed?'<p class="note bad">'+esc(tab.failed)+'</p>':
+     tab.sent?'<p class="note ok">보냈습니다. 측정인 화면의 "드림포이엔 기록" 창에서 [채우기]를 눌러 주세요.</p>':
+     tab.error?'<p class="note bad">'+esc(tab.error)+'</p>':
+     ready?(tab.note?'<p class="note">'+esc(tab.note)+'</p>':''):'<p class="note bad">이 브라우저에 "드림포이엔 측정인 도우미" 확장 프로그램이 없습니다. 설치한 뒤 이 화면을 새로고침해 주세요.</p>')+
+    '<div class="body"><table>'+(tab.rows||[]).map(([label,value])=>'<tr><th>'+esc(label)+'</th>'+(value&&value.missing?'<td class="missing">'+esc(value.missing)+'</td>':'<td>'+esc(value)+'</td>')+'</tr>').join('')+'</table></div>'+
+    '<footer><small>'+(tab.sent||!p?'':'측정인에는 아직 입력되지 않습니다.')+'</small><button type="button" data-close>닫기</button>'+(tab.sent||!p?'':'<button type="button" class="primary" data-send'+(ready&&!tab.busy?'':' disabled')+'>'+(tab.busy?'보내는 중':'보내기')+'</button>')+'</footer>';
    d.querySelector('[data-close]').onclick=()=>d.close();
+   d.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{active=Number(b.dataset.tab);draw();d.querySelector('[data-tab="'+active+'"]')?.focus();});
    const send=d.querySelector('[data-send]');
-   if(send)send.onclick=async()=>{state.busy=true;state.error='';draw();try{await push(payload);state.sent=true;}catch(e){state.error=e.message==='NO_EXTENSION'?'확장 프로그램을 찾지 못했습니다. 설치 후 새로고침해 주세요.':e.message;}state.busy=false;draw();};
+   if(send)send.onclick=async()=>{tab.busy=true;tab.error='';draw();try{await push(tab.payload);tab.sent=true;}catch(e){tab.error=e.message==='NO_EXTENSION'?'확장 프로그램을 찾지 못했습니다. 설치 후 새로고침해 주세요.':e.message;}tab.busy=false;draw();};
   };
   draw();if(!d.open)d.showModal();
+  return draw;
  }
- async function openSample(){try{const p=await samplePayload();show('측정인 보내기 · 시료채취',p,sampleRows(p));}catch(e){alert(e.message||'보낼 값을 모으지 못했습니다.');}}
- function openReport(){try{const p=reportPayload();show('측정인 보내기 · 분석결과',p,reportRows(p));}catch(e){alert(e.message||'보낼 값을 모으지 못했습니다.');}}
+ async function openSample(){try{const p=await samplePayload();show([{label:'시료채취',payload:p,rows:sampleRows(p)}]);}catch(e){alert(e.message||'보낼 값을 모으지 못했습니다.');}}
+ // 성적서 작성 화면: 분석결과와, 같은 접수번호의 시료채취 값을 한 창에서 탭으로 보낸다.
+ function openReport(){
+  let p;try{p=reportPayload();}catch(e){alert(e.message||'보낼 값을 모으지 못했습니다.');return;}
+  const sample={label:'시료채취',loading:true},draw=show([{label:'분석결과',payload:p,rows:reportRows(p)},sample]);
+  savedSamplePayload(p.receiptNo).then(s=>Object.assign(sample,{loading:false,payload:s,rows:sampleRows(s),note:'저장된 시료채취기록의 값입니다. 시료채취 화면에서 보내는 것과 같습니다.'}),e=>Object.assign(sample,{loading:false,failed:e.message||'시료채취기록을 읽지 못했습니다.'})).then(draw);
+ }
 
  document.addEventListener('click',e=>{
   if(e.target.closest?.('#btnMeasurein')){e.preventDefault();openSample();}
   else if(e.target.closest?.('#rptEditorMeasurein')){e.preventDefault();openReport();}
  });
- window.DFMeasureinSend={openSample,openReport,samplePayload,reportPayload,operationFromTemplate,_rows:{sampleRows,reportRows}};
+ window.DFMeasureinSend={openSample,openReport,samplePayload,savedSamplePayload,reportPayload,operationFromTemplate,_rows:{sampleRows,reportRows}};
 })();
