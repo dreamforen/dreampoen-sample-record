@@ -717,11 +717,14 @@
       var manager=templateManager(),template=!isReference(form)&&manager&&manager.resolveForm(source,form);
       if(template)manager.applyToForm(form,template,source);
       var resultChanges=syncAnalysisResults(form,source);
+      // v121.06 예전 성적서의 중금속 측정시간(전체 채취시간으로 들어간 것)을 중금속 채취시간으로 바로잡는다.
+      var timeChanges=report&&legacy&&typeof legacy.syncMetalTimes==='function'?legacy.syncMetalTimes(form,source):[];
       state.wizard={userId:ctx.userId,source:source,report:report,form:form,geometry:geometry,geometryError:geometryError,samplingValues:samplingValues,busy:false,applied:new Map(),reviewChanges:false,templateError:!isReference(form)&&form.template_ref&&!template?"저장된 서식과 접수자료의 업체·시설을 확인해주세요.":""};
       if(report){
         companyChanges.forEach(function(path){recordChange(state.wizard,path,getPath(report.form_data,path),getPath(form,path));});
         recordLinkedChanges(state.wizard,geometryChanges,samplingChanges);
         recordResultChanges(state.wizard,resultChanges);
+        timeChanges.forEach(function(change){recordChange(state.wizard,'results.'+change.index+'.time',change.before,change.after,change.item+' 측정시간');});
       }
       renderWizard();
     }catch(error){if(sameScreen())window.alert("성적서를 열지 못했습니다.\n"+(error.message||error));}

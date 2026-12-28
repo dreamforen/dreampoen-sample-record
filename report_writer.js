@@ -322,11 +322,39 @@
     var match=cycles.find(function(row){return canon(row.Item)===canon(item);});
     return clean(match&&match.Limit);
   }
+  // v121.06 중금속 항목은 "중금속 채취시간"을 쓴다(시료채취기록지·측정인 보내기와 같은 기준).
+  //  - 중금속 기록: 입자상 채취시간(fields.particleStart~End)이 곧 중금속 시간
+  //  - 먼지+중금속 기록: 먼지는 fields.particleStart~End, 중금속은 comboMetalStart~End
+  function metalTime(data,item){
+    var fields=data&&data.fields||{},type=data&&data.recordType;
+    if(type!=="metal"&&type!=="combo")return null;
+    var metals=Array.isArray(data.metalItems)&&data.metalItems.length?data.metalItems:(fields.metalAnalyte?[fields.metalAnalyte]:[]),key=canon(item);
+    if(!key||!(metals.some(function(m){return canon(m)===key;})||/^중금속/.test(key)))return null;
+    var start=type==="combo"?data.comboMetalStart:fields.particleStart,end=type==="combo"?data.comboMetalEnd:fields.particleEnd;
+    return clean(start)||clean(end)?{start:start,end:end}:null;
+  }
   function itemTime(row,item){
     var data=sourceData(row)||{},fields=data.fields||{},date=clean(fields.measureDate||row.measure_date);
     if(canon(item)==="먼지")return resultTimeRange(date,fields.particleStart||fields.totalStart,fields.particleEnd||fields.totalEnd);
+    var metal=metalTime(data,item);
+    if(metal)return resultTimeRange(date,metal.start,metal.end);
     var gas=(data.gasRows||[]).find(function(g){return canon(g.item||g.name)===canon(item);});
     return gas?resultTimeRange(date,gas.start,gas.end):resultTimeRange(date,fields.totalStart,fields.totalEnd);
+  }
+  // 예전에 만든 성적서: 중금속 시간이 "전체 채취시간"으로 들어가 있으면 중금속 채취시간으로 바로잡는다.
+  // 직접 고쳐 적은 시간(전체 채취시간과 다른 값)은 건드리지 않는다.
+  function syncMetalTimes(form,source){
+    var data=sourceData(source),changes=[];
+    if(!data||!Array.isArray(form&&form.results))return changes;
+    var fields=data.fields||{},date=clean(fields.measureDate||source.measure_date),whole=resultTimeRange(date,fields.totalStart,fields.totalEnd);
+    if(!whole)return changes;
+    form.results.forEach(function(row,index){
+      var name=resultAnalyte(row&&(row.item||row.name)),metal=metalTime(data,name);
+      if(!metal)return;
+      var next=resultTimeRange(date,metal.start,metal.end);
+      if(next&&next!==whole&&clean(row.time)===whole){changes.push({index:index,item:name,before:row.time,after:next});row.time=next;}
+    });
+    return changes;
   }
   function defaultMethod(item){
     var key=canon(item),rows=state.methods.filter(function(row){return row.active!==false&&(canon(row.item_key)===key||clean(row.item_key)==="*");}).sort(function(a,b){return Number(a.sort_order||0)-Number(b.sort_order||0);});
@@ -1058,7 +1086,7 @@
   }
   function init(){
     loadStoredFilters();
-    window.DF_REPORT_WRITER={currentForMeasurein:function(){var c=state.current;return c&&c.form_data?{form:c.form_data,receiptNo:clean(c.source_receipt_no||c.form_data.receipt_no),company:clean(c.company_name),facility:clean(c.facility_name),dirty:!!c.dirty}:null;},version:VERSION,openReports:openReports,openHalfYear:openHalfYear,health:health,syncAnalysisResults:syncAnalysisResults,availableAnalysisResults:availableAnalysisResults,applyAvailableAnalysisResults:applyAvailableAnalysisResults,additionalAnalysisRows:additionalAnalysisRows,_test:{draftFromSource:draftFromSource,sheetHtml:sheetHtml,analysisResult:analysisResult,stackMetrics:stackMetrics,blankForm:blankForm,resultTimeRange:resultTimeRange}};
+    window.DF_REPORT_WRITER={currentForMeasurein:function(){var c=state.current;return c&&c.form_data?{form:c.form_data,receiptNo:clean(c.source_receipt_no||c.form_data.receipt_no),company:clean(c.company_name),facility:clean(c.facility_name),dirty:!!c.dirty}:null;},version:VERSION,openReports:openReports,openHalfYear:openHalfYear,health:health,syncAnalysisResults:syncAnalysisResults,syncMetalTimes:syncMetalTimes,availableAnalysisResults:availableAnalysisResults,applyAvailableAnalysisResults:applyAvailableAnalysisResults,additionalAnalysisRows:additionalAnalysisRows,_test:{draftFromSource:draftFromSource,sheetHtml:sheetHtml,analysisResult:analysisResult,stackMetrics:stackMetrics,blankForm:blankForm,resultTimeRange:resultTimeRange,itemTime:itemTime}};
     diag("info","성적서작성 모듈 준비 완료","기존 자료 조회 전용 · 별도 작성자료 저장");
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
