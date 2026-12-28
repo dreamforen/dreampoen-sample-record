@@ -648,6 +648,27 @@
 
   function findFile(id){return historyData().files.find(function(file){return String(file.id)===String(id);})||null;}
   var wizardRequest=0;
+  // 성적서를 쓰다가 업체현황을 바로 고치러 간다. 업체정보 창을 닫으면 이 성적서로 돌아온다.
+  function openWizardCompany(w){
+    if(!w||w.busy)return;
+    var jump=window.DF_REPORT_COMPANY_JUMP;if(!jump)return window.alert("업체현황 연결 기능을 불러오지 못했습니다. 새로고침해주세요.");
+    var company=null,facility=null;try{company=findCompany(w.source);facility=reportFacility(w.source);}catch(error){}
+    var ids=function(row){return row?[row.Id,row.OnlineId,row.id,row.legacy_id].map(clean).filter(Boolean):[];};
+    if(!company)return window.alert("업체현황에서 이 성적서의 업체를 찾지 못했습니다. 업체현황에서 직접 확인해주세요.");
+    jump.open({companyIds:ids(company),facilityIds:ids(facility),receipt:sourceReceipt(w.source),label:clean(w.form.requester&&w.form.requester.company||sourceCompany(w.source))});
+  }
+  // 업체현황을 고치고 돌아오면 성적서에 연결된 업체·시설 값(굴뚝 종별 등)을 다시 가져온다. 직접 적은 값은 그대로 둔다.
+  async function refreshWizardCompany(w){
+    if(!w||w.busy)return;
+    try{
+      var ctx=reportReadContext();if(w.userId&&w.userId!==ctx.userId)return;
+      if(!await loadCompanyBasics())return;requireReportContext(ctx);
+      if(state.wizard!==w||w.busy)return;
+      var changes=syncCompanyBasics(w.form,w.source);
+      if(connectionApi().applyFacilityClass(w.form,reportFacility(w.source)))changes.push("request.stack_type");
+      if(changes.length)renderWizard();
+    }catch(error){}
+  }
   async function refreshOpenResults(w){
     if(!w||w.busy)return;
     var prior=w.source;
@@ -939,7 +960,7 @@
     var root=byId("dfMeasurementReportApp"),w=state.wizard;if(!root||!w)return;closeWizardPanel(false);
     var form=ensureArrays(w.form),missing=missingSpecs(form),warnings=wizardWarnings(w,unitIssues(form),onePageIssues(form)),source=w.source,needsSamplers=!form.sampling.samplers.length;
     root.innerHTML=[
-      '<div class="rhx-page rhx-wizard"><header class="rhx-titlebar rhx-editor-head"><div><button type="button" class="rhx-back" id="rhxWizardBack">← ',esc(selectedGroup()&&selectedGroup().name||"업체 폴더"),'</button><h1>성적서 만들기</h1><p>',esc(sourceReceipt(source)),' · ',esc(form.requester.company||sourceCompany(source)),' · ',esc(sourceFacility(source)),'</p></div><div class="rhx-wizard-actions"><button type="button" class="rhx-btn" id="rptEditorMeasurein" title="측정분석결과를 측정인 자동 입력용으로 보냅니다">측정인 보내기</button><button class="rhx-btn" id="rhxSaveDraft">입력값 저장</button><button class="rhx-btn primary strong" id="rhxGenerate">HWPX 생성·저장·다운로드</button></div></header>',
+      '<div class="rhx-page rhx-wizard"><header class="rhx-titlebar rhx-editor-head"><div><button type="button" class="rhx-back" id="rhxWizardBack">← ',esc(selectedGroup()&&selectedGroup().name||"업체 폴더"),'</button><h1>성적서 만들기</h1><p>',esc(sourceReceipt(source)),' · ',esc(form.requester.company||sourceCompany(source)),' · ',esc(sourceFacility(source)),'</p></div><div class="rhx-wizard-actions"><button type="button" class="rhx-btn" id="rhxOpenCompany" title="이 업체의 업체정보(시설 종수 등)를 바로 고치고 돌아옵니다">업체현황 열기</button><button type="button" class="rhx-btn" id="rptEditorMeasurein" title="측정분석결과를 측정인 자동 입력용으로 보냅니다">측정인 보내기</button><button class="rhx-btn" id="rhxSaveDraft">입력값 저장</button><button class="rhx-btn primary strong" id="rhxGenerate">HWPX 생성·저장·다운로드</button></div></header>',
       linkedTemplateHtml(form),
       (!isReference(form)?'<section class="rhx-applied-pane" id="rhxAppliedPane">'+changeSummary(w)+'</section>':''),
       (warnings.length?'<div class="rhx-validation rhx-editor-warnings">'+warnings.map(function(x){return '<span>'+esc(x)+'</span>';}).join("")+'</div>':''),
@@ -990,6 +1011,7 @@
     byId("rhxAddResult").onclick=function(){form.results.push({item:"",unit:"",limit:"",result:"",time:"",method:"",memo:""});renderWizard();};
     root.querySelectorAll("[data-remove-result]").forEach(function(b){b.onclick=function(){form.results.splice(Number(b.dataset.removeResult),1);if(!form.results.length)form.results.push({item:"",unit:"",limit:"",result:"",time:"",method:"",memo:""});renderWizard();};});
     byId("rhxWizardBack").onclick=function(){if(!w.busy)returnToParent(state.selectedCompany);};
+    if(byId("rhxOpenCompany"))byId("rhxOpenCompany").onclick=function(){openWizardCompany(w);};
     byId("rhxSaveDraft").onclick=function(){saveWizard(false);};byId("rhxGenerate").onclick=function(){saveWizard(true);};
     var linked=templateMeta(form).linked;
     ["rhxGenerate","rhxGenerate2"].forEach(function(id){var button=byId(id);if(button){button.disabled=!linked||w.busy;if(!linked)button.title="시설별 기준 양식을 등록한 뒤 생성할 수 있습니다.";}});
@@ -1337,7 +1359,7 @@
   }
 
   function openReports(){if(!canUse()){var root=byId("dfMeasurementReportApp");if(root)root.innerHTML='<div class="rhx-error"><b>드림포이엔 자료실 열람 권한이 필요합니다.</b></div>';return;}
-    if(state.wizard&&(!state.wizard.userId||state.wizard.userId===currentUser()?.id)){render();return refreshOpenResults(state.wizard);}
+    if(state.wizard&&(!state.wizard.userId||state.wizard.userId===currentUser()?.id)){render();refreshWizardCompany(state.wizard);return refreshOpenResults(state.wizard);}
     return loadData(false);
   }
   function health(){return {version:VERSION,ok:!!byId("dfMeasurementReportApp"),sources:state.sources.length,reports:state.reports.length,files:state.files.length};}
