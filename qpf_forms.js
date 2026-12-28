@@ -296,17 +296,19 @@
     }
     var suffix=String(number).padStart(2,"0");
     var baseCode="DFEN-QPF-17-"+suffix;
-    var revision=number===4?" (01)":"";
+    var revision=number===4||number===3?" (01)":"";
     var code=baseCode+revision;
-    var title=number===4?"시료접수 및 성적서 발송대장":"양식명 등록 예정";
-    return {
+    var title=number===4?"시료접수 및 성적서 발송대장":number===3?"시험기록부":"양식명 등록 예정";
+    var entry={
       number:number,
       code:code,
       displayName:code+" "+title,
       title:title,
-      available:number===4,
+      available:number===4||number===3,
       updatedAt:""
     };
+    if(number===3)entry.kind="test-journal"; // v121.02 DFEN-QPF-17-03 시험기록부 웹 양식
+    return entry;
   }
   function qualityDocuments(){
     var metadata={};
@@ -529,6 +531,7 @@
     if(window.DF_QIF_0101&&typeof window.DF_QIF_0101.close==="function")window.DF_QIF_0101.close({silent:true});
     if(window.DF_QIF_0102&&typeof window.DF_QIF_0102.close==="function")window.DF_QIF_0102.close({silent:true});
     window.DF_QPF_PLEDGE?.close();
+    window.DF_QPF_TEST_JOURNAL?.close();
     window.DF_QPF_CHANGE?.close();
     window.DF_QPF_EQUIPMENT?.close();
     window.DF_EQ_LEDGER?.close();
@@ -565,6 +568,7 @@
     if(state.view==="qpf-equipment"){if(!window.DF_QPF_EQUIPMENT?.confirmDiscard())return;openFolderList();return;}
     if(state.view==="qpf-change"){if(!window.DF_QPF_CHANGE?.confirmDiscard())return;openFolderList();return;}
     if(state.view==="qpf-pledge"){if(!window.DF_QPF_PLEDGE?.confirmDiscard())return;openFolderList();return;}
+    if(state.view==="qpf-test-journal"){if(!window.DF_QPF_TEST_JOURNAL?.confirmDiscard())return;openFolderList();return;}
     if(state.view==="qif-qualification"){
       if(window.DF_QIF_0101&&typeof window.DF_QIF_0101.confirmDiscard==="function"&&!window.DF_QIF_0101.confirmDiscard())return;
       if(window.DF_QIF_0101&&typeof window.DF_QIF_0101.close==="function")window.DF_QIF_0101.close({silent:true});
@@ -1631,6 +1635,7 @@
         return;
       }
       if(targetDoc?.kind==="inspection-report"){if(window.DF_QPF_INSPECTION)window.DF_QPF_INSPECTION.open();else window.alert("검수보고서 모듈을 불러오지 못했습니다. 새로고침해주세요.");return;}
+      if(targetDoc?.kind==="test-journal"){if(window.DF_QPF_TEST_JOURNAL)window.DF_QPF_TEST_JOURNAL.open();else window.alert("시험기록부 모듈을 불러오지 못했습니다. 새로고침해주세요.");return;}
       if(targetDoc?.kind==="equipment-ledger"){window.DF_EQ_LEDGER?.open();return;}
       if(targetDoc?.kind==="equipment"){window.DF_QPF_EQUIPMENT?.open();return;}
       if(targetDoc?.kind==="change"){window.DF_QPF_CHANGE?.open();return;}
@@ -1807,7 +1812,7 @@
     if(side)side.textContent="ONLINE "+VERSION+" · QPF WEB FORMS";
     if(footer)footer.textContent=VERSION;
   }
-  function historySub(){return ({'qpf-inspection':window.DF_QPF_INSPECTION,'qpf-standard-materials':window.DF_STANDARD_MATERIALS,'qif-qualification':window.DF_QIF_0101,'qif-certificate':window.DF_QIF_0102,'qpf-pledge':window.DF_QPF_PLEDGE,'qpf-change':window.DF_QPF_CHANGE,'qpf-equipment':window.DF_QPF_EQUIPMENT,'qpf-equipment-ledger':window.DF_EQ_LEDGER,'qi-calibration':window.DF_QI_CALIBRATION,'qpf-assignment':window.DF_QPF_ASSIGNMENT})[state.view];}
+  function historySub(){return ({'qpf-inspection':window.DF_QPF_INSPECTION,'qpf-standard-materials':window.DF_STANDARD_MATERIALS,'qif-qualification':window.DF_QIF_0101,'qif-certificate':window.DF_QIF_0102,'qpf-pledge':window.DF_QPF_PLEDGE,'qpf-test-journal':window.DF_QPF_TEST_JOURNAL,'qpf-change':window.DF_QPF_CHANGE,'qpf-equipment':window.DF_QPF_EQUIPMENT,'qpf-equipment-ledger':window.DF_EQ_LEDGER,'qi-calibration':window.DF_QI_CALIBRATION,'qpf-assignment':window.DF_QPF_ASSIGNMENT})[state.view];}
   var navigation={
     capture:function(){var sub=historySub(),captured=state.active&&sub&&sub.navigation&&sub.navigation.capture(),data={category:historyDocumentCategory,forms:state.active,view:state.view,year:state.year};if(state.active&&state.view==='qpf-assignment'){delete data.year;if(captured&&Number.isInteger(captured.year))data.assignment_year=captured.year;if(captured&&typeof captured.id==='string')data.assignment_id=captured.id;if(captured&&Number.isInteger(captured.revision))data.assignment_revision=captured.revision;}return {key:state.active?'forms:'+state.view:'documents:'+historyDocumentCategory,data:data,value:state.active?{base:Object.assign({},state),sub:captured}:null};},
     confirmLeave:function(){var sub=state.active&&historySub();return !(sub&&sub.navigation&&sub.navigation.confirmLeave&&sub.navigation.confirmLeave()===false);},

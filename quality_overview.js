@@ -7,7 +7,7 @@
  const GROUP=n=>n===1?'1. 일반':n>=2&&n<=11?'2. 경영 요건':'3. 기술 요건';
  const S={loading:false,loadedAt:0,actor:'',error:'',docs:new Map(),forms:new Map(),query:'',ready:false,checked:new Map(),text:null,notes:[]};
  // 웹에서 바로 작성하는 서식의 이름(작성용 품질문서 폴더에 올린 서식은 그 제목을 쓴다).
- const WEB_FORMS={'DFEN-QPF-01-03':'서약서','DFEN-QPF-02-02':'품질문서 제·개·폐 신청서','DFEN-QPF-04-03':'검수보고서','DFEN-QPF-09-03':'업무분장표','DFEN-QPF-13-01':'장비관리대장','DFEN-QPF-13-02':'표준물질 관리대장','DFEN-QPF-13-03':'시약 관리대장','DFEN-QPF-13-05':'시험장비 등록대장','DFEN-QPF-14-01':'시료채취기록지','DFEN-QPF-14-02':'원통여지 관리대장','DFEN-QPF-17-04':'인수인계대장'};
+ const WEB_FORMS={'DFEN-QPF-01-03':'서약서','DFEN-QPF-02-02':'품질문서 제·개·폐 신청서','DFEN-QPF-04-03':'검수보고서','DFEN-QPF-09-03':'업무분장표','DFEN-QPF-13-01':'장비관리대장','DFEN-QPF-13-02':'표준물질 관리대장','DFEN-QPF-13-03':'시약 관리대장','DFEN-QPF-13-05':'시험장비 등록대장','DFEN-QPF-14-01':'시료채취기록지','DFEN-QPF-14-02':'원통여지 관리대장','DFEN-QPF-17-03':'시험기록부','DFEN-QPF-17-04':'인수인계대장'};
  const TEXT_KEY='dfQualityOverviewText:v2';
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const norm=s=>String(s??'').replace(/\s/g,'').replace(/[·ㆍ․・]/g,'').toLowerCase();

@@ -1,0 +1,109 @@
+/* DFEN-QPF-17-03 시험기록부 — 화면과 A4 양식. 양식 모양은 원본 엑셀의 칸 배치를 따른다. */
+#qpfTjPane *{box-sizing:border-box}
+#qpfTjPane .tj-layout{display:grid;grid-template-columns:200px minmax(0,1fr);gap:18px;align-items:start}
+#qpfTjPane .tj-items{border:1px solid #e3e9ee;border-radius:8px;background:#fafbfc;padding:12px}
+#qpfTjPane .tj-items h3{margin:0 0 8px;font-size:12px;font-weight:600;color:#6b7a88}
+#qpfTjPane .tj-item{display:flex;justify-content:space-between;width:100%;padding:8px 10px;border:0;border-radius:6px;background:transparent;font:inherit;font-size:13.5px;color:#34485b;cursor:pointer;text-align:left}
+#qpfTjPane .tj-item.on{background:#e9f0f7;color:#1d4b78;font-weight:700}
+#qpfTjPane .tj-item span{color:#8493a1;font-weight:400}
+#qpfTjPane .tj-hint{margin:10px 2px 0;font-size:11.5px;line-height:1.6;color:#8493a1}
+#qpfTjPane .tj-months{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+#qpfTjPane .tj-months select{height:32px;margin-right:8px;padding:0 8px;border:1px solid #ccd6df;border-radius:6px;background:#fff;font:inherit;font-size:13.5px;font-weight:700;color:#1d4b78}
+#qpfTjPane .tj-month{height:30px;padding:0 11px;border:1px solid #e1e7ed;border-radius:999px;background:#fff;font:inherit;font-size:13px;color:#44586b;cursor:pointer}
+#qpfTjPane .tj-month small{margin-left:4px;font-size:11px;color:#93a1ae}
+#qpfTjPane .tj-month.on{background:#1d4b78;border-color:#1d4b78;color:#fff;font-weight:700}
+#qpfTjPane .tj-month.on small{color:#cfe0f0}
+#qpfTjPane .tj-records{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;padding:8px 12px;border:1px solid #e1e7ed;border-radius:8px;background:#fafbfc;font-size:12.5px;color:#5d6b78}
+#qpfTjPane .tj-records b{color:#1f2d3a}
+#qpfTjPane .tj-records .list{display:flex;gap:6px;flex-wrap:wrap}
+#qpfTjPane .tj-records .empty{color:#8493a1}
+#qpfTjPane .tj-rec{height:28px;padding:0 10px;border:1px solid #d6dee6;border-radius:6px;background:#fff;font:inherit;font-size:12.5px;color:#44586b;cursor:pointer}
+#qpfTjPane .tj-rec.on{border-color:#1d4b78;color:#1d4b78;font-weight:700;box-shadow:inset 0 0 0 1px #1d4b78}
+#qpfTjPane .tj-rec.add{border-style:dashed;color:#1d4b78;font-weight:700}
+#qpfTjPane .tj-rec:disabled{cursor:default}
+#qpfTjPane .tj-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-height:34px;margin-bottom:6px}
+#qpfTjPane .tj-bar b{font-size:16px;color:#1f2d3a}
+#qpfTjPane .tj-bar small{font-size:12px;color:#b3541e}
+#qpfTjPane .tj-bar .sp{flex:1}
+#qpfTjPane .tj-seg{display:inline-flex;margin-left:6px;border:1px solid #ccd6df;border-radius:6px;overflow:hidden}
+#qpfTjPane .tj-seg button{height:32px;padding:0 11px;border:0;background:#fff;font:inherit;font-size:12px;font-weight:600;color:#5d6b78;cursor:pointer}
+#qpfTjPane .tj-seg button.on{background:#e9f0f7;color:#1d4b78}
+#qpfTjPane .qic-status{min-height:18px;margin:2px 0 8px;font-size:12.5px;color:#456a88}
+#qpfTjPane .qic-status.error{color:#b3361c}
+#qpfTjPane .tj-signbar{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:0 0 10px;padding:8px 12px;border:1px solid #e1e7ed;border-radius:8px;background:#fff;font-size:12.5px;color:#44586b}
+#qpfTjPane .tj-signbar[hidden]{display:none}
+#qpfTjPane .tj-signbar b{color:#1f2d3a}
+#qpfTjPane .tj-signbar .slot{display:flex;gap:8px;align-items:center}
+#qpfTjPane .tj-signbar em{font-style:normal;font-weight:700;color:#1f2d3a}
+#qpfTjPane .tj-signbar .who.none{color:#93a1ae}
+#qpfTjPane .tj-signbar button{height:28px;padding:0 10px;border:1px solid #c9d3dc;border-radius:6px;background:#fff;color:#2f4558;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+#qpfTjPane .tj-signbar button.primary{background:#1d4b78;border-color:#1d4b78;color:#fff}
+#qpfTjPane .tj-signbar label{display:flex;gap:4px;align-items:center;cursor:pointer}
+#qpfTjPane .tj-signbar input{width:15px;height:15px;margin:0;accent-color:#1d4b78}
+#qpfTjPane .tj-signbar small{color:#8493a1}
+#qpfTjPane .tj-legend{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;color:#5d6b78}
+#qpfTjPane .tj-legend i{display:inline-block;width:14px;height:14px;margin-right:5px;border-radius:3px;vertical-align:-2px}
+#qpfTjPane .tj-legend i.in{background:#fff;box-shadow:inset 0 0 0 1.5px #5b8fc2}
+#qpfTjPane .tj-legend i.auto{background:#f1f4f7}
+#qpfTjPane .tj-legend i.calc{background:#e6f4ea}
+#qpfTjPane .tj-editor{overflow:auto;padding:14px;border:1px solid #e1e7ed;border-radius:8px;background:#eef1f4}
+#qpfTjPane .tj-editor .tj-page{zoom:1.18}
+#qpfTjPane .tj-empty{padding:60px 20px;text-align:center;color:#7d8c9a;background:#fff;border-radius:6px}
+
+/* A4 한 장 */
+.tj-page,.tj-page *{box-sizing:border-box}
+.tj-page{width:210mm;min-height:297mm;margin:0 auto;padding:13mm 10mm 8mm;background:#fff;color:#000;box-shadow:0 1px 3px rgba(31,45,58,.12)}
+.tj-sheet{font-family:'Malgun Gothic','맑은 고딕','Noto Sans KR','Noto Sans CJK KR',sans-serif;font-size:7.8pt;line-height:1.32}
+.tj-sheet table{width:190mm;min-width:0;max-width:none;margin:0;border-collapse:collapse;table-layout:fixed;font-size:inherit;background:#fff}
+.tj-sheet td{border:.5pt solid #000;padding:.6mm 1mm;height:auto;font-size:inherit;font-weight:400;color:#000;background:transparent;white-space:normal;vertical-align:middle;text-align:left;word-break:keep-all;overflow-wrap:anywhere;overflow:hidden}
+.tj-sheet td.h{text-align:center;font-weight:600}
+.tj-sheet td.h.small{font-size:6.8pt}
+.tj-sheet td.c{text-align:center}
+.tj-sheet td.top{vertical-align:top;padding-top:1mm}
+.tj-sheet td.title{text-align:center;font-size:17pt;font-weight:700;letter-spacing:.1em}
+.tj-sheet td.logo{text-align:center;padding:1mm}
+.tj-sheet .tj-logo{max-width:100%;max-height:17mm}
+.tj-sheet .tj-v{white-space:pre-wrap}
+.tj-sheet .tj-sign{display:flex;align-items:center;justify-content:center;height:6.4mm}
+.tj-sheet .tj-sign-img{max-width:100%;max-height:6.4mm}
+.tj-sheet .tj-sign-text{font-family:'Nanum Pen Script','Gungsuh','궁서','Batang',serif;font-size:11pt;font-style:italic}
+.tj-sheet .tj-seal{color:#444}
+.tj-sheet footer{margin-top:1.5mm;font-size:6.5pt;color:#333}
+/* 화면에서 바로 고치는 칸 */
+.tj-sheet.edit td{overflow:visible}
+.tj-sheet .tj-f{display:block;width:100%;min-height:1.4em;margin:0;padding:.3mm .6mm;border:0;border-radius:2px;resize:none;overflow:hidden;background:#f1f4f7;color:#000;font:inherit;text-align:inherit;line-height:inherit;field-sizing:content}
+.tj-sheet input.tj-f{height:5.4mm;text-align:center}
+.tj-sheet .tj-f.in{background:#fff;box-shadow:inset 0 0 0 1.5px #5b8fc2}
+.tj-sheet .tj-f.calc{background:#e6f4ea}
+.tj-sheet .tj-f.calc.manual{background:#fff4dc}
+.tj-sheet .tj-f:focus{outline:2px solid #1d4b78;outline-offset:0;background:#fff}
+.tj-sheet .tj-f:disabled{color:#000;opacity:1}
+.tj-render{position:fixed;left:-12000px;top:0;width:210mm}
+.tj-render .tj-page{box-shadow:none;margin:0}
+
+/* 서명·접수번호 창 */
+#qpfTjSignPad,#qpfTjPick{width:min(620px,94vw);padding:0;border:0;border-radius:12px;color:#1f2d3a;box-shadow:0 20px 60px rgba(20,30,40,.3);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif}
+#qpfTjSignPad::backdrop,#qpfTjPick::backdrop{background:rgba(20,30,40,.4)}
+#qpfTjSignPad form,#qpfTjPick form{padding:20px 22px}
+#qpfTjSignPad h3,#qpfTjPick h3{margin:0 0 4px;font-size:17px}
+#qpfTjSignPad p,#qpfTjPick p{margin:0 0 12px;font-size:12.5px;color:#66768a}
+#qpfTjSignPad canvas{display:block;width:100%;height:auto;border:1px dashed #b9c5d0;border-radius:8px;background:#fff;touch-action:none;cursor:crosshair}
+#qpfTjSignPad .row{display:flex;gap:10px;align-items:flex-end;margin-top:10px}
+#qpfTjSignPad label{flex:1;display:flex;flex-direction:column;gap:4px;font-size:12px;color:#66768a}
+#qpfTjSignPad input{height:34px;padding:0 9px;border:1px solid #ccd6df;border-radius:6px;font:inherit;font-size:13.5px}
+#qpfTjSignPad .foot,#qpfTjPick .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+#qpfTjSignPad button,#qpfTjPick button{height:34px;padding:0 14px;border:1px solid #c9d3dc;border-radius:6px;background:#fff;color:#2f4558;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+#qpfTjSignPad button.primary,#qpfTjPick button.primary{background:#1d4b78;border-color:#1d4b78;color:#fff}
+#qpfTjPick .list{max-height:50vh;overflow:auto;border:1px solid #e1e7ed;border-radius:8px}
+#qpfTjPick .list label{display:flex;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid #eef1f5;font-size:13px;cursor:pointer}
+#qpfTjPick .list label:last-child{border-bottom:0}
+#qpfTjPick .list span{color:#66768a}
+#qpfTjPick .list input{width:16px;height:16px;margin:0;accent-color:#1d4b78}
+
+/* 미리보기 창·인쇄 */
+body.tj-print{margin:0;background:#e9edf1}
+body.tj-print .tj-page{margin:10mm auto}
+.tj-print-tools{position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;justify-content:center;padding:10px;background:#1d2a36;color:#fff;font:14px -apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans KR',sans-serif}
+.tj-print-tools button{height:32px;padding:0 14px;border:0;border-radius:6px;background:#fff;color:#1d2a36;font:inherit;font-weight:700;cursor:pointer}
+@media print{@page{size:A4;margin:0}body.tj-print{background:#fff}.tj-print-tools{display:none}body.tj-print .tj-page{margin:0;box-shadow:none;page-break-after:always;break-after:page}body.tj-print .tj-page:last-child{page-break-after:auto;break-after:auto}}
+@media(max-width:1100px){#qpfTjPane .tj-layout{grid-template-columns:1fr}#qpfTjPane .tj-items{display:none}}
