@@ -1,42 +1,67 @@
 @media screen {
-  #dfMeasurementMethodsApp.mm-settings { --mm-line:#dde5e0; --mm-muted:#61736a; padding:28px; color:#243c30; font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR","Malgun Gothic",sans-serif; }
-  #dfMeasurementMethodsApp .mm-head { display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:22px; }
-  #dfMeasurementMethodsApp .mm-eyebrow { color:#577764;font-size:12px;font-weight:600;letter-spacing:.08em; }
-  #dfMeasurementMethodsApp h1 { font-size:25px;font-weight:650;letter-spacing:-.7px;margin:4px 0 7px; }
+  #dfMeasurementMethodsApp.mm-settings { --mm-ink:#1d2a24; --mm-line:#e3e8e5; --mm-muted:#66756d; --mm-soft:#f6f8f7; --mm-accent:#285d42; --mm-warn:#a2601a; padding:30px 34px 40px; background:#fff; color:var(--mm-ink); font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR","Malgun Gothic",sans-serif; }
+  #dfMeasurementMethodsApp .mm-head { display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:22px; }
+  #dfMeasurementMethodsApp h1 { font-size:25px;font-weight:650;letter-spacing:-.6px;margin:0 0 6px; }
   #dfMeasurementMethodsApp p { margin:0;color:var(--mm-muted); }
   #dfMeasurementMethodsApp .mm-actions { display:flex;gap:8px;flex-shrink:0;flex-wrap:wrap; }
-  #dfMeasurementMethodsApp button { border:1px solid var(--mm-line);border-radius:8px;background:#fff;color:#2c4938;min-height:40px;padding:9px 14px;font:inherit;cursor:pointer; }
-  #dfMeasurementMethodsApp button.mm-primary { background:#285d42;color:#fff;border-color:#285d42; }
+  #dfMeasurementMethodsApp button { border:1px solid var(--mm-line);border-radius:8px;background:#fff;color:var(--mm-ink);min-height:40px;padding:0 16px;font:inherit;cursor:pointer; }
+  #dfMeasurementMethodsApp button.mm-primary { background:var(--mm-accent);color:#fff;border-color:var(--mm-accent);font-weight:600; }
   #dfMeasurementMethodsApp button:disabled { opacity:.5;cursor:default; }
-  #dfMeasurementMethodsApp .mm-info { background:#edf4ef;border:1px solid #dfe9e1;padding:13px 16px;border-radius:10px;margin-bottom:20px;color:#46644f;font-size:13px; }
-  #dfMeasurementMethodsApp .mm-toolbar { display:flex;align-items:flex-end;gap:12px;margin-bottom:12px;flex-wrap:wrap; }
-  #dfMeasurementMethodsApp .mm-toolbar label { display:flex;flex-direction:column;gap:5px; }
-  #dfMeasurementMethodsApp .mm-toolbar label span { font-size:12px;color:var(--mm-muted); }
-  #dfMeasurementMethodsApp .mm-search { flex:1;min-width:230px; }
-  #dfMeasurementMethodsApp input,#dfMeasurementMethodsApp select { min-height:40px;border:1px solid var(--mm-line);border-radius:8px;background:#fff;color:#223e2d;padding:8px 12px;font:inherit; }
-  #dfMeasurementMethodsApp .mm-count { padding:10px 0;color:var(--mm-muted);font-size:13px; }
-  #dfMeasurementMethodsApp .mm-message { min-height:22px;margin:6px 0 12px;color:#6c603b;white-space:pre-line; }
-  #dfMeasurementMethodsApp .mm-table-wrap { overflow:auto;max-width:100%;border:1px solid var(--mm-line);border-radius:12px;background:#fff; }
-  #dfMeasurementMethodsApp .mm-table { width:100%;min-width:840px;border-collapse:collapse;table-layout:fixed;font:inherit; }
-  #dfMeasurementMethodsApp .mm-table thead { background:#f5f8f6; }
-  #dfMeasurementMethodsApp .mm-table th,#dfMeasurementMethodsApp .mm-table td { padding:16px;vertical-align:top;text-align:left;border:0;border-bottom:1px solid var(--mm-line); }
-  #dfMeasurementMethodsApp .mm-table thead th { vertical-align:middle;font-size:12px;font-weight:600;color:#53665a;padding:13px 16px; }
-  #dfMeasurementMethodsApp .mm-table th:first-child { width:20%; }
-  #dfMeasurementMethodsApp .mm-table tbody th strong { display:block;font-weight:600;font-size:14px;margin:6px 0;overflow-wrap:anywhere; }
-  #dfMeasurementMethodsApp .mm-table small { display:block;color:var(--mm-muted);font-size:11px;font-weight:400; }
-  #dfMeasurementMethodsApp .mm-table textarea { box-sizing:border-box;display:block;width:100%;min-height:90px;resize:vertical;padding:10px;border:1px solid #dce5de;border-radius:8px;font-family:inherit;font-size:13px;line-height:1.6;color:#243a2c;background:#fff; }
-  #dfMeasurementMethodsApp .mm-table textarea:focus,#dfMeasurementMethodsApp input:focus { outline:2px solid #a8cbb4;outline-offset:1px; }
-  #dfMeasurementMethodsApp .mm-table textarea[readonly] { background:#f8faf8; }
-  #dfMeasurementMethodsApp .mm-preview { margin-top:7px;white-space:pre-wrap;overflow-wrap:anywhere; }
-  #dfMeasurementMethodsApp .mm-warning,#dfMeasurementMethodsApp .mm-changed { display:block;margin-top:8px;color:#9b6526;font-size:11px;font-weight:400; }
-  #dfMeasurementMethodsApp .mm-changed { color:#286a43; }
-  #dfMeasurementMethodsApp .mm-footnote { font-size:12px;margin-top:13px; }
-  #dfMeasurementMethodsApp .mm-empty { text-align:center;padding:40px; }
-  #dfMeasurementMethodsApp .mm-new-form { display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:14px;margin:10px 0;background:#f4f8f5;border-radius:10px; }
+  #dfMeasurementMethodsApp button:focus-visible,#dfMeasurementMethodsApp input:focus-visible { outline:2px solid #9cc3ac;outline-offset:1px; }
+  #dfMeasurementMethodsApp .mm-toolbar { display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap; }
+  #dfMeasurementMethodsApp input { min-height:40px;border:1px solid var(--mm-line);border-radius:8px;background:#fff;color:var(--mm-ink);padding:0 14px;font:inherit; }
+  #dfMeasurementMethodsApp .mm-search { flex:1;min-width:240px; }
+  #dfMeasurementMethodsApp .mm-chips { display:flex;gap:6px;flex-wrap:wrap; }
+  #dfMeasurementMethodsApp button.mm-chip { min-height:34px;border-radius:999px;padding:0 14px;font-size:13px;color:var(--mm-muted); }
+  #dfMeasurementMethodsApp button.mm-chip b { color:var(--mm-ink);font-weight:600;margin-left:2px; }
+  #dfMeasurementMethodsApp button.mm-chip-on { border-color:var(--mm-ink);color:var(--mm-ink); }
+  #dfMeasurementMethodsApp button.mm-chip-warn b { color:var(--mm-warn); }
+  #dfMeasurementMethodsApp .mm-message { min-height:22px;margin:6px 0 10px;color:#6c603b;white-space:pre-line; }
+  #dfMeasurementMethodsApp .mm-table-wrap { overflow-x:auto;max-width:100%;border:1px solid var(--mm-line);border-radius:12px;background:#fff; }
+  #dfMeasurementMethodsApp .mm-table { width:100%;min-width:900px;border-collapse:collapse;table-layout:fixed;font:inherit; }
+  #dfMeasurementMethodsApp .mm-col-item { width:15%; } #dfMeasurementMethodsApp .mm-col-sampling { width:24%; } #dfMeasurementMethodsApp .mm-col-analysis { width:29%; } #dfMeasurementMethodsApp .mm-col-report { width:32%; }
+  #dfMeasurementMethodsApp .mm-table th,#dfMeasurementMethodsApp .mm-table td { padding:9px 14px;vertical-align:middle;text-align:left;border:0;border-bottom:1px solid var(--mm-line); }
+  #dfMeasurementMethodsApp .mm-table tbody tr:last-child th,#dfMeasurementMethodsApp .mm-table tbody tr:last-child td { border-bottom:0; }
+  #dfMeasurementMethodsApp .mm-table thead th { background:var(--mm-soft);font-size:12px;font-weight:600;color:var(--mm-muted);padding:11px 14px; }
+  #dfMeasurementMethodsApp .mm-table tbody th { background:#fff; }
+  #dfMeasurementMethodsApp .mm-table tbody th strong { display:block;font-weight:600;font-size:14px;overflow-wrap:anywhere; }
+  #dfMeasurementMethodsApp .mm-table small { display:block;color:#9aa6a0;font-size:11px;font-weight:400; }
+  #dfMeasurementMethodsApp button.mm-pick { position:relative;display:block;width:100%;min-height:38px;padding:0 34px 0 12px;text-align:left;overflow:hidden; }
+  #dfMeasurementMethodsApp button.mm-pick span { display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+  #dfMeasurementMethodsApp button.mm-pick::after { content:"";position:absolute;right:14px;top:14px;width:7px;height:7px;border-right:1.5px solid #8b9891;border-bottom:1.5px solid #8b9891;transform:rotate(45deg); }
+  #dfMeasurementMethodsApp button.mm-pick-empty span { color:#aab4ae; }
+  #dfMeasurementMethodsApp button.mm-pick-open { border-color:var(--mm-accent);box-shadow:0 0 0 3px #e3efe8; }
+  #dfMeasurementMethodsApp .mm-caption { margin-top:3px; }
+  #dfMeasurementMethodsApp .mm-break { display:flex;align-items:center;gap:8px;margin-top:6px; }
+  #dfMeasurementMethodsApp .mm-badge { display:inline-flex;align-items:center;height:22px;border-radius:6px;padding:0 8px;font-size:11px;font-weight:600;background:#fdf5e9;color:var(--mm-warn); }
+  #dfMeasurementMethodsApp button.mm-mini { min-height:28px;padding:0 10px;font-size:12px;border-radius:7px; }
+  #dfMeasurementMethodsApp .mm-warning,#dfMeasurementMethodsApp .mm-changed { display:block;margin-top:3px;color:var(--mm-warn);font-size:11px;font-weight:400; }
+  #dfMeasurementMethodsApp .mm-changed { color:var(--mm-accent); }
+  #dfMeasurementMethodsApp .mm-empty { text-align:center;padding:40px;color:var(--mm-muted); }
+  #dfMeasurementMethodsApp .mm-new-form { display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:14px;margin:10px 0;background:var(--mm-soft);border-radius:10px; }
+  #dfMeasurementMethodsApp .mm-guide { display:grid;grid-template-columns:300px 1fr 1fr;gap:14px 26px;align-items:center;margin-top:18px;padding:18px 22px;border:1px solid var(--mm-line);border-radius:12px; }
+  #dfMeasurementMethodsApp .mm-guide h2 { font-size:14px;font-weight:650;margin:0 0 4px; }
+  #dfMeasurementMethodsApp .mm-guide p { font-size:12.5px; }
+  #dfMeasurementMethodsApp .mm-guide small { display:block;margin-top:6px;color:#9aa6a0;font-size:11.5px; }
+  #dfMeasurementMethodsApp .mm-cell { border:1px solid #b9c3be;background:#fff;padding:7px 9px;text-align:center;font-size:12.5px; }
+  #dfMeasurementMethodsApp .mm-footnote { grid-column:1/-1;padding-top:14px;border-top:1px solid var(--mm-line); }
+  .mm-pop { position:fixed;z-index:5000;box-sizing:border-box;padding:8px;background:#fff;border:1px solid #cfd8d3;border-radius:10px;box-shadow:0 14px 34px rgba(29,42,36,.14);color:#1d2a24;font:13.5px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR","Malgun Gothic",sans-serif; }
+  .mm-pop .mm-pop-find { box-sizing:border-box;display:block;width:100%;height:36px;margin-bottom:6px;padding:0 10px;border:1px solid #e3e8e5;border-radius:7px;background:#fff;color:inherit;font:inherit; }
+  .mm-pop .mm-pop-find:focus { outline:2px solid #9cc3ac;outline-offset:1px; }
+  .mm-pop .mm-pop-list { overflow-y:auto; }
+  .mm-pop .mm-opt { padding:7px 10px;border-radius:7px;cursor:pointer;overflow-wrap:anywhere; }
+  .mm-pop .mm-opt-active { background:#f6f8f7; }
+  .mm-pop .mm-opt-current { font-weight:600; }
+  .mm-pop .mm-opt-quiet { color:#66756d; }
+  .mm-pop .mm-opt-none { padding:10px;color:#9aa6a0; }
+  .mm-pop .mm-pop-new { display:block;width:100%;margin-top:6px;padding:9px 10px 5px;border:0;border-top:1px solid #e3e8e5;border-radius:0;background:none;color:#285d42;font:inherit;text-align:left;cursor:pointer;overflow-wrap:anywhere; }
 }
 @media screen and (max-width:800px) {
   #dfMeasurementMethodsApp.mm-settings { padding:16px; }
   #dfMeasurementMethodsApp .mm-head { display:block; }
   #dfMeasurementMethodsApp .mm-actions { margin-top:14px; }
-  #dfMeasurementMethodsApp h1 { font-size:22px; }
+  #dfMeasurementMethodsApp .mm-guide { grid-template-columns:1fr; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #dfMeasurementMethodsApp button.mm-pick { transition:border-color .12s ease,box-shadow .12s ease; }
 }
