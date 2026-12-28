@@ -1,4 +1,5 @@
 /* DFEN-QPF-17-03 (01) 시험기록부 — 작성용 품질문서의 웹 양식.
+   v121.05: 시료채취기록지와 연동 — 검량선이 필요한 항목의 시료 중 아직 일지에 없는 것을 '대기'로 보여 주고, 새 기록부에 접수번호를 미리 넣는다.
    v121.02: 염화수소(IC). 시험일자마다 한 장, 월별로 모아 보고, 원본과 같은 A4 양식으로 PDF를 만든다.
    저장 위치: quality_documents (다른 작성용 품질문서와 같은 표, doc_no로 구분). 다른 자료는 읽기만 한다. */
 (function(){'use strict';
@@ -12,20 +13,28 @@
 
  // ── 시험항목별 기본 양식. 새 기록부는 "지난 장"을 이어받고, 지난 장이 없을 때만 이 기본값을 쓴다.
  const ITEMS={
-  hcl:{key:'hcl',label:'염화수소 (IC)',short:'염화수소',mbkFactor:100/20*22.4/35.453,form:()=>({
+  hcl:{key:'hcl',label:'염화수소 (IC)',short:'염화수소',names:['염화수소','hcl'],mbkFactor:100/20*22.4/35.453,form:()=>({
    receipts:'',item_name:'배출가스 중 염화수소',test_date:'',tester:'',staff_name:'',chief_name:'',
    method:'ES 01305.1e /  이온크로마토그래피',result_note:'  * 해당 (분석) 첨부파일 참고',
    instrument:' * 사용기기명(제조사) : IC / HIC-ESP (Shimadzu)\n 1. 용리액 25 min 퍼징\n 2. Cl- method 불러오기 - 0.5 ~ 1 hr 안정화\n    - 펌프압 : 9.9 ~ 10.1 MPa \n    - mV값 : ±35(zoom)에서 base line 확인)\n 3. batch(sequence) 설정 후 start',
    pretreatment:' * 분석용 시료 제조 \n   1. 흡수액(50 mL) 정제수로 100 mL mass up.\n   2. 막 여과지 (0.45 µm)로 여과하여 준비.',
-   std:[{kind:'표준원액',conc:'1000 µg/mL',maker:'AccuSTD.',code:'',opened:'-',expiry:''},{kind:'중간 표준용액',conc:'10 µg/mL',maker:'-',code:'-',opened:'',expiry:'당일 제조'}],
-   curve_method:'* 중간 표준용액(10 µg/mL) : 50 mL 부피플라스크에 표준원액(1000 µg/mL)을 0.5mL 분취하여 제조.\n* STD1~5 (검량선 농도범위 (0.1 ~ 2) µg/mL 로 작성) \n: 표준용액(10 µg/mL)을 단계별로 분취 + D.W.(흡수액)= 25mL 볼륨플라스크 mass up. ',
+   std:[{kind:'표준원액',conc:'1000 µg/mL',maker:'AccuSTD.',code:'DFEN-127',opened:'-',expiry:'**'},{kind:'중간 표준용액',conc:'10 µg/mL',maker:'-',code:'-',opened:'',expiry:'당일 제조'}],
+   curve_method:'* 중간 표준용액(10 µg/mL) : 50 mL 부피플라스크에 표준원액(1000 µg/mL)을 0.5mL 분취하여 제조.\n* STD1~3 (검량선 농도범위 (0.2 ~ 2) µg/mL 로 작성) \n: 표준용액(10 µg/mL) 0.5/1/5 mL 씩 단계별로 분취 + D.W.(흡수액)= 25mL 볼륨플라스크 mass up. ',
    qc:{icv_ref:'0.4',ccv_ref:'0.4',icv:'',ccv:'',verdict:'',mdl_ppm:'0.1',mdl_ugml:'0.03165',mbk_ppm:'',mbk:'',mbk_verdict:''},
-   curve:{label:'HCl',rows:[{conc:'0.1',area:''},{conc:'0.2',area:''},{conc:'0.4',area:''},{conc:'1',area:''},{conc:'2',area:''}],equation:'',r2:'',rt:''},
+   curve:{label:'HCl',rows:[{conc:'0.2',area:''},{conc:'0.4',area:''},{conc:'2.0',area:''},{conc:'',area:''},{conc:'',area:''}],equation:'',r2:'',rt:''},
    reagents:[{name:'용리액1 / Na2CO3 0.32 M',amount:'10'},{name:'용리액2 / NaHCO3 0.1 M',amount:'10'},{name:'',amount:''},{name:'',amount:''},{name:'',amount:''},{name:'',amount:''}],
-   note:'* 바이알 1.5 mL 사용'})}
+   note:'* 바이알 1.5 mL 사용\n** 표준원액 유효기간 연장 사용 : 내부정도관리 및 시료 분석 시 검정곡선을 구함에 있어 \'Peak Area\' 값에 유의미한 차이가 보이지 않으므로 연장하여 사용하고 있음. (내부문서 DFEN-QPR-13-02-02 (IC Chloride STD, 1000 ppm, 100 mL) 관리)'})}
  };
+ // 양식은 아직 없지만 검량선이 필요한 항목(대기 건수만 표시). 황산화물·질소산화물·총탄화수소·먼지는 대상이 아니다.
+ Object.assign(ITEMS,{f:{key:'f',label:'플루오린화합물 (IC)',short:'플루오린화합물',names:['플루오린화합물'],ready:false},metal:{key:'metal',label:'금속화합물 (ICP)',short:'금속화합물',names:[],metal:true,ready:false},hcho:{key:'hcho',label:'폼알데하이드',short:'폼알데하이드',names:['hcho','폼알데하이드','포름알데하이드'],ready:false},cl2:{key:'cl2',label:'염소',short:'염소',names:['염소'],ready:false}});
+ // 시료채취기록지의 항목 이름("염화수소(IC)", "HCHO" 등)을 괄호·빈칸 없이 비교한다.
+ const itemKey=v=>text(v).normalize('NFKC').replace(/\([^)]*\)/g,'').replace(/\s/g,'').toLowerCase();
+ const sampled=(row,item)=>{const d=row.gas!==undefined||row.metals!==undefined?{gasRows:row.gas,metalItems:row.metals}:(row.measurement_data?.data||{}),metals=Array.isArray(d.metalItems)?d.metalItems.filter(text):[];if(ITEMS[item].metal)return metals.length>0;const names=(Array.isArray(d.gasRows)?d.gasRows.map(g=>g?.item||g?.name||g?.pollutant):[]).map(itemKey);return names.some(n=>ITEMS[item].names.includes(n));};
  const SLOTS={staff:'담당자',chief:'책임기술자'};
- const state={active:false,identity:null,busy:false,load:0,rows:[],item:'hcl',year:Number(today().slice(0,4)),month:Number(today().slice(5,7)),currentId:null,currentUpdated:null,pendingId:null,form:null,signs:{},dirty:false,scope:'one'};
+ // 화면 제목은 작성용 품질문서 목록에서 바꾼 폴더 이름을 따른다(3번 폴더). 바꾸지 않았으면 기본 이름.
+ function heading(){const row=(window.DF_QPF_FORMS?.state?.folderRows||[]).find(r=>Number(r.document_number)===3);return text(row?.display_name)||TITLE;}
+ function header(){if($('dfDocTitle'))$('dfDocTitle').textContent=heading();if($('dfDocDescription'))$('dfDocDescription').textContent='';}
+ const state={active:false,identity:null,busy:false,load:0,rows:[],samples:null,item:'hcl',year:Number(today().slice(0,4)),month:Number(today().slice(5,7)),currentId:null,currentUpdated:null,pendingId:null,form:null,signs:{},dirty:false,scope:'one'};
 
  function can(action){const p=profile();return !!user()&&(window.DFMenuPermissions?window.DFMenuPermissions.can('quality-forms',action,action==='view'||p.role==='admin'||p.access_permissions?.quality_edit===true):action==='view'||p.role==='admin'||p.access_permissions?.quality_edit===true);}
  function context(identity){if(!db()||!user()||user().id!==identity)throw Error('로그인이 변경되었습니다. 시험기록부를 다시 열어주세요.');if(!can('view'))throw Error('작성용 품질문서 조회 권한이 없습니다.');return db();}
@@ -65,6 +74,27 @@
 
  // "20261207-01~03", "20260106-01,02" 같은 표기에서 접수 건수를 센다.
  function countReceipts(value){let total=0;for(const m of text(value).matchAll(/\d{8}-(\d{2})((?:\s*[,~]\s*\d{2}(?!\d))*)/g)){let prev=Number(m[1]);total+=1;for(const t of m[2].matchAll(/([,~])\s*(\d{2})/g)){const n=Number(t[2]);total+=t[1]==='~'?Math.max(0,n-prev):1;prev=n;}}return total;}
+ // "20261207-01~03", "20260106-01,02" 를 접수번호 하나하나로 푼다.
+ function expandReceipts(value){const out=[];for(const m of text(value).matchAll(/(\d{8})-(\d{2})((?:\s*[,~]\s*\d{2}(?!\d))*)/g)){let prev=Number(m[2]);const add=n=>out.push(m[1]+'-'+String(n).padStart(2,'0'));add(prev);for(const t of m[3].matchAll(/([,~])\s*(\d{2})/g)){const n=Number(t[2]);if(t[1]==='~'){for(let k=prev+1;k<=n;k++)add(k);}else add(n);prev=n;}}return out;}
+ // 접수번호를 업체별·날짜별로 묶어 "20261207-01~03\n(업체명)" 모양으로 적는다.
+ function compose(picked){const groups=new Map();for(const x of picked){const key=text(x.company_name);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(text(x.receipt_no));}
+  const lines=[];for(const [company,list] of groups){const byDay=new Map();for(const no of list.sort()){const [day,seq]=no.split('-');if(!byDay.has(day))byDay.set(day,[]);byDay.get(day).push(seq);}
+   for(const [day,seqs] of byDay){const nums=seqs.map(Number),run=nums.length>2&&nums.every((n,i)=>i===0||n===nums[i-1]+1);lines.push(day+'-'+(run?seqs[0]+'~'+seqs.at(-1):seqs.join(',')));}lines.push('('+company+')');}
+  return lines.join('\n');}
+ // 대기: 시료채취기록지에는 있는데 아직 이 항목의 일지에 없는 시료.
+ // 이미 일지에 적은 가장 늦은 접수번호보다 뒤의 것만 센다(그 앞은 이미 처리한 것으로 본다). 일지가 하나도 없으면 최근 14일.
+ function pending(item){
+  if(!state.samples)return [];const used=new Set();for(const r of state.rows.filter(x=>x.status!=='obsolete'&&info(x)?.role==='record'&&info(x).item===item))for(const no of expandReceipts(info(r).form?.receipts))used.add(no);
+  if(item===state.item&&state.form)for(const no of expandReceipts(state.form.receipts))used.add(no);
+  const last=[...used].sort().at(-1)||'',since=new Date(Date.parse(today()+'T00:00:00Z')-14*86400000).toISOString().slice(0,10);
+  return state.samples.filter(x=>sampled(x,item)&&!used.has(text(x.receipt_no))&&(last?text(x.receipt_no)>last:text(x.measure_date)>=since));
+ }
+ async function loadSamples(){
+  const identity=state.identity,api=context(identity),start=new Date(Date.parse(today()+'T00:00:00Z')-60*86400000).toISOString().slice(0,10);
+  const r=await api.from('dreampoen_repository').select('receipt_no,measure_date,company_name,facility_name,hidden,gas:measurement_data->data->gasRows,metals:measurement_data->data->metalItems').gte('measure_date',start).lte('measure_date',today()).order('receipt_no',{ascending:true}).limit(2000);
+  if(r.error)throw r.error;if(identity!==state.identity||!state.active)return;
+  state.samples=(r.data||[]).filter(x=>x.hidden!==true&&/^\d{8}-\d{2}$/.test(text(x.receipt_no))&&text(x.measure_date)>=start&&text(x.measure_date)<=today());
+ }
  // ── 자료
  const recordRows=()=>state.rows.filter(r=>r.status!=='obsolete'&&info(r)?.role==='record');
  const itemRows=(item=state.item)=>recordRows().filter(r=>info(r).item===item).sort((a,b)=>info(a).test_date.localeCompare(info(b).test_date)||String(a.created_at||'').localeCompare(String(b.created_at||'')));
@@ -84,19 +114,19 @@
  function newRecord(){
   if(!can('create'))return message('시험기록부 작성 권한이 없습니다.',true);if(!discard())return;
   const last=itemRows().at(-1),form=normalize(last?info(last).form:null,state.item);
-  form.receipts='';form.test_date=today();if(!form.tester)form.tester=myName();
+  const waiting=pending(state.item);form.receipts=waiting.length?compose(waiting):'';form.test_date='';if(!form.tester)form.tester=myName();
   form.curve.rows.forEach(r=>{r.area='';});form.curve.equation='';form.curve.r2='';form.curve.rt='';
   Object.assign(form.qc,{icv:'',ccv:'',verdict:'',mbk:'',mbk_ppm:'',mbk_verdict:''});form.std[1].opened='';
-  clear();state.form=form;state.dirty=true;state.year=Number(form.test_date.slice(0,4));state.month=Number(form.test_date.slice(5,7));
+  clear();state.form=form;state.dirty=true;state.year=Number(today().slice(0,4));state.month=Number(today().slice(5,7));
   // 서명을 고정해 둔 사람의 서명은 처음부터 넣는다.
-  for(const slot of Object.keys(SLOTS)){const pinned=signRows().filter(r=>info(r).pin===slot).sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||'')))[0];if(pinned){const m=info(pinned);state.signs[slot]={by:m.user_id,name:m.name,at:form.test_date};form[slot+'_name']=m.name;}}
+  for(const slot of Object.keys(SLOTS)){const pinned=signRows().filter(r=>info(r).pin===slot).sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||'')))[0];if(pinned){const m=info(pinned);state.signs[slot]={by:m.user_id,name:m.name,at:today()};form[slot+'_name']=m.name;}}
   if(!form.staff_name)form.staff_name=form.tester;
-  render();message(last?'지난 장('+info(last).test_date+')을 이어받았습니다. 파란 칸을 채우고 저장해 주세요.':'새 기록부입니다. 내용을 채우고 저장해 주세요.');
+  render();message((waiting.length?'아직 일지에 없는 '+ITEMS[state.item].short+' 시료 '+waiting.length+'건을 넣었습니다. 이번에 분석하지 않은 것은 지워 주세요. ':'')+'시험일자를 고르고 파란 칸을 채운 뒤 저장해 주세요.'+(last?' (지난 장 '+info(last).test_date+' 이어받음)':''));
  }
  async function save(){
   if(state.busy||!state.form)return;const identity=state.identity,api=context(identity),action=state.currentId?'update':'create';
   if(!can(action))throw Error('시험기록부 '+(action==='update'?'수정':'작성')+' 권한이 없습니다.');
-  const form=normalize(state.form,state.item);if(!validDate(form.test_date))throw Error('시험일자를 확인해 주세요.');
+  const form=normalize(state.form,state.item);if(!validDate(form.test_date))throw Error('시험일자를 골라 주세요.');
   const id=state.currentId||state.pendingId||crypto.randomUUID();state.pendingId=id;
   const payload={category:'quality_form',doc_no:CODE,title:'시험기록부 · '+ITEMS[state.item].short+' · '+form.test_date,version:REV,status:'active',content:JSON.stringify({schema:PACK,role:'record',item:state.item,test_date:form.test_date,record_year:Number(form.test_date.slice(0,4)),record_month:Number(form.test_date.slice(5,7)),form,signs:state.signs}),updated_by:identity,updated_at:new Date().toISOString()};
   state.busy=true;renderBars();message('저장 중…');
@@ -196,12 +226,12 @@
  function ensure(){
   if($('qpfTjPane'))return $('qpfTjPane');const root=$('dfQualityFormWorkspace');if(!root)return null;
   const pane=document.createElement('section');pane.id='qpfTjPane';pane.className='qic-pane';pane.hidden=true;
-  pane.innerHTML='<div class="tj-layout"><aside class="tj-items"><h3>시험항목</h3><div id="qpfTjItems"></div><p class="tj-hint">다른 항목(플루오린, 금속 등)은 다음 단계에서 추가됩니다.</p></aside><div class="tj-main"><div class="tj-months" id="qpfTjMonths"></div><div class="tj-records" id="qpfTjRecords"></div><div class="tj-bar" id="qpfTjBar"></div><p class="qic-status" id="qpfTjStatus" role="status"></p><div class="tj-signbar" id="qpfTjSignBar"></div><div class="tj-legend"><span><i class="in"></i>직접 넣는 칸</span><span><i class="auto"></i>이어받은 칸 (눌러서 고칠 수 있음)</span><span><i class="calc"></i>자동으로 계산·판정되는 칸 (직접 적으면 그 값)</span></div><div class="tj-editor" id="qpfTjEditor"></div></div></div>';
+  pane.innerHTML='<div class="tj-layout"><aside class="tj-items"><h3>시험항목</h3><div id="qpfTjItems"></div><p class="tj-hint">"대기"는 시료채취기록지에 있는데 아직 일지에 없는 시료입니다.</p></aside><div class="tj-main"><div class="tj-months" id="qpfTjMonths"></div><div class="tj-records" id="qpfTjRecords"></div><div class="tj-bar" id="qpfTjBar"></div><p class="qic-status" id="qpfTjStatus" role="status"></p><div class="tj-signbar" id="qpfTjSignBar"></div><div class="tj-legend"><span><i class="in"></i>직접 넣는 칸</span><span><i class="auto"></i>이어받은 칸 (눌러서 고칠 수 있음)</span><span><i class="calc"></i>자동으로 계산·판정되는 칸 (직접 적으면 그 값)</span></div><div class="tj-editor" id="qpfTjEditor"></div></div></div>';
   root.append(pane);
   pane.addEventListener('click',event=>{const hit=sel=>event.target.closest(sel);let b;
    if((b=hit('[data-tj-month]'))){if(!discard())return;clear();state.month=Number(b.dataset.tjMonth);const first=monthRows().at(-1);if(first)load(first);render();return;}
    if((b=hit('[data-tj-record]'))){if(b.dataset.tjRecord===state.currentId||!discard())return;const row=state.rows.find(r=>r.id===b.dataset.tjRecord);if(row){load(row);render();}return;}
-   if((b=hit('[data-tj-item]'))){if(b.dataset.tjItem===state.item||!discard())return;clear();state.item=b.dataset.tjItem;const last=monthRows().at(-1);if(last)load(last);render();return;}
+   if((b=hit('[data-tj-item]'))){if(ITEMS[b.dataset.tjItem]?.ready===false){const w=pending(b.dataset.tjItem);return message(ITEMS[b.dataset.tjItem].short+' 양식은 다음 단계에서 추가됩니다.'+(w.length?' 대기 중인 시료: '+w.map(x=>x.receipt_no).join(', '):''));}if(b.dataset.tjItem===state.item||!discard())return;clear();state.item=b.dataset.tjItem;const last=monthRows().at(-1);if(last)load(last);render();return;}
    if(hit('[data-tj-new]'))return newRecord();
    if(hit('[data-tj-save]'))return run(save)();if(hit('[data-tj-delete]'))return run(remove)();
    if((b=hit('[data-tj-scope]'))){state.scope=b.dataset.tjScope;renderBars();return;}
@@ -222,14 +252,14 @@
  function run(fn){return async()=>{try{await fn();}catch(error){state.busy=false;renderBars();message(error?.message||'처리하지 못했습니다.',true);}};}
  function renderBars(){
   const write=can('create'),itemsEl=$('qpfTjItems');if(!itemsEl)return;
-  itemsEl.innerHTML=Object.values(ITEMS).map(it=>'<button type="button" class="tj-item'+(it.key===state.item?' on':'')+'" data-tj-item="'+it.key+'">'+esc(it.label)+'<span>'+itemRows(it.key).filter(r=>Number(info(r).test_date.slice(0,4))===state.year).length+'장</span></button>').join('');
+  itemsEl.innerHTML=Object.values(ITEMS).map(it=>{const wait=pending(it.key).length,ready=it.ready!==false;return '<button type="button" class="tj-item'+(it.key===state.item?' on':'')+(ready?'':' soon')+'" data-tj-item="'+it.key+'"><span class="nm">'+esc(it.label)+(wait?'<em title="시료채취기록지에는 있는데 아직 일지에 없는 시료">대기 '+wait+'</em>':'')+'</span><span>'+(ready?itemRows(it.key).filter(r=>Number(info(r).test_date.slice(0,4))===state.year).length+'장':'준비 중')+'</span></button>';}).join('');
   const years=[...new Set([state.year,Number(today().slice(0,4)),...itemRows().map(r=>Number(info(r).test_date.slice(0,4)))])].sort((x,y)=>y-x),counts=Array(13).fill(0);
   for(const r of itemRows()){const d=info(r).test_date;if(Number(d.slice(0,4))===state.year)counts[Number(d.slice(5,7))]++;}
   $('qpfTjMonths').innerHTML='<select id="qpfTjYear" aria-label="연도">'+years.map(y=>'<option value="'+y+'"'+(y===state.year?' selected':'')+'>'+y+'년</option>').join('')+'</select>'+Array.from({length:12},(_,i)=>i+1).map(m=>'<button type="button" class="tj-month'+(m===state.month?' on':'')+'" data-tj-month="'+m+'">'+m+'월'+(counts[m]?'<small>'+counts[m]+'</small>':'')+'</button>').join('');
   const list=monthRows(),unsaved=state.form&&!state.currentId;
   $('qpfTjRecords').innerHTML='<b>'+state.month+'월 기록부</b><span class="list">'+list.map(r=>{const m=info(r),n=countReceipts(m.form?.receipts);return '<button type="button" class="tj-rec'+(r.id===state.currentId?' on':'')+'" data-tj-record="'+esc(r.id)+'">'+esc(m.test_date.slice(5).replace('-','.'))+(n?' · 접수 '+n+'건':'')+'</button>';}).join('')+(unsaved?'<button type="button" class="tj-rec on" disabled>새 기록부 (저장 전)</button>':'')+(write?'<button type="button" class="tj-rec add" data-tj-new'+(state.busy?' disabled':'')+'>+ 새 기록부</button>':'')+'</span>'+(!list.length&&!unsaved?'<span class="empty">이 달에 작성한 기록부가 없습니다.</span>':'');
   const f=state.form,has=!!f,busy=state.busy?' disabled':'';
-  $('qpfTjBar').innerHTML=has?'<b>'+esc(ITEMS[state.item].short)+' · '+esc((f.test_date||'').replace(/-/g,'.'))+'</b><small id="qpfTjDirty">'+(state.dirty?'저장하지 않은 변경사항':'')+'</small><span class="sp"></span>'+
+  $('qpfTjBar').innerHTML=has?'<b>'+esc(ITEMS[state.item].short)+' · '+esc((f.test_date||'').replace(/-/g,'.')||'시험일자를 골라 주세요')+'</b><small id="qpfTjDirty">'+(state.dirty?'저장하지 않은 변경사항':'')+'</small><span class="sp"></span>'+
    (can(state.currentId?'update':'create')?'<button type="button" class="qpf-button" data-tj-pick'+busy+'>접수번호 고르기</button><button type="button" class="qpf-button primary" data-tj-save'+busy+'>저장</button>':'')+(can('delete')||!state.currentId?'<button type="button" class="qpf-button danger" data-tj-delete'+busy+'>'+(state.currentId?'삭제':'취소')+'</button>':'')+
    '<span class="tj-seg"><button type="button" class="'+(state.scope==='one'?'on':'')+'" data-tj-scope="one">이 장</button><button type="button" class="'+(state.scope==='month'?'on':'')+'" data-tj-scope="month">'+state.month+'월 전체</button></span><button type="button" class="qpf-button" data-tj-preview'+busy+'>PDF 미리보기</button><button type="button" class="qpf-button" data-tj-pdf'+busy+'>PDF 저장</button>'+(signOf(state.identity)?'<button type="button" class="qpf-button" data-tj-redraw'+busy+'>내 서명 바꾸기</button>':''):'';
   // 결재 서명: 칸마다 [서명하기]와 [서명 고정]. 고정은 본인 서명을 새 기록부에 처음부터 넣는다.
@@ -244,18 +274,15 @@
  async function pickReceipts(){
   if(!state.form)return;const api=context(state.identity),end=validDate(state.form.test_date)?state.form.test_date:today(),start=new Date(Date.parse(end+'T00:00:00Z')-30*86400000).toISOString().slice(0,10),want=ITEMS[state.item].short;
   message('최근 30일 시료채취기록을 찾는 중…');
-  const r=await api.from('dreampoen_repository').select('receipt_no,measure_date,company_name,facility_name,hidden,gas:measurement_data->data->gasRows').gte('measure_date',start).lte('measure_date',end).order('receipt_no',{ascending:true}).limit(1000);if(r.error)throw r.error;
-  const rows=(r.data||[]).filter(x=>x.hidden!==true&&x.measure_date>=start&&x.measure_date<=end&&(x.gas??x.measurement_data?.data?.gasRows??[]).some(g=>text(g?.item).replace(/\s/g,'')===want));
+  const r=await api.from('dreampoen_repository').select('receipt_no,measure_date,company_name,facility_name,hidden,gas:measurement_data->data->gasRows,metals:measurement_data->data->metalItems').gte('measure_date',start).lte('measure_date',end).order('receipt_no',{ascending:true}).limit(1000);if(r.error)throw r.error;
+  const rows=(r.data||[]).filter(x=>x.hidden!==true&&x.measure_date>=start&&x.measure_date<=end&&sampled(x,state.item));
   message(rows.length?'':'최근 30일 안에 '+want+' 시료가 없습니다. 접수번호를 직접 적어 주세요.',!rows.length);if(!rows.length)return;
   const picked=await new Promise(resolve=>{let d=$('qpfTjPick');d?.remove();d=document.createElement('dialog');d.id='qpfTjPick';
    d.innerHTML='<form method="dialog"><h3>'+esc(want)+' 시료 고르기</h3><p>'+esc(start)+' ~ '+esc(end)+' 시료채취기록입니다.</p><div class="list">'+rows.map((x,i)=>'<label><input type="checkbox" value="'+i+'"><b>'+esc(x.receipt_no)+'</b><span>'+esc(x.company_name)+' · '+esc(x.facility_name)+'</span></label>').join('')+'</div><div class="foot"><button type="button" data-cancel>취소</button><button type="button" class="primary" data-ok>넣기</button></div></form>';
    document.body.append(d);const done=v=>{d.close();d.remove();resolve(v);};d.querySelector('[data-cancel]').onclick=()=>done(null);d.addEventListener('cancel',e=>{e.preventDefault();done(null);});
    d.querySelector('[data-ok]').onclick=()=>done([...d.querySelectorAll('input:checked')].map(i=>rows[Number(i.value)]));d.showModal();});
   if(!picked||!picked.length)return;
-  const groups=new Map();for(const x of picked){const key=text(x.company_name);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(text(x.receipt_no));}
-  const lines=[];for(const [company,list] of groups){const byDay=new Map();for(const no of list.sort()){const [day,seq]=no.split('-');if(!byDay.has(day))byDay.set(day,[]);byDay.get(day).push(seq);}
-   for(const [day,seqs] of byDay){const nums=seqs.map(Number),run=nums.length>2&&nums.every((n,i)=>i===0||n===nums[i-1]+1);lines.push(day+'-'+(run?seqs[0]+'~'+seqs.at(-1):seqs.join(',')));}lines.push('('+company+')');}
-  state.form.receipts=(text(state.form.receipts)?state.form.receipts.replace(/\s+$/,'')+'\n':'')+lines.join('\n');state.dirty=true;render();message('접수번호를 넣었습니다. 호기 표시 등은 칸에서 바로 고쳐 주세요.');
+  state.form.receipts=(text(state.form.receipts)?state.form.receipts.replace(/\s+$/,'')+'\n':'')+compose(picked);state.dirty=true;render();message('접수번호를 넣었습니다. 호기 표시 등은 칸에서 바로 고쳐 주세요.');
  }
 
  // ── PDF: 미리보기(인쇄 창)와 파일 저장. 범위는 "이 장" 또는 "이 달 전체".
@@ -291,15 +318,15 @@
  function open(){
   if(state.busy)return;if(!can('view'))return window.alert('작성용 품질문서 조회 권한이 없습니다.');
   window.DF_QPF_FORMS?.open();const pane=ensure();if(!pane)return;
-  state.active=true;state.identity=user().id;state.rows=[];clear();window.DF_QPF_FORMS.state.view=VIEW;
+  state.active=true;state.identity=user().id;state.rows=[];state.samples=null;clear();window.DF_QPF_FORMS.state.view=VIEW;
   $('qpfFolderPane').hidden=true;$('qpfLedgerPane').hidden=true;pane.hidden=false;
-  if($('dfDocTitle'))$('dfDocTitle').textContent=TITLE;if($('dfDocDescription'))$('dfDocDescription').textContent='시험일자마다 한 장 · 월별로 모아 보기 · 원본과 같은 A4 양식으로 PDF 저장';if($('dfDocBack'))$('dfDocBack').textContent='← 작성용 품질문서';
+  header();if($('dfDocBack'))$('dfDocBack').textContent='← 작성용 품질문서';
   render();message('시험기록부를 불러오는 중…');
-  run(async()=>{await reload();const last=monthRows().at(-1)||itemRows().at(-1);if(last)load(last);render();message(itemRows().length?'':'아직 작성한 기록부가 없습니다. [+ 새 기록부]로 시작하세요.');})();
+  run(async()=>{await reload();const last=monthRows().at(-1)||itemRows().at(-1);if(last)load(last);render();message(itemRows().length?'':'아직 작성한 기록부가 없습니다. [+ 새 기록부]로 시작하세요.');try{await loadSamples();renderBars();}catch(error){window.DF_DIAG?.warn?.('TEST-JOURNAL','시료채취기록 조회 실패',text(error?.message||error));}})();
  }
  function close(){state.active=false;state.load++;if($('qpfTjPane'))$('qpfTjPane').hidden=true;if(!state.busy)state.dirty=false;}
  window.addEventListener('beforeunload',e=>{if(state.active&&(state.dirty||state.busy)){e.preventDefault();e.returnValue='';}});
  document.addEventListener('df:menu-permissions-changed',event=>{if(user()?.id!==state.identity||event.detail?.signedOut||(event.detail?.status==='ready'&&!can('view'))){state.rows=[];clear();close();}});
- const navigation={capture(){return {item:state.item,year:state.year,month:state.month,currentId:state.currentId};},canLeave(){return !state.busy&&!state.dirty;},restore(value){ensure();Object.assign(state,{item:value?.item||'hcl',year:value?.year||state.year,month:value?.month||state.month});state.active=true;state.identity=user()?.id;state.busy=false;clear();$('qpfTjPane').hidden=false;window.DF_QPF_FORMS.state.view=VIEW;if($('dfDocTitle'))$('dfDocTitle').textContent=TITLE;render();run(async()=>{await reload();const row=state.rows.find(r=>r.id===value?.currentId)||monthRows().at(-1);if(row)load(row);render();})();}};
- window.DF_QPF_TEST_JOURNAL={open,close,confirmDiscard:discard,state,navigation,_model:{regression,auto,normalize,ITEMS,sheet,pdfBytes,info,countReceipts}};
+ const navigation={capture(){return {item:state.item,year:state.year,month:state.month,currentId:state.currentId};},canLeave(){return !state.busy&&!state.dirty;},restore(value){ensure();Object.assign(state,{item:value?.item||'hcl',year:value?.year||state.year,month:value?.month||state.month});state.active=true;state.identity=user()?.id;state.busy=false;clear();$('qpfTjPane').hidden=false;window.DF_QPF_FORMS.state.view=VIEW;header();render();run(async()=>{await reload();const row=state.rows.find(r=>r.id===value?.currentId)||monthRows().at(-1);if(row)load(row);render();})();}};
+ window.DF_QPF_TEST_JOURNAL={open,close,confirmDiscard:discard,state,navigation,_model:{regression,auto,normalize,ITEMS,sheet,pdfBytes,info,countReceipts,expandReceipts,compose,pending}};
 })();
