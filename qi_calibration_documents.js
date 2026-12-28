@@ -21,7 +21,7 @@
   const can=action=>{try{return !!context().can(action);}catch{return false;}};
   const result=async promise=>{const value=await promise;if(value.error)throw value.error;return value.data;};
   function message(text='',bad=false){for(const id of ['Status','ListStatus','EditStatus']){const el=$(id);if(el){el.textContent=text;el.classList.toggle('bad',bad);}}}
-  function fail(error){if(error?.code==='QI_DOC_CONTEXT_CHANGED'){close();return;}const text=String(error?.message||error),code=String(error?.code||'');message(/PGRST20[25]|42883|42P01|schema cache|df_qi_calibration_docs_/.test(code+' '+text)?'문서 게시판 설치를 확인해주세요.':code==='40001'?'다른 사용자가 먼저 수정했습니다. 입력값은 유지됩니다. 목록에서 최신 문서를 확인해주세요.':text,true);}
+  function fail(error){if(error?.code==='QI_DOC_CONTEXT_CHANGED'){close();return;}const text=String(error?.message||error),code=String(error?.code||'');message(/PGRST20[25]|42883|42P01|schema cache|df_qi_calibration_docs_/.test(code+' '+text)?'문서 게시판 설치를 확인해주세요.':(code==='40001'||code==='PT409')?'다른 사용자가 먼저 수정했습니다. 입력값은 유지됩니다. 목록에서 최신 문서를 확인해주세요.':text,true);}
   const run=fn=>(...args)=>Promise.resolve().then(()=>fn(...args)).catch(fail);
   function setBusy(value){S.busy=value;renderPermissions();}
   function renderPermissions(){

@@ -54,7 +54,7 @@
       if(result.error)throw result.error;
       const row=parse(result.data);state.baseline=row.content;state.version=row.version;state.updated=row.updated;state.lastLoad=Date.now();return true;
     }catch(error){
-      if(user()===id&&seq===state.seq)state.error=String(error?.code)==='40001'?'다른 사용자가 먼저 수정했습니다. 작성 내용은 유지됩니다. 다시 불러오기로 최신 내용을 확인해주세요.':'저장하지 못했습니다. 작성 내용은 유지됩니다. 연결을 확인한 뒤 다시 시도해주세요.';
+      if(user()===id&&seq===state.seq)state.error=['40001','PT409'].includes(String(error?.code))?'다른 사용자가 먼저 수정했습니다. 작성 내용은 유지됩니다. 다시 불러오기로 최신 내용을 확인해주세요.':'저장하지 못했습니다. 작성 내용은 유지됩니다. 연결을 확인한 뒤 다시 시도해주세요.';
       return false;
     }finally{if(user()===id&&seq===state.seq){state.busy=false;paint()}}
   }
