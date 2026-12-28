@@ -236,16 +236,19 @@
     return '<section class="rhx-section rhxt-section" data-rhxt-section data-rhxt-company="' + escape(groupKey(group)) + '"><header><div><h2>시설별 원본 양식</h2></div><span class="rhx-chip good">연결 ' + active.length + '개 시설</span></header>' +
       (state.error ? '<div class="rhxt-warning" role="status">' + escape(state.error) + '<button type="button" class="rhx-btn" data-rhxt-retry>다시 불러오기</button></div>' : '') +
       (verifiedRepairAvailable(group) ? '<div class="rhxt-warning"><button type="button" class="rhx-btn" data-rhxt-verified-repair>배성·디에스알 확인된 연결 복구</button><span class="rhxt-status" role="status" data-rhxt-repair-status></span></div>' : '') +
-      '<details class="rhxt-register"'+(!active.length||pending?' open':'')+'><summary>시설 원본 양식 등록·변경</summary><div class="rhxt-register-grid"><label>적용할 시설<select data-rhxt-facility>' + optionHtml("", "시설 선택", !(pending && pending.facilityId)) + choices.map(function (f) { return optionHtml(f.id, f.name, pending && pending.facilityId === f.id); }).join("") + '</select></label><label>원본 연도<input type="number" min="2000" max="2100" data-rhxt-year value="' + escape(pending ? pending.year : new Date().getFullYear()) + '"></label><label>자료 구분<select data-rhxt-period>' + ["1분기", "2분기", "3분기", "4분기", "상반기", "하반기", "연간", "기타"].map(function (p) { return optionHtml(p, p, (pending ? pending.period : "기타") === p); }).join("") + '</select></label></div>' +
+      '<details class="rhxt-register" data-rhxt-register'+(!active.length||pending||panelState(group).register?' open':'')+'><summary>시설 원본 양식 등록·변경</summary><div class="rhxt-register-grid"><label>적용할 시설<select data-rhxt-facility>' + optionHtml("", "시설 선택", !(pending && pending.facilityId)) + choices.map(function (f) { return optionHtml(f.id, f.name, pending && pending.facilityId === f.id); }).join("") + '</select></label><label>원본 연도<input type="number" min="2000" max="2100" data-rhxt-year value="' + escape(pending ? pending.year : new Date().getFullYear()) + '"></label><label>자료 구분<select data-rhxt-period>' + ["1분기", "2분기", "3분기", "4분기", "상반기", "하반기", "연간", "기타"].map(function (p) { return optionHtml(p, p, (pending ? pending.period : "기타") === p); }).join("") + '</select></label></div>' +
       (!choices.length ? '<p class="rhxt-warning">업체현황에 시설을 먼저 등록해 주세요. 시설을 구분할 수 있는 정보가 있어야 원본 양식을 안전하게 연결할 수 있습니다.</p>' : '') +
       '<input type="file" accept=".hwpx" hidden data-rhxt-file><button type="button" class="rhxt-drop" data-rhxt-drop' + (!choices.length || state.busy ? ' disabled' : '') + '><strong>' + escape(pending && pending.file ? pending.file.name : "이전 성적서 HWPX를 끌어놓으세요") + '</strong><span>또는 클릭하여 선택 · 최대 30MB · HWP 파일은 한글에서 HWPX로 다른 이름 저장 후 등록</span></button><p class="rhxt-note">PDF·HWP 보관은 아래 ‘저장된 성적서 파일’에서 가능합니다. 원본의 셀 구조를 유지하는 자동 작성에는 HWPX가 필요합니다.</p><p class="rhxt-status" role="status" data-rhxt-file-status>' + escape(pending && pending.fileStatus || "") + '</p>' +
       (pending && pending.inspection ? '<label class="rhxt-page-pick">원본에서 사용할 성적서<select data-rhxt-page>' + pending.inspection.pages.map(function (p, i) { return optionHtml(p.id, (i + 1) + '. ' + (p.facilityName || p.title || '성적서'), p.id === pending.pageId); }).join("") + '</select></label>' + reviewHtml(pending, group) : '') + '</details>' +
-      '<details class="rhxt-versions" data-rhxt-versions><summary><h3 style="display:inline">등록된 원본과 버전 <small>'+rows.length+'건</small></h3></summary><div data-rhxt-versions-body></div></details>' + '</section>';
+      '<details class="rhxt-versions" data-rhxt-versions'+(panelState(group).versions?' open':'')+'><summary><h3 style="display:inline">등록된 원본과 버전 <small>'+rows.length+'건</small></h3></summary><div data-rhxt-versions-body></div></details>' + '</section>';
   }
   function versionRowsHtml(rows) {
     return rows.length ? '<div class="rhxt-version-scroll"><table><thead><tr><th>시설</th><th>원본 파일</th><th>원본 시기</th><th>등록일</th><th>상태</th><th></th></tr></thead><tbody>' + rows.map(function (r) { return '<tr><td>' + escape(r.facility_name) + '</td><td>' + escape(r.file_name) + '</td><td>' + escape(r.source_year + '년 ' + r.source_period) + '</td><td>' + escape(dateText(r.created_at)) + '</td><td><span class="rhx-state ' + (r.active ? 'done' : 'wait') + '">' + (r.active ? '다음 작성에 적용' : '이전 버전 보관') + '</span></td><td><button type="button" class="rhx-btn" data-rhxt-download="' + escape(r.id) + '">원본 다운로드</button> <button type="button" class="rhx-btn danger" data-rhxt-archive="' + escape(r.id) + '">삭제</button></td></tr>'; }).join("") + '</tbody></table></div><p class="rhxt-note">등록된 원본과 이전 버전은 각각 삭제할 수 있습니다. 삭제하면 새 작성에 사용되지 않으며 이미 생성한 성적서 파일은 유지됩니다.</p>' : '<div class="rhx-empty">등록된 원본 양식이 없습니다. 시설을 선택하고 이전 성적서를 올려주세요.</div>';
   }
   function notifyChanged() { if (typeof options.onChanged === "function") options.onChanged(); }
+  // 등록·삭제 뒤 다시 그려도 사용자가 펼쳐 둔 칸은 그대로 둔다(업체별로 기억).
+  var panelOpen = {};
+  function panelState(group) { var key = groupKey(group); return panelOpen[key] || (panelOpen[key] = {}); }
   function rerender(root, group) { var old = root.querySelector("[data-rhxt-section]"); if (!old || old.dataset.rhxtCompany !== groupKey(group)) return; var holder = document.createElement("div"); holder.innerHTML = renderSection(group); old.replaceWith(holder.firstElementChild); bindSection(root, group); }
   function activePending(group) { return state.pending && state.pending.groupKey === groupKey(group) ? state.pending : null; }
   function takeInputs(section, pending) {
@@ -442,12 +445,18 @@
       finally { if (root.querySelector("[data-rhxt-section]")) rerender(root, group); repair.disabled = false; }
     };
     var versions = section.querySelector('[data-rhxt-versions]');
-    if(versions)versions.ontoggle=function(){
-      if(!versions.open||versions.dataset.rhxtVersionsLoaded==='1')return;
-      var host=versions.querySelector('[data-rhxt-versions-body]');if(!host)return;
-      host.innerHTML=withReadScope(function(){return versionRowsHtml(groupRows(group));});
-      versions.dataset.rhxtVersionsLoaded='1';bindVersionActions(host,root,group);
-    };
+    if(versions){
+      var loadVersions=function(){
+        if(!versions.open||versions.dataset.rhxtVersionsLoaded==='1')return;
+        var host=versions.querySelector('[data-rhxt-versions-body]');if(!host)return;
+        host.innerHTML=withReadScope(function(){return versionRowsHtml(groupRows(group));});
+        versions.dataset.rhxtVersionsLoaded='1';bindVersionActions(host,root,group);
+      };
+      versions.ontoggle=function(){panelState(group).versions=versions.open;loadVersions();};
+      loadVersions();
+    }
+    var registerPanel=section.querySelector('[data-rhxt-register]');
+    if(registerPanel)registerPanel.ontoggle=function(){panelState(group).register=registerPanel.open;};
     var pending = activePending(group); if (!pending || !pending.inspection) return;
     ["facility", "year", "period"].forEach(function (key) { section.querySelector("[data-rhxt-" + key + "]").onchange = function () { takeInputs(section, pending); invalidate(pending); rerender(root, group); }; });
     section.querySelector("[data-rhxt-page]").onchange = function (e) { takeInputs(section, pending); pending.pageId = e.target.value; pending.mapping = copy(selectedPage(pending).mapping || []); invalidate(pending); rerender(root, group); };
