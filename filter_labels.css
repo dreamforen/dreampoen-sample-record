@@ -1,1 +1,57 @@
-#dfViewFilterLabels *{box-sizing:border-box}#dfViewFilterLabels{font-size:13px;color:#27384b}.fl-page{max-width:1700px;margin:auto;background:white;border:1px solid #dce5ec;border-radius:10px;padding:20px}.fl-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.fl-head h1{font-size:22px;margin:0 0 5px}.fl-head p{font-size:12px;color:#64768a;margin:0}.fl-page button{font:inherit;font-size:12px;border:1px solid #ced9e4;background:#fff;color:#36516c;border-radius:6px;padding:7px 11px;cursor:pointer}.fl-page button.primary{background:#2a5878;color:#fff;border-color:#2a5878;margin-left:auto}.fl-page button:disabled{opacity:.45;cursor:default}.fl-toolbar,.fl-selection{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:18px 0}.fl-toolbar label{font-size:11px;color:#687d91;display:flex;flex-direction:column;gap:4px}.fl-page input,.fl-page select,.fl-page textarea{font:inherit;font-size:12px;padding:7px;border:1px solid #d5e0e9;border-radius:5px;min-width:0;max-width:100%;color:#263c51;background:white}.fl-toolbar input[type=search]{flex:1;min-width:200px;align-self:flex-end}.fl-selection{background:#f3f7fb;padding:11px;border-radius:7px}.fl-selection strong{font-size:12px}.fl-note{font-size:11px;color:#6a7d8f;line-height:1.7}.fl-table-wrap{overflow:auto}.fl-page table{border-collapse:collapse;width:100%;min-width:950px;table-layout:fixed}.fl-page th,.fl-page td{border-bottom:1px solid #e2e9f0;padding:9px 6px;vertical-align:middle;text-align:left}.fl-page th{background:#f5f8fb;font-size:11px;color:#607489}.fl-page th:nth-child(1){width:42px}.fl-page th:nth-child(2){width:105px}.fl-page th:nth-child(3){width:23%}.fl-page th:nth-child(4){width:160px}.fl-page th:nth-child(5){width:27%}.fl-page th:nth-child(6){width:84px}.fl-page th:nth-child(7){width:65px}.fl-page td textarea,.fl-page td input:not([type=checkbox]){width:100%}.fl-page textarea{resize:vertical;min-height:46px;line-height:1.45}.fl-page td small{display:block;color:#6d8194;font-size:10px;margin-top:5px}.fl-meta{font-size:12px;white-space:nowrap}.fl-check{width:16px;height:16px;accent-color:#356b92}.fl-badge{font-size:10px;white-space:nowrap;border-radius:4px;background:#f0f3f6;color:#6a7c8b;padding:4px 5px}.fl-badge.issued{background:#e7f4ed;color:#37805e}.fl-message{font-size:12px;background:#edf5fc;padding:11px;border-radius:5px;color:#456a88}.fl-message.bad{background:#fff2eb;color:#a65b3d}.fl-message[hidden],#flReview[hidden]{display:none}.fl-empty{padding:40px!important;text-align:center!important;color:#8092a3}.fl-pagination{display:flex;gap:14px;align-items:center;justify-content:center;margin-top:18px;font-size:12px}#flReview{margin-top:15px;font-size:12px;color:#866042}#flReview summary{cursor:pointer;padding:10px;background:#fff8ef}#flReviewRows{padding:0 12px}@media(max-width:700px){.fl-page{padding:12px}.fl-head{align-items:flex-start;flex-direction:column}.fl-head h1{font-size:19px}.fl-toolbar{gap:7px}.fl-toolbar input[type=date]{width:140px}.fl-selection button.primary{margin-left:0;width:100%}.fl-selection strong{width:100%}.fl-toolbar input[type=search]{width:100%}}
+/* 여과지라벨 화면 — v120.99: 라벨 모양 그대로 한 장(12개)씩 보여 준다. 인쇄물 모양은 filter_label_model.js 가 정한다. */
+#dfViewFilterLabels *{box-sizing:border-box}
+#dfViewFilterLabels{font-size:13px;color:#27384b}
+.fl-page{max-width:1700px;margin:auto;background:#fff;border:1px solid #dce5ec;border-radius:10px;padding:20px}
+.fl-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.fl-head h1{font-size:22px;margin:0 0 5px}
+.fl-head p{font-size:12px;color:#64768a;margin:0}
+.fl-page button{font:inherit;font-size:12px;border:1px solid #ced9e4;background:#fff;color:#36516c;border-radius:6px;padding:7px 11px;cursor:pointer}
+.fl-page button.primary{background:#2a5878;color:#fff;border-color:#2a5878;margin-left:auto}
+.fl-page button:disabled{opacity:.45;cursor:default}
+.fl-toolbar,.fl-selection{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:18px 0}
+.fl-toolbar label{font-size:11px;color:#687d91;display:flex;flex-direction:column;gap:4px}
+.fl-toolbar input,.fl-toolbar select{font:inherit;font-size:12px;padding:7px;border:1px solid #d5e0e9;border-radius:5px;min-width:0;max-width:100%;color:#263c51;background:#fff}
+.fl-toolbar input[type=search]{flex:1;min-width:200px;align-self:flex-end}
+.fl-selection{background:#f3f7fb;padding:11px;border-radius:7px;margin-bottom:8px}
+.fl-selection strong{font-size:12px}
+.fl-note{font-size:11.5px;color:#6a7d8f;line-height:1.7;margin:0 0 14px}
+.fl-message{font-size:12px;background:#edf5fc;padding:11px;border-radius:5px;color:#456a88}
+.fl-message.bad{background:#fff2eb;color:#a65b3d}
+.fl-message[hidden],#flReview[hidden],.fl-pager[hidden],.fl-over-note[hidden]{display:none}
+
+/* 장 넘기기 */
+.fl-pager{display:flex;gap:16px;align-items:center;justify-content:center;margin:14px 0}
+.fl-pager-now{min-width:190px;text-align:center;font-size:13px;color:#4c6176;line-height:1.35}
+.fl-pager-now b{font-size:16px;color:#1f3447}
+.fl-pager-now small{display:block;font-size:11px;color:#7d8fa0;font-variant-numeric:tabular-nums}
+
+/* 한 장: 3열 × 4행 */
+.fl-sheet-wrap{overflow:auto;padding:2px}
+.fl-sheet{width:max-content;margin:0 auto;padding:18px 22px 22px;display:grid;grid-template-columns:repeat(3,55mm);column-gap:5mm;row-gap:12px;background:#fff;border:1px solid #dfe6ed;border-radius:8px;box-shadow:0 1px 2px rgba(31,52,71,.05),0 8px 24px rgba(31,52,71,.06)}
+.fl-sheet.empty{display:block;width:auto;box-shadow:none}
+.fl-empty{padding:40px;margin:0;text-align:center;color:#8092a3}
+.fl-slot{width:55mm}
+.fl-slot-bar{height:30px;display:flex;align-items:center;gap:6px;padding:0 4px 0 2px;font-size:11px;color:#55697d;white-space:nowrap}
+.fl-pick{display:flex;align-items:center;gap:5px;cursor:pointer;margin-right:auto;font-variant-numeric:tabular-nums}
+.fl-check{width:16px;height:16px;margin:0;accent-color:#2a5878}
+.fl-badge{font-size:10px;border-radius:4px;background:#f0f3f6;color:#6a7c8b;padding:3px 5px}
+.fl-badge.issued{background:#e7f4ed;color:#37805e}
+.fl-qty{display:flex;align-items:center;gap:4px;font-size:10.5px;color:#6a7d8f}
+.fl-qty input{width:38px;height:22px;padding:0 2px 0 5px;font:inherit;font-size:11.5px;color:#263c51;border:1px solid #d5e0e9;border-radius:4px;background:#fff}
+.fl-slot .fl-label{font-family:'Malgun Gothic','Noto Sans KR','Noto Sans CJK KR',sans-serif;color:#000;background:#fff;outline:2px solid transparent;outline-offset:2px;border-radius:1px;transition:outline-color .12s}
+.fl-slot .fl-label table{min-width:0;margin:0}
+.fl-slot.picked .fl-label{outline-color:#2a5878}
+.fl-slot.picked .fl-slot-bar{color:#1f3447;font-weight:600}
+.fl-slot.blank{opacity:.32}
+.fl-slot.over .fl-label{outline-color:#c2552f}
+.fl-over-note{margin:5px 0 0;font-size:10.5px;color:#b04a26}
+/* 라벨 안에서 바로 고치기 */
+.fl-slot [contenteditable]{outline:0;border-radius:2px;cursor:text;min-width:1em}
+.fl-slot span[contenteditable]{display:inline-block;min-width:1.2em}
+.fl-slot [contenteditable]:hover{background:#f1f6fb}
+.fl-slot [contenteditable]:focus{background:#e6f0f9;box-shadow:0 0 0 1px #7ea6c6}
+
+#flReview{margin-top:15px;font-size:12px;color:#866042}
+#flReview summary{cursor:pointer;padding:10px;background:#fff8ef}
+#flReviewRows{padding:0 12px}
+@media(max-width:700px){.fl-page{padding:12px}.fl-head{align-items:flex-start;flex-direction:column}.fl-head h1{font-size:19px}.fl-toolbar{gap:7px}.fl-toolbar input[type=date]{width:140px}.fl-selection button.primary{margin-left:0;width:100%}.fl-selection strong{width:100%}.fl-toolbar input[type=search]{width:100%}.fl-sheet{margin:0;padding:12px}}
