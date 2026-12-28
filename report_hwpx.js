@@ -1125,7 +1125,7 @@
       }
       if(!await checkReportDateWarning(w,ctx))return;
       var blob=generate?await generateHwpx(w.form):null;requireReportContext(ctx);if(state.wizard!==w)return;
-      var report=await persistReport();if(!generate){w.applied.clear();window.alert("입력값을 저장했습니다. 기존 접수·LAB 원본은 변경하지 않았습니다.");renderWizard();return;}var file=await storeGeneratedFile(report,blob);downloadBlob(blob,file.file_name);state.wizard=null;var refreshWarning=await refreshStoredReportFiles(report.id,ctx);render();window.alert("원본 양식의 HWPX를 생성해 다운로드했습니다 (v"+file.version_no+").\n웹에는 입력값만 기록하고 파일은 저장하지 않습니다. 다운로드한 파일을 회사 폴더에 보관해주세요.\n목록에서 다시 받으면 저장된 입력값으로 같은 양식의 파일을 새로 만듭니다."+refreshWarning);}
+      var report=await persistReport();if(!generate){w.applied.clear();window.alert("입력값을 저장했습니다. 기존 접수·LAB 원본은 변경하지 않았습니다.");renderWizard();return;}var file=await storeGeneratedFile(report,blob);downloadBlob(blob,file.file_name);state.wizard=null;var refreshWarning=await refreshStoredReportFiles(report.id,ctx);render();if(refreshWarning)window.alert(clean(refreshWarning));}
     catch(error){window.alert((generate?"HWPX 생성·저장 실패":"입력값 저장 실패")+"\n\n"+migrationMessage(error));}
     finally{w.busy=false;if(state.wizard===w)renderWizard();else toggleWizardBusy(false);}
   }
