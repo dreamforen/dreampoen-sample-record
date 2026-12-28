@@ -1,7 +1,7 @@
 /* 시료채취·분석방법 공통 설정. 방법 명칭은 현재 앱에 이미 등록된 값만 기본 제공한다. */
 (function(global){
   'use strict';
-  const VERSION='120.91.0',TABLE='measurement_method_settings';
+  const VERSION='120.97.0',TABLE='measurement_method_settings';
   const FIELDS=['sampling_method','analysis_method','report_method'];
   const GAS=['총탄화수소','질소산화물','황산화물','일산화탄소','염화수소','염소','플루오린화합물','암모니아','사이안화수소','페놀화합물','이황화탄소','폼알데하이드','황화수소','브로민화합물','벤젠','염화비닐','디클로로메탄','클로로포름','1,2-디클로로에탄','사염화탄소','트리클로로에틸렌','테트라클로로에틸렌','에틸벤젠','스타이렌','1,3-부타디엔','아크릴로니트릴','아닐린','비소화합물'];
   const METALS=['구리화합물','크로뮴화합물','니켈화합물','아연화합물','납화합물','베릴륨','카드뮴화합물'];
@@ -21,7 +21,7 @@
   const clean=v=>String(v??'').trim(),copy=v=>JSON.parse(JSON.stringify(v)),has=v=>clean(v)!=='';
   // 방법 글자는 항상 한 줄. 줄 나눔은 성적서 양식 칸이 정한다.
   const oneLine=v=>String(v??'').replace(/\s*[\r\n]+\s*/g,' ').trim();
-  const LABEL={sampling_method:'시료채취방법',analysis_method:'분석방법',report_method:'성적서에 찍히는 글자'};
+  const LABEL={sampling_method:'분석 화면 시료채취방법',analysis_method:'분석 화면 분석방법',report_method:'성적서·반기별에 찍히는 글자'};
   const esc=v=>clean(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function canonical(value,options={}){
     let raw=clean(value).replace(/^(중금속|VOC)\s*[:：]\s*/i,'').replace(/\((?:ppm|ppb|mg\/(?:S?m[3³]|S㎥)|㎎\/S?㎥|mg\/Sm³)\)\s*$/i,'').trim();
@@ -122,26 +122,55 @@
     // 불러오는 동안 만들어진 임시 값은 버린다. 사용자가 고친 항목(_changed)만 남긴다.
     try{await load(true);for(const [key,row] of state.drafts)if(!row._changed)state.drafts.delete(key);render();}catch(error){render(error.message);}return true;
   }
+  // ── 시료분석에서 고른 시험방법을 따라가기 ─────────────────────────────
+  const VARIANT_TAIL=/:(ic|uv|lanthanum|otd|pcp)$/;
+  const METHOD_NAME={ic:'이온크로마토그래피 (IC)',uv:'흡광광도법',lanthanum:'란타넘법',otd:'오르토톨리딘법',pcp:'피라졸론법'};
+  function baseOf(key){return clean(key).replace(VARIANT_TAIL,'');}
+  // 분석자료에서 그 항목을 어떤 시험방법으로 분석했는지 찾는다. 하나로 정해질 때만 돌려준다.
+  function variantFromAnalysis(analyte,analysis){
+    const base=baseOf(canonical(analyte)),lab=analysis&&analysis.values&&analysis.values.lab;if(!base||!lab||typeof lab!=='object')return '';
+    const used=new Set();
+    for(const key of Object.keys(lab)){const card=lab[key];if(!card||typeof card!=='object'||card.enabled===false)continue;const match=key.match(/^(.*):(ic|uv|lanthanum|otd|pcp)$/);if(match&&canonical(match[1])===base)used.add(match[2]);}
+    return used.size===1?[...used][0]:'';
+  }
+  // 성적서에 넣을 방법: 분석한 시험방법의 글자가 있으면 그것을, 없으면 항목의 글자를 쓴다.
+  function forAnalysis(analyte,analysis){
+    const variant=variantFromAnalysis(analyte,analysis);
+    if(variant){const row=get(baseOf(canonical(analyte)),{variant});if(row.effective_report_method)return row;}
+    return get(analyte);
+  }
+  // ── 설정 화면 ────────────────────────────────────────────────────────
   function draftFor(key){if(!state.drafts.has(key)){const row=get(key);state.drafts.set(key,{...row,expected_revision:row.revision??null,_changed:false});}return state.drafts.get(key);}
   function draftRows(){return list().map(row=>draftFor(row.analyte_key));}
   function printed(row){return complete({...row,ambiguous:row._changed?false:row.ambiguous}).effective_report_method;}
   function editable(row){return canAction(row.revision?'update':'create');}
-  // 고를 수 있는 방법: 이미 등록된 방법 + 이 화면에서 방금 적은 방법. 새 표나 새 저장 형식은 없다.
+  // 항목별로 묶는다. 시험방법이 여러 개인 항목은 방법별 줄을 먼저, "분석자료가 없을 때" 줄을 마지막에 둔다.
+  function groupsOf(rows){
+    const map=new Map();for(const row of rows){const base=baseOf(row.analyte_key);if(!map.has(base))map.set(base,[]);map.get(base).push(row);}
+    return [...map.entries()].map(([base,items])=>{const variants=items.filter(row=>row.variant),plain=items.filter(row=>!row.variant);return {base,multi:variants.length>0,rows:variants.concat(plain)};});
+  }
+  function hasVariants(base){return Object.keys(VARIANTS).some(key=>baseOf(key)===base);}
+  function methodLabel(row){
+    if(row.variant)return {text:METHOD_NAME[row.variant]||row.variant,note:''};
+    return hasVariants(row.analyte_key)?{text:'분석자료가 없을 때',note:'방법을 알 수 없는 성적서에 쓰는 글자',quiet:true}:{text:'방법이 하나인 항목',note:'',quiet:true};
+  }
+  // 고를 수 있는 글자: 같은 항목에서 쓰던 것을 먼저 보여 주고, 다른 항목의 것은 찾을 때만 보여 준다.
   function optionsFor(field,key){
-    const own=[],rest=new Set();
-    if(field==='report_method')for(const text of state.legacy.get(key)||[]){const value=oneLine(text);if(value&&!own.includes(value))own.push(value);}
-    for(const row of draftRows()){const value=oneLine(row[field]);if(value)rest.add(value);}
-    if(field==='analysis_method')Object.values(ANALYSIS).forEach(value=>rest.add(value));
+    const base=baseOf(key),own=[],rest=new Set(),add=value=>{value=oneLine(value);if(value&&!own.includes(value))own.push(value);};
+    if(field==='report_method')for(const text of state.legacy.get(base)||[])add(text);
+    for(const row of draftRows()){const value=oneLine(field==='report_method'?printed(row):row[field]);if(!value)continue;if(baseOf(row.analyte_key)===base)add(value);else rest.add(value);}
+    if(field==='analysis_method'){if(ANALYSIS[key])add(ANALYSIS[key]);Object.values(ANALYSIS).forEach(value=>rest.add(value));}
     own.forEach(value=>rest.delete(value));
-    return own.concat([...rest].sort((a,b)=>a.localeCompare(b,'ko')));
+    return {own,others:[...rest].sort((a,b)=>a.localeCompare(b,'ko'))};
   }
   function render(message=''){
     const root=state.root;if(!root)return;closePicker();
-    root.innerHTML=`<header class="mm-head"><div><h1>시료채취·분석방법</h1><p>항목마다 방법을 한 번 골라 두면 성적서와 분석 화면에 그대로 들어갑니다.</p></div><div class="mm-actions"><button type="button" data-mm-refresh>새로 불러오기</button><button type="button" data-mm-reset>입력 취소</button><button type="button" class="mm-primary" data-mm-save ${!canEdit()||!state.loaded?'disabled':''}>변경내용 저장</button></div></header><div class="mm-toolbar"><input type="search" class="mm-search" data-mm-query aria-label="측정항목이나 방법 이름으로 찾기" placeholder="측정항목이나 방법 이름으로 찾기" value="${esc(state.query)}"><div class="mm-chips" data-mm-chips role="group" aria-label="표시할 항목"></div><button type="button" data-mm-add ${!canAction('create')?'disabled':''}>+ 항목 추가</button></div><p class="mm-message" data-mm-message role="status">${esc(message||(!canEdit()?'등록된 방법을 확인할 수 있습니다. 관리자에게 작성·수정 권한을 요청해 주세요.':''))}</p><div class="mm-table-wrap"><table class="mm-table"><colgroup><col class="mm-col-item"><col class="mm-col-sampling"><col class="mm-col-analysis"><col class="mm-col-report"></colgroup><thead><tr><th>측정항목</th><th>시료채취방법</th><th>분석방법</th><th>성적서에 찍히는 글자</th></tr></thead><tbody data-mm-rows></tbody></table></div><section class="mm-guide" aria-label="성적서에 들어가는 모양"><div><h2>성적서에는 이렇게 들어갑니다</h2><p>줄 나눔은 양식 칸에 맞춰 자동으로 합니다. 이 화면에서는 줄바꿈을 넣을 수 없습니다.</p></div><div><div class="mm-cell">반자동식측정법(입자상 굴뚝시료채취장치)</div><small>양식 칸이 한 줄일 때</small></div><div><div class="mm-cell">반자동식측정법<br>(입자상 굴뚝시료채취장치)</div><small>양식 칸이 두 줄일 때 · 괄호 앞에서 나눔</small></div><p class="mm-footnote">성적서에서 직접 고친 방법과 완료된 문서는 바뀌지 않습니다. IC·흡광광도법 등은 실제 분석방법별로 따로 관리합니다.</p></section>`;
+    root.innerHTML=`<header class="mm-head"><div><h1>시료채취·분석방법</h1><p>시료분석에서 고른 시험방법마다, 성적서와 반기별 보고서에 찍힐 글자를 정합니다.</p></div><div class="mm-actions"><button type="button" data-mm-refresh>새로 불러오기</button><button type="button" data-mm-reset>입력 취소</button><button type="button" class="mm-primary" data-mm-save ${!canEdit()||!state.loaded?'disabled':''}>변경내용 저장</button></div></header><div class="mm-flow" aria-label="글자가 들어가는 순서"><div><b>시료분석</b><span>어떤 시험방법으로 분석했는지 고릅니다. 지금과 같습니다.</span></div><i aria-hidden="true">→</i><div class="mm-flow-here"><b>이 화면</b><span>그 시험방법에 찍힐 글자를 한 번 정해 둡니다.</span></div><i aria-hidden="true">→</i><div><b>성적서 · 반기별</b><span>그 글자가 자동으로 들어갑니다.</span></div></div><div class="mm-toolbar"><input type="search" class="mm-search" data-mm-query aria-label="측정항목이나 방법 이름으로 찾기" placeholder="측정항목이나 방법 이름으로 찾기" value="${esc(state.query)}"><div class="mm-chips" data-mm-chips role="group" aria-label="표시할 항목"></div><button type="button" data-mm-add ${!canAction('create')?'disabled':''}>+ 항목 추가</button></div><p class="mm-message" data-mm-message role="status">${esc(message||(!canEdit()?'등록된 방법을 확인할 수 있습니다. 관리자에게 작성·수정 권한을 요청해 주세요.':''))}</p><div class="mm-table-wrap"><table class="mm-table" data-mm-table></table></div><p class="mm-footnote">줄 나눔은 성적서 양식 칸에 맞춰 자동으로 합니다. 성적서에서 직접 고친 방법과 완료된 문서는 바뀌지 않습니다.<br>분석 화면에 표시되는 시료채취방법·분석방법 이름은 지금 값 그대로 둡니다. <button type="button" class="mm-link" data-mm-lab aria-expanded="false"></button></p>`;
     renderRows();
     root.querySelector('[data-mm-query]').oninput=e=>{state.query=e.target.value;renderRows();};
     root.querySelector('[data-mm-chips]').onclick=e=>{const chip=e.target.closest('[data-mm-filter]');if(!chip)return;state.filter=chip.dataset.mmFilter;renderRows();};
-    root.querySelector('[data-mm-rows]').onclick=e=>{
+    root.querySelector('[data-mm-lab]').onclick=()=>{state.showLab=!state.showLab;closePicker();renderRows();};
+    root.querySelector('[data-mm-table]').onclick=e=>{
       const pick=e.target.closest('[data-mm-pick]');if(pick&&!pick.disabled){openPicker(pick);return;}
       const tidy=e.target.closest('[data-mm-tidy]');if(tidy){const row=draftFor(tidy.closest('[data-mm-row]').dataset.mmRow);row.has_line_break=false;row._changed=true;renderRows();root.querySelector('[data-mm-message]').textContent='한 줄로 정리했습니다. 변경내용 저장을 눌러야 반영됩니다.';}
     };
@@ -150,24 +179,31 @@
     root.querySelector('[data-mm-add]').onclick=addRow;
     root.querySelector('[data-mm-save]').onclick=async()=>{
       const button=root.querySelector('[data-mm-save]'),messageNode=root.querySelector('[data-mm-message]');button.disabled=true;
-      try{const changed=[...state.drafts.values()].filter(row=>row._changed);await save(changed);render(`${changed.length}개 항목의 공통 방법을 저장했습니다.`);}
+      try{const changed=[...state.drafts.values()].filter(row=>row._changed);await save(changed);render(`${changed.length}개 줄의 글자를 저장했습니다.`);}
       catch(error){messageNode.textContent=error.message;button.disabled=!canEdit()||!state.loaded;}
     };
   }
   function pickHTML(row,field){
     const report=field==='report_method',shown=report?printed(row):oneLine(row[field]);
-    const caption=report&&has(row[field])?'직접 지정':'';
-    return `<button type="button" class="mm-pick${shown?'':' mm-pick-empty'}" data-mm-pick="${field}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(row.title||row.analyte_key)} ${LABEL[field]}" title="${esc(shown)}" ${editable(row)?'':'disabled'}><span>${esc(shown)||(report?'찍히는 글자 없음':'선택 안 함')}</span></button>${caption?`<small class="mm-caption">${caption}</small>`:''}`;
+    return `<button type="button" class="mm-pick${shown?'':' mm-pick-empty'}" data-mm-pick="${field}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(row.title||row.analyte_key)} ${LABEL[field]}" title="${esc(shown)}" ${editable(row)?'':'disabled'}><span>${esc(shown)||(report?'찍히는 글자 없음':'선택 안 함')}</span></button>`;
   }
   function renderRows(){
-    const root=state.root;if(!root)return;const query=clean(state.query).toLowerCase(),all=draftRows();
-    const groups={all:all,missing:all.filter(row=>!printed(row)),breaks:all.filter(row=>row.has_line_break),changed:all.filter(row=>row._changed)};
-    if(!groups[state.filter])state.filter='all';
-    root.querySelector('[data-mm-chips]').innerHTML=[['all','전체'],['missing','방법 없음'],['breaks','줄바꿈 있음'],['changed','변경됨']].map(([id,label])=>`<button type="button" class="mm-chip${state.filter===id?' mm-chip-on':''}${id==='breaks'&&groups.breaks.length?' mm-chip-warn':''}" data-mm-filter="${id}" aria-pressed="${state.filter===id}">${label} <b>${groups[id].length}</b></button>`).join('');
-    const rows=groups[state.filter].filter(row=>!query||[row.title,row.analyte_key,...FIELDS.map(field=>row[field]),printed(row)].join(' ').toLowerCase().includes(query));
-    root.querySelector('[data-mm-rows]').innerHTML=rows.length?rows.map(row=>`<tr data-mm-row="${esc(row.analyte_key)}"><th scope="row"><strong>${esc(row.title||row.analyte_key)}</strong>${row.variant?'<small>분석방법 구분</small>':''}${row.ambiguous&&!row._changed?'<span class="mm-warning">기존 방법이 여러 개입니다. 하나를 골라 주세요.</span>':''}${row._changed?'<span class="mm-changed">변경됨</span>':''}</th><td>${pickHTML(row,'sampling_method')}</td><td>${pickHTML(row,'analysis_method')}</td><td>${pickHTML(row,'report_method')}${row.has_line_break?`<span class="mm-break"><span class="mm-badge">줄바꿈 있음</span><button type="button" class="mm-mini" data-mm-tidy ${editable(row)?'':'disabled'}>한 줄로 정리</button></span>`:''}</td></tr>`).join(''):'<tr><td colspan="4" class="mm-empty">조건에 맞는 측정항목이 없습니다.</td></tr>';
+    const root=state.root;if(!root)return;const query=clean(state.query).toLowerCase(),all=draftRows(),lab=!!state.showLab;
+    const sets={all,missing:all.filter(row=>!printed(row)),breaks:all.filter(row=>row.has_line_break),changed:all.filter(row=>row._changed)};
+    if(!sets[state.filter])state.filter='all';
+    const chips=[['all','전체',groupsOf(all).length],['missing','글자 없음',sets.missing.length]];if(sets.breaks.length)chips.push(['breaks','줄바꿈 있음',sets.breaks.length]);chips.push(['changed','변경됨',sets.changed.length]);
+    root.querySelector('[data-mm-chips]').innerHTML=chips.map(([id,label,count])=>`<button type="button" class="mm-chip${state.filter===id?' mm-chip-on':''}${id==='breaks'?' mm-chip-warn':''}" data-mm-filter="${id}" aria-pressed="${state.filter===id}">${label} <b>${count}</b></button>`).join('');
+    const toggle=root.querySelector('[data-mm-lab]');toggle.textContent=lab?'분석 화면용 이름 접기':'분석 화면용 이름도 보기';toggle.setAttribute('aria-expanded',String(lab));
+    const rows=sets[state.filter].filter(row=>!query||[baseOf(row.analyte_key),row.title,methodLabel(row).text,...FIELDS.map(field=>row[field]),printed(row)].join(' ').toLowerCase().includes(query));
+    const head=`<colgroup><col class="mm-col-item"><col class="mm-col-method">${lab?'<col class="mm-col-lab"><col class="mm-col-lab">':''}<col></colgroup><thead><tr><th>측정항목</th><th>시험방법 (시료분석에서 고른 것)</th>${lab?'<th>분석 화면 · 시료채취방법</th><th>분석 화면 · 분석방법</th>':''}<th>성적서·반기별에 찍히는 글자</th></tr></thead>`;
+    const body=rows.length?groupsOf(rows).map(group=>group.rows.map((row,index)=>{
+      const label=methodLabel(row),last=index===group.rows.length-1;
+      return `<tr data-mm-row="${esc(row.analyte_key)}" class="${last?'':'mm-sub'}">${index===0?`<th scope="rowgroup" rowspan="${group.rows.length}"><strong>${esc(group.base)}</strong></th>`:''}<td class="mm-method${label.quiet?' mm-quiet':''}">${esc(label.text)}${label.note?`<small>${esc(label.note)}</small>`:''}${row.ambiguous&&!row._changed?'<span class="mm-warning">기존 방법이 여러 개입니다. 하나를 골라 주세요.</span>':''}${row._changed?'<span class="mm-changed">변경됨</span>':''}</td>${lab?`<td>${pickHTML(row,'sampling_method')}</td><td>${pickHTML(row,'analysis_method')}</td>`:''}<td>${pickHTML(row,'report_method')}${row.has_line_break?`<span class="mm-break"><span class="mm-badge">줄바꿈 있음</span><button type="button" class="mm-mini" data-mm-tidy ${editable(row)?'':'disabled'}>한 줄로 정리</button></span>`:''}</td></tr>`;
+    }).join('')).join(''):`<tr><td colspan="${lab?5:3}" class="mm-empty">조건에 맞는 측정항목이 없습니다.</td></tr>`;
+    root.querySelector('[data-mm-table]').innerHTML=head+`<tbody data-mm-rows>${body}</tbody>`;
+    root.querySelector('[data-mm-table]').classList.toggle('mm-table-lab',lab);
   }
-  // 방법 고르기 창. 목록에서 고르거나, 찾기 칸에 한 줄로 적어 새 방법으로 쓴다.
+  // 글자 고르기 창. 목록에서 고르거나, 찾기 칸에 한 줄로 적어 새 글자로 쓴다.
   let picker=null;
   function closePicker(focusButton){
     if(!picker)return;const current=picker;picker=null;current.node.remove();
@@ -176,24 +212,27 @@
   }
   function openPicker(button){
     if(picker&&picker.button===button){closePicker(true);return;}closePicker();
-    const key=button.closest('[data-mm-row]').dataset.mmRow,field=button.dataset.mmPick,row=draftFor(key),current=oneLine(row[field]);
+    const key=button.closest('[data-mm-row]').dataset.mmRow,field=button.dataset.mmPick,row=draftFor(key),current=oneLine(row[field]),report=field==='report_method';
     const node=document.createElement('div');node.className='mm-pop';node.setAttribute('role','dialog');node.setAttribute('aria-label',LABEL[field]+' 고르기');
-    node.innerHTML='<input type="text" class="mm-pop-find" data-mm-find maxlength="1000" autocomplete="off" aria-label="방법 이름 찾기 또는 새로 입력" placeholder="방법 이름 찾기 또는 새로 입력"><div class="mm-pop-list" data-mm-options role="listbox"></div><button type="button" class="mm-pop-new" data-mm-new></button>';
+    node.innerHTML='<input type="text" class="mm-pop-find" data-mm-find maxlength="1000" autocomplete="off" aria-label="글자 찾기 또는 새로 입력" placeholder="글자 찾기 또는 새로 입력"><div class="mm-pop-list" data-mm-options role="listbox"></div><p class="mm-pop-hint" data-mm-hint hidden></p><button type="button" class="mm-pop-new" data-mm-new></button>';
     document.body.append(node);
-    const find=node.querySelector('[data-mm-find]'),listNode=node.querySelector('[data-mm-options]'),newButton=node.querySelector('[data-mm-new]');
+    const find=node.querySelector('[data-mm-find]'),listNode=node.querySelector('[data-mm-options]'),hint=node.querySelector('[data-mm-hint]'),newButton=node.querySelector('[data-mm-new]');
     let items=[],active=0;
     const choose=value=>{
       row[field]=oneLine(value);row._changed=true;row.has_line_break=false;closePicker();renderRows();
       const next=[...state.root.querySelectorAll('[data-mm-row]')].find(tr=>tr.dataset.mmRow===key)?.querySelector('[data-mm-pick="'+field+'"]');if(next)next.focus();
     };
     const draw=()=>{
-      const typed=oneLine(find.value),lower=typed.toLowerCase(),all=optionsFor(field,key);
-      items=typed?[]:[{label:field==='report_method'?'자동 연결 (시료채취방법 / 분석방법)':'선택 안 함',value:'',quiet:true}];
-      all.filter(value=>!lower||value.toLowerCase().includes(lower)).forEach(value=>items.push({label:value,value}));
-      const fresh=!!typed&&!all.includes(typed);
+      const typed=oneLine(find.value),lower=typed.toLowerCase(),options=optionsFor(field,key),every=options.own.concat(options.others);
+      // 글자를 적기 전에는 이 항목에서 쓰던 것만 보여 준다. 쓰던 것이 없으면 전체를 보여 준다.
+      const pool=typed?every.filter(value=>value.toLowerCase().includes(lower)):options.own.length?options.own:every;
+      items=typed?[]:[{label:report?'직접 정하지 않음 (분석 화면 이름을 그대로 씀)':'선택 안 함',value:'',quiet:true}];
+      pool.forEach(value=>items.push({label:value,value}));
+      const fresh=!!typed&&!every.includes(typed),shownValue=report?printed(row):current;
       active=Math.max(0,Math.min(active,items.length-1));
-      listNode.innerHTML=items.length?items.map((item,index)=>`<div class="mm-opt${index===active?' mm-opt-active':''}${item.value===current?' mm-opt-current':''}${item.quiet?' mm-opt-quiet':''}" role="option" aria-selected="${item.value===current}" data-mm-option="${index}">${esc(item.label)}</div>`).join(''):'<div class="mm-opt-none">목록에 없는 방법입니다.</div>';
-      newButton.textContent=fresh?'+ "'+typed+'" 새 방법으로 쓰기':'+ 새 방법 직접 입력 (한 줄)';newButton.dataset.mmNew=fresh?typed:'';
+      listNode.innerHTML=items.length?items.map((item,index)=>`<div class="mm-opt${index===active?' mm-opt-active':''}${item.value&&item.value===shownValue?' mm-opt-current':''}${item.quiet?' mm-opt-quiet':''}" role="option" aria-selected="${!!item.value&&item.value===shownValue}" data-mm-option="${index}">${esc(item.label)}</div>`).join(''):'<div class="mm-opt-none">목록에 없는 글자입니다.</div>';
+      const hidden=!typed&&options.own.length?options.others.length:0;hint.hidden=!hidden;hint.textContent=hidden?`다른 항목의 글자 ${hidden}개는 위 칸에 적으면 찾아 줍니다.`:'';
+      newButton.textContent=fresh?'+ "'+typed+'" 새 글자로 쓰기':'+ 새 글자 직접 입력 (한 줄)';newButton.dataset.mmNew=fresh?typed:'';
       listNode.querySelector('.mm-opt-active')?.scrollIntoView?.({block:'nearest'});
     };
     find.oninput=()=>{active=0;draw();};
@@ -207,23 +246,23 @@
     listNode.onclick=event=>{const option=event.target.closest('[data-mm-option]');if(option)choose(items[Number(option.dataset.mmOption)].value);};
     newButton.onclick=()=>{if(newButton.dataset.mmNew)choose(newButton.dataset.mmNew);else find.focus();};
     const place=()=>{
-      const rect=button.getBoundingClientRect(),width=Math.max(rect.width,300),below=global.innerHeight-rect.bottom-12,above=rect.top-12,up=below<260&&above>below;
+      const rect=button.getBoundingClientRect(),width=Math.max(Math.min(rect.width,560),300),below=global.innerHeight-rect.bottom-12,above=rect.top-12,up=below<260&&above>below;
       node.style.width=width+'px';node.style.left=Math.max(8,Math.min(rect.left,global.innerWidth-width-8))+'px';
-      listNode.style.maxHeight=Math.max(120,Math.min(264,(up?above:below)-104))+'px';
+      listNode.style.maxHeight=Math.max(120,Math.min(264,(up?above:below)-132))+'px';
       if(up){node.style.top='';node.style.bottom=(global.innerHeight-rect.top+6)+'px';}else{node.style.bottom='';node.style.top=(rect.bottom+6)+'px';}
     };
     picker={node,button,dismiss:()=>closePicker(),outside:event=>{if(!node.contains(event.target)&&!button.contains(event.target))closePicker();},scrolled:event=>{if(node.contains(event.target))return;const rect=button.getBoundingClientRect();if(rect.bottom<0||rect.top>global.innerHeight)closePicker();else place();}};
     document.addEventListener('mousedown',picker.outside,true);global.addEventListener('resize',picker.dismiss);global.addEventListener('scroll',picker.scrolled,true);
     button.classList.add('mm-pick-open');button.setAttribute('aria-expanded','true');
-    active=Math.max(0,optionsFor(field,key).indexOf(current)+1);place();draw();find.focus({preventScroll:true});
+    place();draw();const shown=report?printed(row):current,at=items.findIndex(item=>item.value&&item.value===shown);if(at>0){active=at;draw();}find.focus({preventScroll:true});
   }
   function addRow(){if(!canAction("create"))return;
     const root=state.root;if(!root||root.querySelector('[data-mm-new-form]'))return;
     const form=document.createElement('form');form.className='mm-new-form';form.dataset.mmNewForm='';form.innerHTML='<label>새 측정항목 이름 <input data-mm-new-name maxlength="100" required></label><button type="submit">항목 추가</button><button type="button" data-mm-new-cancel>닫기</button>';
     root.querySelector('.mm-toolbar').after(form);form.querySelector('input').focus();form.querySelector('[data-mm-new-cancel]').onclick=()=>form.remove();
-    form.onsubmit=event=>{event.preventDefault();const key=canonical(form.querySelector('input').value);if(!key||key==='*')return;registerCatalog([key]);draftFor(key);state.filter='all';state.query=key;root.querySelector('[data-mm-query]').value=key;renderRows();form.remove();};
+    form.onsubmit=event=>{event.preventDefault();const key=canonical(form.querySelector('input').value);if(!key||key==='*')return;registerCatalog([key]);draftFor(key);state.filter='all';state.query=baseOf(key);root.querySelector('[data-mm-query]').value=baseOf(key);renderRows();form.remove();};
   }
-  const api={version:VERSION,configure,registerCatalog,canonical,load,get,list,defaultsFor,save,fillMissing,open};
+  const api={version:VERSION,configure,registerCatalog,canonical,load,get,list,defaultsFor,save,fillMissing,open,variantFromAnalysis,forAnalysis};
   global.DF_MEASUREMENT_METHODS=api;
   refreshCatalog();
 })(typeof window!=='undefined'?window:globalThis);

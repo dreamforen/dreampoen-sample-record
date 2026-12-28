@@ -300,9 +300,10 @@
 
   function commonMethods(){return window.DF_MEASUREMENT_METHODS||null;}
   async function loadCommonMethods(force){var api=commonMethods();if(!api)throw Error("시료채취·분석방법 설정 모듈을 불러오지 못했습니다.");return api.load(!!force);}
-  function commonMethodFor(item){var api=commonMethods();return api&&typeof api.get==="function"?api.get(item)||{}:{};}
+  // 그 접수의 분석자료에서 고른 시험방법(예: 염화수소 IC)이 있으면 그 방법의 글자를, 없으면 항목의 글자를 쓴다.
+  function commonMethodFor(item,source){var api=commonMethods();if(!api||typeof api.get!=="function")return {};var analysis=source&&source.analysis_data;return (analysis&&typeof api.forAnalysis==="function"?api.forAnalysis(item,analysis):api.get(item))||{};}
   function applyCommonMethod(row,options){
-    options=options||{};var configured=commonMethodFor(row.item),value=clean(configured.effective_report_method),origin=row.method_origin;
+    options=options||{};var configured=commonMethodFor(row.item,options.source||(state.wizard&&state.wizard.source)||null),value=clean(configured.effective_report_method),origin=row.method_origin;
     if(!value)return false;
     if(!options.replaceExisting&&!options.newDraft&&(clean(row.method)||origin&&origin.mode==="manual"))return false;
     row.method=value;row.method_origin={mode:"shared",item_key:clean(configured.analyte_key||configured.item_key||row.item),revision:configured.revision||0,value:value};return true;
@@ -687,7 +688,7 @@
       var companyChanges=syncCompanyBasics(form,source);
       if(connectionApi().applyFacilityClass(form,reportFacility(source)))companyChanges.push('request.stack_type');
       if(!report)(form.results||[]).forEach(function(row){row.method="";delete row.method_origin;});
-      if(!state.methodError&&(!report||report.status!=="issued"))applyCommonMethods(form,{newDraft:!report});
+      if(!state.methodError&&(!report||report.status!=="issued"))applyCommonMethods(form,{newDraft:!report,source:source});
       window.DFReportAnalysisItems.apply(form,source);
       form.receipt_no=sourceReceipt(source);
       // Legacy defaults are not an approved analysis opinion or staff assignment.
@@ -910,7 +911,7 @@
       if(additions.length&&rows.length===1&&Object.values(rows[0]).every(function(value){return !clean(value);}))rows.pop();
       additions.forEach(function(row){
         row.method='';
-        if(!state.methodError)applyCommonMethod(row,{newDraft:true});
+        if(!state.methodError)applyCommonMethod(row,{newDraft:true,source:live});
         var nextIndex=w.form.results.length;
         w.form.results.push(row);
         changes.push({index:nextIndex,item:row.item,before:'',after:row.result});
