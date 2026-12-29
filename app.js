@@ -2784,6 +2784,16 @@ async function dfLoadRecordTemplateBytes(layout){
   if(window.DF_RECORD_TEMPLATE_BASE64)return dfBase64ToUint8Array(window.DF_RECORD_TEMPLATE_BASE64);
   throw new Error('새 시료채취기록지 양식을 불러오지 못했습니다. 배포 파일 3개가 같은 위치에 있는지 확인해주세요.');
 }
+// v121.14: 엑셀 '입자상 측정조건' 칸의 표기. 먼지는 '먼지', 중금속은 고른 항목을 원소기호로 붙여 '중금속 (Ni, Cr)'.
+// 통합(먼지+중금속) 기록지는 지금 보고 있는 탭(먼지/중금속)에 맞춰 적는다.
+function dfParticleItemLabel(o){
+  const metal=o?.recordType==='metal'||(o?.recordType==='combo'&&o.comboParticleMode==='metal');
+  if(!metal)return '먼지';
+  const SYMBOL={구리:'Cu',크로뮴:'Cr',크롬:'Cr',니켈:'Ni',아연:'Zn',납:'Pb',베릴륨:'Be',카드뮴:'Cd',비소:'As',수은:'Hg',망간:'Mn',망가니즈:'Mn',철:'Fe',주석:'Sn',안티몬:'Sb',셀레늄:'Se',바나듐:'V',코발트:'Co',알루미늄:'Al'};
+  const picked=Array.isArray(o.metalItems)&&o.metalItems.length?o.metalItems:(o.fields?.metalAnalyte?[o.fields.metalAnalyte]:[]);
+  const list=picked.map(x=>{const name=String(x||'').replace(/\s*화합물$/,'').trim();return SYMBOL[name]||name}).filter(Boolean);
+  return list.length?'중금속 ('+list.join(', ')+')':'중금속';
+}
 async function exactTemplateExcelExport(options={}){
   window.DF_RECTANGULAR_DIAGRAM?.requireExcelCapacity(traverseModel());
   await window.DF_DOCUMENT_REVISIONS?.refresh(true);
@@ -2933,7 +2943,7 @@ async function exactTemplateExcelExport(options={}){
   if(im.isNew&&im.vlcSource==='measured')F('E27',`채취된 물의 총량 Vlc ${fmt(im.vlc,2)} mL (실측: 임핀저 물 ${im.water.impinger===null?'-':fmt(im.water.impinger,2)} g + 실리카겔 ${im.water.silica===null?'-':fmt(im.water.silica,2)} g)`);
   // 산소보정 후 유량 값 셀은 등속계산 탭 U57과 AF30(표준산소농도)을 함께 반영
 
-  F('G28',o.recordType==='metal'?'중금속':o.recordType==='combo'?'먼지 + 중금속':'먼지');
+  F('G28',dfParticleItemLabel(o)); // v121.14: 먼지 / 중금속 (Ni, Cr) — 통합 기록지는 탭마다 따로 적는다
   F('G29',excelTimeSerial(dfActiveParticleTimes(o).start),'time');F('I29',excelTimeSerial(dfActiveParticleTimes(o).end),'time');
   for(let i=0;i<5;i++){
     const p=pts[i]||{},rr=32+i;
