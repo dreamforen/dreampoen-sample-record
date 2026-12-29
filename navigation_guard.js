@@ -195,6 +195,15 @@
       return restoreInitialQuality(saved,actor);
     }).catch(function(error){window.console.warn('[NAVIGATION] quality reload restore',error);});
   }
+  function startAtTop(mine){
+    var top=function(){if(mine===generation&&active==='sample'&&window.scrollY>0)window.scrollTo(0,0);};
+    top();
+    // 화면 내용은 조금 뒤에 채워진다. 그 사이 사용자가 직접 움직이면 더는 건드리지 않는다.
+    var stop=function(){cancelled=true;},cancelled=false,events=['wheel','touchstart','keydown','mousedown'];
+    events.forEach(function(name){window.addEventListener(name,stop,{capture:true,passive:true,once:true});});
+    [60,250,700].forEach(function(delay){window.setTimeout(function(){if(!cancelled)top();},delay);});
+    window.setTimeout(function(){events.forEach(function(name){window.removeEventListener(name,stop,{capture:true});});},800);
+  }
   function navigate(view, opts) {
     view=normalizeView(view);
     opts = opts || {};
@@ -205,6 +214,7 @@
     if (!allowed(view)) { window.alert('이 계정은 해당 메뉴 열람 권한이 없습니다. 직원관리에서 메뉴 권한을 확인해주세요.'); return false; }
     if(!restoring&&!mayLeave())return false;
     captureCurrent();
+    var enteredFrom = active;
     active = view;
     var mine = ++generation, result;
     routeDepth += 1;
@@ -221,6 +231,9 @@
         remember(view, qualityBooks.indexOf(view)>=0?Object.assign({},opts,{persist:true}):opts);
         window.DF_DIAG?.isEnabled?.()&&window.DF_DIAG.info('NAVIGATION','화면 이동',JSON.stringify({view:view,index:position,replace:!!opts.replace}));
         if(!opts.restore)reportHook(view);
+        // 시료채취기록지는 길어서, 앞 화면을 조금이라도 내려 본 상태로 들어오면 브라우저가 맨 아래를 보여 준다.
+        // 다른 화면에서 새로 들어올 때는 맨 위에서 시작한다. (뒤로가기는 보던 자리로 돌아간다)
+        if(view==='sample'&&enteredFrom!=='sample'&&!opts.fromHistory&&!opts.restore)startAtTop(mine);
       }
     } finally {
       routeDepth -= 1;
