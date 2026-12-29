@@ -1,0 +1,79 @@
+/* 공업사 협의회 측정 현황 (v121.13) — 화면 틀. 종이 모양은 council_status.js 안에 있다(미리보기·PDF와 같이 쓰려고). */
+#dfCouncilPanel{position:fixed;right:0;bottom:0;left:210px;top:0;z-index:45;background:#f3f5f8;display:flex;flex-direction:column;color:#1b2533;font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+#dfCouncilPanel[hidden]{display:none}
+#dfCouncilPanel *{box-sizing:border-box}
+#dfCouncilPanel button{font-family:inherit}
+#dfCouncilPanel table{min-width:0}
+.cs-top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 24px 12px;background:#fff;border-bottom:1px solid #e3e8ef}
+.cs-top h1{margin:0;font-size:19px;font-weight:700;letter-spacing:-.01em}
+.cs-top p{margin:3px 0 0;font-size:12.5px;color:#6a7686}
+.cs-body{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:176px minmax(0,1fr)}
+.cs-side{background:#fff;border-right:1px solid #e3e8ef;padding:14px 10px;overflow:auto}
+.cs-side h2{margin:2px 8px 8px;font-size:12px;font-weight:600;color:#6a7686}
+.cs-region{display:grid;grid-template-columns:1fr auto;align-items:center;gap:1px 8px;width:100%;padding:9px 10px;margin:0 0 3px;border:0;border-radius:9px;background:transparent;text-align:left;font-size:14px;color:#1b2533;cursor:pointer}
+.cs-region span{font-weight:600}
+.cs-region em{font-style:normal;font-size:11.5px;color:#a3acb9}
+.cs-region em.has{color:#1f7a45;font-weight:600}
+.cs-region small{grid-column:1/-1;font-size:11.5px;color:#8792a1}
+.cs-region:hover{background:#f3f5f8}
+.cs-region.on{background:#eaf0fb;color:#173e86}
+.cs-region.add{display:block;margin-top:8px;border:1px dashed #c3ccd8;color:#5b6777;font-size:13px;text-align:center}
+.cs-main{min-width:0;min-height:0;display:flex;flex-direction:column}
+.cs-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:12px 20px;background:#fff;border-bottom:1px solid #e3e8ef}
+.cs-when{display:flex;align-items:center;gap:8px}
+.cs-when select{height:34px;padding:0 10px;border:1px solid #cfd6e0;border-radius:8px;background:#fff;font:600 14px inherit;color:#1b2533}
+.cs-seg{display:inline-flex;border:1px solid #cfd6e0;border-radius:8px;overflow:hidden;background:#fff}
+.cs-seg button{height:32px;padding:0 14px;border:0;background:#fff;font-size:13.5px;font-weight:600;color:#5b6777;cursor:pointer}
+.cs-seg button+button{border-left:1px solid #cfd6e0}
+.cs-seg button.on{background:#1f3f7a;color:#fff}
+.cs-seg button i{display:inline-block;width:6px;height:6px;margin-left:5px;border-radius:50%;background:#35a467;vertical-align:middle}
+.cs-seg button.on i{background:#9be3b8}
+.cs-title{display:flex;align-items:baseline;gap:10px;margin-right:auto}
+.cs-title b{font-size:15px}
+.cs-dirty{font-size:12.5px;color:#b5521a}
+.cs-saved{font-size:12.5px;color:#6a7686}
+.cs-actions{display:flex;flex-wrap:wrap;gap:6px}
+.cs-btn{height:34px;padding:0 13px;border:1px solid #cfd6e0;border-radius:8px;background:#fff;font-size:13px;font-weight:600;color:#1b2533;cursor:pointer;white-space:nowrap}
+.cs-btn:hover:not(:disabled){background:#f3f5f8}
+.cs-btn.primary{background:#1f3f7a;border-color:#1f3f7a;color:#fff}
+.cs-btn.primary:hover:not(:disabled){background:#19346a}
+.cs-btn.danger{color:#b4281e;border-color:#e6c4c0}
+.cs-btn.ghost{border-color:transparent;color:#5b6777}
+.cs-btn:disabled{opacity:.45;cursor:default}
+.cs-btn:focus-visible,.cs-region:focus-visible,.cs-seg button:focus-visible,.cs-group button:focus-visible{outline:2px solid #2f6bd9;outline-offset:1px}
+.cs-note{margin:10px 20px 0;padding:9px 13px;border-radius:8px;background:#eef2f7;font-size:13px;color:#39465a}
+.cs-note[data-kind="ok"]{background:#e8f5ed;color:#1c6a3c}
+.cs-note[data-kind="warn"]{background:#fff4e1;color:#8a5a0b}
+.cs-note[data-kind="error"]{background:#fdecea;color:#a3271d}
+.cs-tools-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:10px 20px 0;padding:8px 12px;background:#fff;border:1px solid #e3e8ef;border-radius:10px}
+.cs-group{display:flex;align-items:center;gap:3px}
+.cs-group>span{font-size:12px;font-weight:700;color:#6a7686;margin-right:4px}
+.cs-group button{height:28px;padding:0 9px;border:1px solid #d7dde6;border-radius:6px;background:#fff;font-size:12.5px;color:#1b2533;cursor:pointer;white-space:nowrap}
+.cs-group button:hover:not(:disabled){background:#eef2f7}
+.cs-group button:disabled{opacity:.4;cursor:default}
+.cs-tip{flex-basis:100%;font-size:12px;color:#7a8696}
+.cs-stage{flex:1 1 auto;min-height:0;overflow:auto;padding:16px 20px 60px}
+.cs-doc{display:flex;flex-direction:column;align-items:center;gap:18px;min-width:min-content}
+.cs-sheet{box-shadow:0 1px 3px rgba(15,23,42,.1),0 8px 24px rgba(15,23,42,.07);border-radius:2px}
+.cs-sheet [contenteditable]{outline:none;border-radius:2px;min-width:8mm;cursor:text}
+.cs-sheet span[contenteditable]{display:inline-block;min-height:1.3em}
+.cs-sheet [contenteditable]:hover{box-shadow:inset 0 0 0 1px #c5d4ee}
+.cs-sheet [contenteditable]:focus{box-shadow:inset 0 0 0 2px #2f6bd9;background:#f5f9ff}
+.cs-sheet [data-ph]:empty::before{content:attr(data-ph);color:#a9b3c1;font-weight:400}
+.cs-sheet td[data-auto]{background:#edf8f0}
+.cs-sheet tr.cs-cur td{background:#f7faff}
+.cs-sheet tr.cs-cur td[data-auto]{background:#e6f5ea}
+.cs-sec-hint{font-size:11px;color:#8792a1;margin:-2mm 0 1.5mm;font-weight:400}
+.cs-add-sec{display:block;width:100%;margin-top:6mm;padding:9px;border:1px dashed #c3ccd8;border-radius:8px;background:#fafbfd;font-size:13px;color:#5b6777;cursor:pointer}
+.cs-add-sec:hover{background:#f0f4fa}
+.cs-empty{max-width:560px;margin:60px auto;padding:34px 30px;background:#fff;border:1px solid #e3e8ef;border-radius:14px;text-align:center}
+.cs-empty h3{margin:0 0 8px;font-size:17px}
+.cs-empty p{margin:0 0 18px;font-size:13.5px;color:#5b6777;line-height:1.6}
+.cs-empty-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.cs-empty small{display:block;margin-top:14px;font-size:12px;color:#8792a1}
+.cs-render{position:fixed;left:-20000px;top:0;pointer-events:none}
+/* 이 화면이 열려 있는 동안 왼쪽 메뉴에서는 이 항목만 켜진 것으로 보이게 한다. */
+#dfCouncilNav.cs-on{background:#7fa847!important;color:#fff!important}
+body.df-council-open .df-side-nav .df-nav-item.active:not(#dfCouncilNav){background:transparent!important;color:inherit!important}
+@media (max-width:900px){.cs-body{grid-template-columns:1fr}.cs-side{display:flex;gap:6px;overflow-x:auto;border-right:0;border-bottom:1px solid #e3e8ef;padding:8px 12px}.cs-side h2{display:none}.cs-region{width:auto;flex:0 0 auto;margin:0}.cs-region small{display:none}.cs-top p{display:none}}
+@media print{#dfCouncilPanel{display:none}}

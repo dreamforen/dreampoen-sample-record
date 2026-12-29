@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8" />
-  <meta name="df-build" content="121.12">
+  <meta name="df-build" content="121.13">
   <script src="modal_guard.js?v=120372600"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>드림포이엔 통합업무시스템</title>
@@ -68,6 +68,7 @@
 <link rel="stylesheet" href="sales_ui.css?v=1">
 <link rel="stylesheet" href="sample_record_teams.css?v=430">
 <link rel="stylesheet" href="bid_board.css?v=4">
+<link rel="stylesheet" href="council_status.css?v=1">
 <style>
 #dfRegisteredSiteFinder[hidden] {display:none}
 #dfFacilitySiteChoice {box-sizing:border-box;width:min(520px,94vw);max-height:85dvh;margin:auto;padding:22px;border:1px solid #b9cdd2;border-radius:10px;background:#fff;color:#263d46}
@@ -100,7 +101,7 @@
       <button type="button" class="df-nav-item df-admin-only" data-view="employees" id="dfEmployeesNav" hidden>직원관리 <span class="df-employee-pending-badge" id="dfEmployeePendingBadge" hidden>0</span></button>
       <div class="df-nav-group df-admin-only" id="dfContractNav" hidden>
         <button type="button" class="df-nav-item df-nav-parent" data-menu-toggle="contract-docs" aria-expanded="false"><span>계약관리</span><i>›</i></button>
-        <div class="df-nav-sub" data-menu-panel="contract-docs"><button type="button" class="df-nav-item" data-view="contract" data-dfcd-nav="documents">계약작성</button><button type="button" class="df-nav-item" data-view="contract" data-dfcd-nav="ledger">계약 현황</button><button type="button" class="df-nav-item" data-view="sales-quotes">견적서 관리</button><button type="button" class="df-nav-item" data-view="sales-statements">거래명세서 관리</button><button type="button" class="df-nav-item" data-view="sales-letters" hidden>발송용 공문</button><button type="button" class="df-nav-item" data-view="sales-prices">단가표 관리</button><button type="button" class="df-nav-item" data-view="sales-history">발행 이력</button><button type="button" class="df-nav-item" data-view="sales-settings">문서 설정</button></div>
+        <div class="df-nav-sub" data-menu-panel="contract-docs"><button type="button" class="df-nav-item" data-view="contract" data-dfcd-nav="documents">계약작성</button><button type="button" class="df-nav-item" data-view="contract" data-dfcd-nav="ledger">계약 현황</button><button type="button" class="df-nav-item" data-view="sales-quotes">견적서 관리</button><button type="button" class="df-nav-item" data-view="sales-statements">거래명세서 관리</button><button type="button" class="df-nav-item" data-view="sales-letters" hidden>발송용 공문</button><button type="button" class="df-nav-item" data-view="sales-prices">단가표 관리</button><button type="button" class="df-nav-item" data-view="sales-history">발행 이력</button><button type="button" class="df-nav-item" data-view="sales-settings">문서 설정</button><button type="button" class="df-nav-item" id="dfCouncilNav">공업사 협의회 현황</button></div>
       </div>
       <button type="button" class="df-nav-item df-admin-only" data-view="bid" id="dfBidNav" hidden>입찰관리</button>
       <button type="button" class="df-nav-item" data-view="billing" id="dfBillingNav" hidden>매출·수금 ERP</button>
@@ -1087,6 +1088,7 @@
 <script src="bid_analysis_sources.js?v=bid-analysis-20261125"></script>
 <script src="bid_analysis.js?v=bid-445"></script>
 <script src="bid_board.js?v=4"></script>
+<script src="council_status.js?v=1"></script>
 <script src="company_document_upload.js?v=462"></script>
 <script src="app.js?v=500"></script>
 <script src="trip_plan_launch.js?v=2"></script>
