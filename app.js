@@ -6630,7 +6630,7 @@ function dfV100Canon(name){
   if(/페놀/i.test(n))return '페놀화합물';
   if(/사이안화수소|시안화수소/i.test(n))return '사이안화수소';
   if(/브로민|브롬/i.test(n))return '브로민화합물';
-  if(/폼알데하이드|포름알데하이드/i.test(n))return '폼알데하이드';
+  if(/폼알데하이드|포름알데하이드|포름알데히드|HCHO/i.test(n))return '폼알데하이드'; // v121.15: 시료채취기록지의 항목 이름 'HCHO'도 알아본다
   if(/구리(화합물)?/i.test(n))return '구리화합물';
   if(/크로뮴|크롬/i.test(n))return '크로뮴화합물';
   if(/니켈/i.test(n))return '니켈화합물';
@@ -6678,7 +6678,7 @@ function dfV126UpdateFormula(card){
   if(kind==='analyzer'){const keys=['v1','v2','v3'].filter(k=>dfV100Num(card,k)!==null);formula.innerHTML=keys.length?`C̄ = ${dfV126Frac(keys.map(k=>v(k,`C${k.slice(1)}`)).join(' + '),String(keys.length))}`:'C̄ = 입력한 측정값의 합 ÷ 입력 횟수';return}
   if(kind==='metal'){formula.innerHTML=`C<sub>${companyEsc(card.dataset.analyte||'금속')}</sub> = ${dfV126Frac(`(${v('a')} − ${v('b')}) × ${v('V')}`,v('Vs','V<sub>s</sub>'))}`;return}
   if(kind==='voc'){const M=DF_V100_VOC_MW[card.dataset.analyte||'벤젠']??'-';formula.innerHTML=`C = ${dfV126Frac(`${v('ms','m<sub>s</sub>')} − ${v('mb','m<sub>b</sub>')}`,v('Vs','V<sub>s</sub>'))} × ${dfV126Frac('22.4',`M<span class="lab-inline-value">(${companyEsc(M)})</span>`)}`;return}
-  if(key==='폼알데하이드'){formula.innerHTML=`C = ${dfV126Frac(`(2 × ${v('a')} − ${v('b')}) × ${v('V')}`,v('Vs','V<sub>s</sub>'))} × ${dfV126Frac('22.4','30.026')} × 0.1429`;return}
+  if(key==='폼알데하이드'){formula.innerHTML=`C = ${dfV126Frac(`(${v('D')} × ${v('a')} − ${v('b')}) × ${v('V')}`,v('Vs','V<sub>s</sub>'))} × ${dfV126Frac('22.4','30.026')} × 0.1429`;return} // v121.15: 고정값 2 대신 희석 배수 D
   const a=v('a'),b=v('b'),Vs=v('Vs','V<sub>s</sub>');
   if(key==='암모니아')formula.innerHTML=`C = ${dfV126Frac(`(${a} − ${b}) × 25`,Vs)}`;
   else if(key==='황화수소')formula.innerHTML=`C = ${dfV126Frac(`(${a} − ${b}) × 10`,Vs)} × ${dfV126Frac('22.4','32.06')}`;
@@ -6744,8 +6744,8 @@ function dfV100VocCard(defaultItem='벤젠'){
 }
 function dfV126FormaldehydeCard(){
   return dfV100BaseCard('폼알데하이드','폼알데하이드','고성능 액체크로마토그래피법',
-    'C = <span class="lab-frac"><span>(2a − b) × V</span><span>V<sub>m</sub></span></span> × <span class="lab-frac"><span>22.4</span><span>30.026</span></span> × 0.1429',
-    [['a','시료 중 폼알데하이드 유도체 농도','µg/mL'],['b','현장바탕시료 유도체 농도','µg/mL'],['V','분석용 시료용액 전체 부피','mL'],['Vs','표준상태 환산 시료채취량','L']], 'ppm');
+    'C = <span class="lab-frac"><span>(D × a − b) × V</span><span>V<sub>s</sub></span></span> × <span class="lab-frac"><span>22.4</span><span>30.026</span></span> × 0.1429',
+    [['a','시료 중 폼알데하이드 유도체 농도','µg/mL'],['b','현장바탕시료 유도체 농도','µg/mL'],['D','시료 희석 배수 (희석하지 않으면 1)','배'],['V','분석용 시료용액 전체 부피','mL'],['Vs','표준상태 환산 시료채취량','L']], 'ppm');
 }
 function dfV100CalcCard(card,rec){
   window.DF_ANALYSIS_PRECISION?.attach(card);
@@ -6822,6 +6822,8 @@ function dfV102ApplySamplingLockedFields(card,rec){
   const savedVolume=(analysisInputCache()[rec?.id||analysisSelectedRecordId]?.lab||{})[key]||{};
   if(volume&&!volume.value&&!Object.prototype.hasOwnProperty.call(savedVolume,'V')&&key.startsWith('플루오린화합물'))volume.value='10';
   if(volume&&!volume.value&&!Object.prototype.hasOwnProperty.call(savedVolume,'V')&&key==='폼알데하이드')volume.value='5';
+  const dilution=card.querySelector('[data-lab-field="D"]'); // v121.15: 희석 배수는 따로 적지 않으면 1(희석 없음)
+  if(dilution&&!dilution.value&&!Object.prototype.hasOwnProperty.call(savedVolume,'D')&&key==='폼알데하이드')dilution.value='1';
 }
 function renderPendingAnalysisCards(rec){
   const box=document.getElementById('analysisPendingCards');if(!box)return;

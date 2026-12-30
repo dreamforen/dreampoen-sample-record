@@ -41,7 +41,11 @@
    else if([n('a'),n('b')].every(Number.isFinite)){
     const delta=r(n('a')-n('b'));
     if(key.startsWith('중금속:')){if(n('V')!==null)raw=div(mul(delta,n('V')),n('Vs'));}
-    else if(key==='폼알데하이드'){if(n('V')!==null)raw=mul(div(mul(div(mul(r(mul(2,n('a'))-n('b')),n('V')),n('Vs')),22.4),30.026),0.1429);}
+    else if(key==='폼알데하이드'){
+     // 공정시험기준 식 3: C = (Aa − Ab) × V / Vm × 22.4 / MWa × B. 시료를 희석해 쟀으면 Aa에 희석 배수 D를 곱한다(비우면 1).
+     const dilution=n('D')===null?1:n('D');
+     if(n('V')!==null&&dilution>0)raw=mul(div(mul(div(mul(r(mul(dilution,n('a'))-n('b')),n('V')),n('Vs')),22.4),30.026),0.1429);
+    }
     else{
      const factors={'암모니아':[25,null],'황화수소':[10,32.06],'사이안화수소':[10,26.017],'브로민화합물':[100,79.904]};
      let factor=factors[key];
