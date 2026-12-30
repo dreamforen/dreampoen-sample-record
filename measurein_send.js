@@ -81,7 +81,7 @@
    if(metal.start||metal.end)for(const name of o.metalItems||[])items.push({name:text(name),...metal});
   }
   for(const g of o.gasRows||[]){
-   const item={name:text(g.item),start:clock(g.start),end:clock(g.end)};
+   const item={name:typeof window.dfGasItemName==='function'?window.dfGasItemName(text(g.item)):text(g.item),start:clock(g.start),end:clock(g.end)}; // v121.17: HCHO → 폼알데하이드
    if(item.name&&(item.start||item.end))items.push(item);
   }
   const operation=await templateOperation(f);

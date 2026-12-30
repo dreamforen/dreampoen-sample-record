@@ -341,6 +341,17 @@
     var gas=(data.gasRows||[]).find(function(g){return canon(g.item||g.name)===canon(item);});
     return gas?resultTimeRange(date,gas.start,gas.end):resultTimeRange(date,fields.totalStart,fields.totalEnd);
   }
+  // v121.17 예전에 만든 성적서: 항목 이름이 'HCHO'로 들어가 있으면 정식 이름 '폼알데하이드'로 바로잡는다(단위 괄호는 그대로).
+  function syncItemNames(form){
+    var changes=[],swap=function(value){return String(value==null?"":value).split(",").map(function(part){return /^\s*HCHO\s*$/i.test(part)?part.replace(/HCHO/i,"폼알데하이드"):part;}).join(",");};
+    (form&&form.results||[]).forEach(function(row,index){
+      var match=/^\s*HCHO\s*(\([^()]*\))?\s*$/i.exec(String(row&&row.item||""));if(!match)return;
+      var before=row.item;row.item="폼알데하이드"+(match[1]||"");changes.push({index:index,before:before,after:row.item});
+    });
+    if(form&&form.request&&typeof form.request.items==="string"&&/HCHO/i.test(form.request.items))form.request.items=swap(form.request.items);
+    (form&&form.sampling&&form.sampling.prevention_rows||[]).forEach(function(row){if(row&&typeof row.target==="string"&&/HCHO/i.test(row.target))row.target=swap(row.target);});
+    return changes;
+  }
   // 예전에 만든 성적서: 중금속 시간이 "전체 채취시간"으로 들어가 있으면 중금속 채취시간으로 바로잡는다.
   // 직접 고쳐 적은 시간(전체 채취시간과 다른 값)은 건드리지 않는다.
   function syncMetalTimes(form,source){
@@ -1086,7 +1097,7 @@
   }
   function init(){
     loadStoredFilters();
-    window.DF_REPORT_WRITER={currentForMeasurein:function(){var c=state.current;return c&&c.form_data?{form:c.form_data,receiptNo:clean(c.source_receipt_no||c.form_data.receipt_no),company:clean(c.company_name),facility:clean(c.facility_name),dirty:!!c.dirty}:null;},version:VERSION,openReports:openReports,openHalfYear:openHalfYear,health:health,syncAnalysisResults:syncAnalysisResults,syncMetalTimes:syncMetalTimes,availableAnalysisResults:availableAnalysisResults,applyAvailableAnalysisResults:applyAvailableAnalysisResults,additionalAnalysisRows:additionalAnalysisRows,_test:{draftFromSource:draftFromSource,sheetHtml:sheetHtml,analysisResult:analysisResult,stackMetrics:stackMetrics,blankForm:blankForm,resultTimeRange:resultTimeRange,itemTime:itemTime}};
+    window.DF_REPORT_WRITER={currentForMeasurein:function(){var c=state.current;return c&&c.form_data?{form:c.form_data,receiptNo:clean(c.source_receipt_no||c.form_data.receipt_no),company:clean(c.company_name),facility:clean(c.facility_name),dirty:!!c.dirty}:null;},version:VERSION,openReports:openReports,openHalfYear:openHalfYear,health:health,syncAnalysisResults:syncAnalysisResults,syncMetalTimes:syncMetalTimes,syncItemNames:syncItemNames,availableAnalysisResults:availableAnalysisResults,applyAvailableAnalysisResults:applyAvailableAnalysisResults,additionalAnalysisRows:additionalAnalysisRows,_test:{draftFromSource:draftFromSource,sheetHtml:sheetHtml,analysisResult:analysisResult,stackMetrics:stackMetrics,blankForm:blankForm,resultTimeRange:resultTimeRange,itemTime:itemTime}};
     diag("info","성적서작성 모듈 준비 완료","기존 자료 조회 전용 · 별도 작성자료 저장");
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();

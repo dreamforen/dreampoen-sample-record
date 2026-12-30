@@ -716,6 +716,8 @@
       if(!form.template_ref&&!isReference(form)||!report){form.opinion="";form.analyst="";form.technical_manager="";}
       var manager=templateManager(),template=!isReference(form)&&manager&&manager.resolveForm(source,form);
       if(template)manager.applyToForm(form,template,source);
+      // v121.17 예전 성적서의 항목 이름 HCHO → 폼알데하이드
+      var nameChanges=report&&legacy&&typeof legacy.syncItemNames==='function'?legacy.syncItemNames(form):[];
       var resultChanges=syncAnalysisResults(form,source);
       // v121.06 예전 성적서의 중금속 측정시간(전체 채취시간으로 들어간 것)을 중금속 채취시간으로 바로잡는다.
       var timeChanges=report&&legacy&&typeof legacy.syncMetalTimes==='function'?legacy.syncMetalTimes(form,source):[];
@@ -725,6 +727,7 @@
         recordLinkedChanges(state.wizard,geometryChanges,samplingChanges);
         recordResultChanges(state.wizard,resultChanges);
         timeChanges.forEach(function(change){recordChange(state.wizard,'results.'+change.index+'.time',change.before,change.after,change.item+' 측정시간');});
+        nameChanges.forEach(function(change){recordChange(state.wizard,'results.'+change.index+'.item',change.before,change.after,'항목 이름');});
       }
       renderWizard();
     }catch(error){if(sameScreen())window.alert("성적서를 열지 못했습니다.\n"+(error.message||error));}

@@ -785,7 +785,7 @@ const EQUIPMENT={
   '1':{orificeCoeff:51,nozzles:[0.317,0.472,0.609,0.759,0.957,1.088,1.263]},
   '2':{orificeCoeff:47.6,nozzles:[0.312,0.450,0.533,0.612,0.777,0.938,1.094,1.267]}
 };
-const GAS_ITEMS=['총탄화수소','질소산화물','황산화물','일산화탄소','염화수소(IC)','염소','플루오린화합물(IC)','암모니아','사이안화수소','페놀','이황화탄소','HCHO','황화수소','브로민화합물','벤젠','염화비닐','디클로로메탄','클로로포름','1,2-디클로로에탄','사염화탄소','트리클로로에틸렌','테트라클로로에틸렌','에틸벤젠','스타이렌','1,3-부타디엔','아크릴로니트릴','아닐린','비소화합물'];
+const GAS_ITEMS=['총탄화수소','질소산화물','황산화물','일산화탄소','염화수소(IC)','염소','플루오린화합물(IC)','암모니아','사이안화수소','페놀','이황화탄소','폼알데하이드','황화수소','브로민화합물','벤젠','염화비닐','디클로로메탄','클로로포름','1,2-디클로로에탄','사염화탄소','트리클로로에틸렌','테트라클로로에틸렌','에틸벤젠','스타이렌','1,3-부타디엔','아크릴로니트릴','아닐린','비소화합물'];
 const keys=['time','temp','static','dynamic','vacuum','holder','meterIn','meterOut','impinger','volume'];
 const firstPointDefault={time:'',temp:'',static:'',dynamic:'',vacuum:'',holder:'120',meterIn:'',meterOut:'',impinger:'',volume:''};
 
@@ -1367,7 +1367,11 @@ $('#measureDate')?.addEventListener('blur',e=>{e.target.value=normalizeManualDat
 $('#meterBefore')?.addEventListener('blur',e=>{const n=parseFloat(e.target.value);if(Number.isFinite(n))e.target.value=n.toFixed(1);recalc();scheduleAutoSave()});
 
 const gasSelect=$('#gasItemSelect');GAS_ITEMS.forEach(x=>{const o=document.createElement('option');o.textContent=x;o.value=x;gasSelect.appendChild(o)});
+// v121.17: 가스 항목 'HCHO'의 정식 이름은 '폼알데하이드'. 예전 기록이나 예전 엑셀에 HCHO로 적힌 것도 화면에서는 폼알데하이드로 보여 준다.
+function dfGasItemName(item){const name=String(item??'').trim();return /^HCHO$/i.test(name)?'폼알데하이드':name;}
+window.dfGasItemName=dfGasItemName;
 function addGasRow(item,data={}){
+  item=dfGasItemName(item);
   const tb=$('#gasTable tbody'),tr=document.createElement('tr');tr.dataset.item=item;
   tr.innerHTML=`<th class="gas-no"></th><td class="gas-name">${item}</td><td><input class="gas-flow" type="number" step="0.01" value="${data.flow??''}"></td><td><input class="gas-pressure" type="number" step="0.01" value="${data.pressure??''}"></td><td><input class="gas-temp" type="number" step="0.1" value="${data.temp??''}"></td><td><input class="gas-volume" type="number" step="0.1" value="${data.volume??''}"></td><td><input class="gas-start" type="text" inputmode="numeric" maxlength="5" placeholder="13:25" value="${data.start??''}"></td><td class="time-sep">~</td><td><input class="gas-end" type="text" inputmode="numeric" maxlength="5" placeholder="14:10" value="${data.end??''}"></td><td><button type="button" class="row-delete">삭제</button></td>`;
   [tr.querySelector('.gas-start'),tr.querySelector('.gas-end')].forEach(el=>el.addEventListener('blur',()=>{el.value=normalizeTimeValue(el.value)}));
@@ -6594,7 +6598,7 @@ function analysisRecordItems(rec){
     metals.forEach(x=>{if(x&&!items.includes(x))items.push(x)});
   }
   (d.gasRows||[]).forEach(g=>{
-    const name=String(g.item||g.name||g.pollutant||'').trim();
+    const name=dfGasItemName(String(g.item||g.name||g.pollutant||'').trim()); // v121.17: 예전 기록의 HCHO도 폼알데하이드로 넘긴다
     // 중금속은 반드시 중금속 시료채취기록에서만 LAB로 연결한다.
     if(DF_V100_METALS.includes(name))return;
     if(name&&(name!=='먼지'||window.DFFilterLedger.eligible(rec))&&!items.includes(name))items.push(name);
